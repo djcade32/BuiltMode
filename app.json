@@ -12,12 +12,14 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.djcade32.BuiltMode",
       "infoPlist": {
+        "NSHealthUpdateUsageDescription": "BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.",
         "NSCameraUsageDescription": "BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.",
         "NSPhotoLibraryUsageDescription": "Allow access to save workout photos.",
         "NSPhotoLibraryAddUsageDescription": "Allow saving workout progress photos."
       },
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
+        "com.apple.developer.healthkit": true,
         "aps-environment": "development"
       }
     },
