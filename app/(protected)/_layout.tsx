@@ -12,6 +12,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Redirect, Stack, usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { MenuProvider } from "react-native-popup-menu";
 
 const ProtectedLayout = () => {
@@ -69,7 +70,13 @@ const AcceptedApp = () => {
 
     const unsubscribe = subscribeToPushTokenRefresh();
 
-    return unsubscribe;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void registerPushToken();
+    });
+    return () => {
+      unsubscribe();
+      subscription.remove();
+    };
   }, [user?.uid]);
 
   if (!isHydrated) {

@@ -41,7 +41,7 @@ const initialValues = {
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: 8,
+  numOfScreens: 9,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -150,7 +150,9 @@ export const useOnboardingStore = create<OnboardingStore>()(
     {
       name: "onboarding-storage",
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (state) => ({
+      // Onboarding intentionally starts fresh after hydration, including step counts.
+      merge: (_persistedState, currentState) => ({ ...currentState, ...initialValues }),
+      partialize: () => ({
         ...initialValues,
       }),
     },

@@ -3,10 +3,10 @@ import { httpsCallable } from "firebase/functions";
 import { Platform } from "react-native";
 
 import { functions } from "@/lib/firebase";
+import { useNotificationPreferencesStore, wantsNotifications } from "@/stores/notification-preferences-store";
 
 import { getApp } from "@react-native-firebase/app";
 import {
-  AuthorizationStatus,
   FirebaseMessagingTypes,
   getInitialNotification,
   getMessaging,
@@ -16,13 +16,99 @@ import {
   onNotificationOpenedApp,
   onTokenRefresh,
   registerDeviceForRemoteMessages,
-  requestPermission,
 } from "@react-native-firebase/messaging";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 
 type NotificationData = FirebaseMessagingTypes.RemoteMessage["data"];
+
+function hasNotificationPermission(permission: Notifications.NotificationPermissionsStatus): boolean {
+  return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+}
+
+// Serialize token changes so an older startup/refresh cannot undo a toggle.
+let notificationOperation: Promise<unknown> = Promise.resolve();
+function runNotificationOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = notificationOperation.then(operation);
+  notificationOperation = result.catch(() => {});
+  return result;
+}
+
+function requireCurrentUser(uid: string) {
+  if (getAuth().currentUser?.uid !== uid) throw new Error("The signed-in account changed. Please try again.");
+}
+
+export async function areNotificationsEnabled(uid: string): Promise<boolean> {
+  const permission = await Notifications.getPermissionsAsync();
+  requireCurrentUser(uid);
+  return wantsNotifications(uid) && hasNotificationPermission(permission);
+}
+
+async function removeCurrentPushToken(uid: string) {
+  requireCurrentUser(uid);
+  const token = await getToken(getMessaging(getApp()));
+  requireCurrentUser(uid);
+  if (!token) throw new Error("Unable to identify this device's push token.");
+  const unregister = httpsCallable<{ token: string }, { success: boolean }>(functions, "unregisterPushToken");
+  await unregister({ token });
+}
+
+export async function disableNotifications(uid: string): Promise<void> {
+  return runNotificationOperation(async () => {
+    requireCurrentUser(uid);
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    await removeCurrentPushToken(uid);
+    requireCurrentUser(uid);
+    useNotificationPreferencesStore.getState().setEnabled(uid, false);
+    Toast.hide();
+  });
+}
+
+// Only call this from an explicit user action, never from startup or token refresh.
+export async function requestNotificationPermission(): Promise<"enabled" | "denied" | "settings"> {
+  const uid = getAuth().currentUser?.uid;
+  if (!uid) throw new Error("Please sign in first.");
+  let permission = await Notifications.getPermissionsAsync();
+  requireCurrentUser(uid);
+  if (!hasNotificationPermission(permission)) {
+    if (!permission.canAskAgain) return "settings";
+
+    if (Platform.OS === "android") {
+      // Android needs a channel before requesting notification permission.
+      await Notifications.setNotificationChannelAsync("workout-timers", {
+        name: "Workout timers",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        sound: "double_bell.mp3",
+      });
+    }
+    permission = await Notifications.requestPermissionsAsync({
+      ios: { allowAlert: true, allowBadge: true, allowSound: true },
+    });
+  }
+
+  if (!hasNotificationPermission(permission)) return "denied";
+  await runNotificationOperation(async () => {
+    try {
+      requireCurrentUser(uid);
+      const token = await getCurrentFcmToken();
+      requireCurrentUser(uid);
+      if (!token) throw new Error("Unable to register notifications. Please try again.");
+      const register = httpsCallable<{ token: string; platform: string }, { success: boolean }>(functions, "registerPushToken");
+      await register({ token, platform: Platform.OS });
+      requireCurrentUser(uid);
+      useNotificationPreferencesStore.getState().setEnabled(uid, true);
+    } catch (error) {
+      // OS permission alone must not make a failed enable look successful.
+      // A later synchronization also cleans up an unconfirmed registration.
+      if (getAuth().currentUser?.uid === uid) {
+        useNotificationPreferencesStore.getState().setEnabled(uid, false);
+      }
+      throw error;
+    }
+  });
+  return "enabled";
+}
 
 export async function registerPushToken(): Promise<void> {
   const auth = getAuth();
@@ -33,17 +119,21 @@ export async function registerPushToken(): Promise<void> {
   }
 
   try {
-    const token = await getCurrentFcmToken();
-
-    if (!token) {
-      return;
-    }
-
-    if (auth.currentUser?.uid !== uid) return;
-    const register = httpsCallable<{ token: string; platform: string }, { success: boolean }>(functions, "registerPushToken");
-    await register({ token, platform: Platform.OS });
+    await runNotificationOperation(async () => {
+      requireCurrentUser(uid);
+      if (!wantsNotifications(uid)) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+        await removeCurrentPushToken(uid);
+        return;
+      }
+      const token = await getCurrentFcmToken();
+      if (!token) return;
+      requireCurrentUser(uid);
+      const register = httpsCallable<{ token: string; platform: string }, { success: boolean }>(functions, "registerPushToken");
+      await register({ token, platform: Platform.OS });
+    });
   } catch (error) {
-    console.warn("Failed to register push token:", error);
+    console.warn("Failed to synchronize push token:", error);
   }
 }
 
@@ -63,17 +153,7 @@ export async function unregisterPushToken(): Promise<void> {
   }
 
   try {
-    const app = getApp();
-    const messaging = getMessaging(app);
-    const token = await getToken(messaging);
-
-    if (!token) {
-      return;
-    }
-
-    if (auth.currentUser?.uid !== uid) return;
-    const unregister = httpsCallable<{ token: string }, { success: boolean }>(functions, "unregisterPushToken");
-    await unregister({ token });
+    await runNotificationOperation(() => removeCurrentPushToken(uid));
   } catch (error) {
     console.warn("Failed to unregister push token:", error);
   }
@@ -130,6 +210,14 @@ export function subscribeToForegroundNotifications(): () => void {
       return;
     }
 
+    const uid = getAuth().currentUser?.uid;
+    if (!uid) return;
+    try {
+      if (!(await areNotificationsEnabled(uid))) return;
+    } catch {
+      return;
+    }
+
     const title = remoteMessage.notification?.title ?? "BuiltMode";
     const body = remoteMessage.notification?.body ?? "";
 
@@ -150,20 +238,23 @@ export function subscribeToForegroundNotifications(): () => void {
 }
 
 export async function scheduleDurationTimerExpiredNotification(input: { secondsUntilExpiration: number }) {
-  const notificationId = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Round complete",
-      body: "Great work!",
-      sound: Platform.OS === "ios" ? "double_bell.mp3" : "double_bell.mp3",
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: Math.max(1, input.secondsUntilExpiration),
-      channelId: "workout-timers",
-    },
+  const uid = getAuth().currentUser?.uid;
+  if (!uid) return null;
+  return runNotificationOperation(async () => {
+    if (!(await areNotificationsEnabled(uid))) return null;
+    return Notifications.scheduleNotificationAsync({
+      content: {
+        title: "Round complete",
+        body: "Great work!",
+        sound: "double_bell.mp3",
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: Math.max(1, input.secondsUntilExpiration),
+        channelId: "workout-timers",
+      },
+    });
   });
-
-  return notificationId;
 }
 
 export async function cancelDurationTimerNotification(notificationId?: string | null) {
@@ -174,16 +265,11 @@ export async function cancelDurationTimerNotification(notificationId?: string | 
 // HELPERS
 
 async function getCurrentFcmToken(): Promise<string | null> {
+  const permission = await Notifications.getPermissionsAsync();
+  if (!hasNotificationPermission(permission)) return null;
+
   const app = getApp();
   const messaging = getMessaging(app);
-  const authStatus = await requestPermission(messaging);
-
-  const enabled = authStatus === AuthorizationStatus.AUTHORIZED || authStatus === AuthorizationStatus.PROVISIONAL;
-
-  if (!enabled) {
-    console.log("Push notification permission not granted.");
-    return null;
-  }
 
   if (Platform.OS === "ios") {
     const isRegisteredBefore = isDeviceRegisteredForRemoteMessages(messaging);

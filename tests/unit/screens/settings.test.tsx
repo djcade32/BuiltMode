@@ -25,6 +25,10 @@ jest.mock("@/stores/onboarding-store", () => ({ useOnboardingStore: { getState: 
 jest.mock("@/hooks/user/useUpdateProfileAvatar", () => ({
   useUpdateProfileAvatar: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
+jest.mock("@/components/settings/NotificationSetting", () => {
+  const { Text } = require("react-native");
+  return ({ uid }: { uid: string }) => <Text>{`Allow Notifications: ${uid}`}</Text>;
+});
 jest.mock("@/components/settings/ChangeEmailModal", () => () => null);
 jest.mock("@/components/settings/ChangePasswordModal", () => () => null);
 jest.mock("@/components/settings/ChangeWeeklyTargetModal", () => () => null);
@@ -76,6 +80,11 @@ describe("Settings deload refresh", () => {
     const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
     await act(async () => { await buttons.find((button: { text: string }) => button.text === label).onPress(); });
   };
+
+  test("shows notification preferences for the signed-in profile", () => {
+    renderSettings();
+    expect(screen.getByText("Allow Notifications: u1")).toBeTruthy();
+  });
 
   test("opens legal documents from Settings", () => {
     renderSettings();
