@@ -1,8 +1,10 @@
-import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh } from "@/services/notification-service";
+import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
+import Toast from "react-native-toast-message";
+import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification } from "@/services/notification-service";
 import * as Notifications from "expo-notifications";
 import { getAuth } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
-import { getToken, onTokenRefresh } from "@react-native-firebase/messaging";
+import { getToken, onTokenRefresh, onMessage } from "@react-native-firebase/messaging";
 import { Platform } from "react-native";
 
 jest.mock("@/lib/firebase", () => ({ functions: {} }));
@@ -13,15 +15,19 @@ jest.mock("@react-native-firebase/messaging", () => ({
   isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
   registerDeviceForRemoteMessages: jest.fn(),
   onTokenRefresh: jest.fn(),
+  onMessage: jest.fn(),
 }));
 jest.mock("expo-notifications", () => ({
+  cancelAllScheduledNotificationsAsync: jest.fn(),
+  scheduleNotificationAsync: jest.fn(),
+  SchedulableTriggerInputTypes: { TIME_INTERVAL: "timeInterval" },
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
   setNotificationChannelAsync: jest.fn(),
   IosAuthorizationStatus: { PROVISIONAL: 3 },
   AndroidImportance: { DEFAULT: 3 },
 }));
-jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
+jest.mock("react-native-toast-message", () => ({ show: jest.fn(), hide: jest.fn() }));
 
 const allowed = { granted: true, canAskAgain: true };
 const undecided = { granted: false, canAskAgain: true };
@@ -30,6 +36,8 @@ const mockRegister = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  useNotificationPreferencesStore.setState({ enabledByUid: {} });
+  mockRegister.mockReset();
   jest.replaceProperty(Platform, "OS", "ios");
   (getAuth as jest.Mock).mockReturnValue({ currentUser: { uid: "alice" } });
   (httpsCallable as jest.Mock).mockReturnValue(mockRegister);
@@ -83,6 +91,7 @@ test("previously denied permission requires Settings without another prompt", as
 
 test("Android creates a channel before asking permission", async () => {
   jest.replaceProperty(Platform, "OS", "android");
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValueOnce(undecided).mockResolvedValue(allowed);
   await requestNotificationPermission();
   expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timers", expect.objectContaining({ name: "Workout timers" }));
   expect((Notifications.setNotificationChannelAsync as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
@@ -94,4 +103,95 @@ test("permission lookup errors are surfaced to the caller", async () => {
   (Notifications.getPermissionsAsync as jest.Mock).mockRejectedValueOnce(new Error("Unavailable"));
   await expect(requestNotificationPermission()).rejects.toThrow("Unavailable");
   expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+});
+
+test("disabling unregisters the device, cancels local alerts, and persists only after success", async () => {
+  await disableNotifications("alice");
+  expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), "unregisterPushToken");
+  expect(mockRegister).toHaveBeenCalledWith({ token: "device-token" });
+  expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBe(false);
+  expect(Toast.hide).toHaveBeenCalled();
+});
+
+test("failed disable is surfaced without claiming the preference was saved", async () => {
+  mockRegister.mockRejectedValueOnce(new Error("Offline"));
+  await expect(disableNotifications("alice")).rejects.toThrow("Offline");
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBeUndefined();
+});
+
+test("startup and refreshed tokens respect a persisted opt-out", async () => {
+  useNotificationPreferencesStore.getState().setEnabled("alice", false);
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  await registerPushToken();
+  subscribeToPushTokenRefresh();
+  await (onTokenRefresh as jest.Mock).mock.calls[0][1]();
+  expect(httpsCallable).not.toHaveBeenCalledWith(expect.anything(), "registerPushToken");
+  expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBe(false);
+});
+
+test("explicit enable replaces an opt-out only after successful registration", async () => {
+  useNotificationPreferencesStore.getState().setEnabled("alice", false);
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  mockRegister.mockRejectedValueOnce(new Error("Offline"));
+  await expect(requestNotificationPermission()).rejects.toThrow("Offline");
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBe(false);
+  await requestNotificationPermission();
+  expect(await areNotificationsEnabled("alice")).toBe(true);
+});
+
+test("system permission overrides an enabled preference", async () => {
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(denied);
+  expect(await areNotificationsEnabled("alice")).toBe(false);
+});
+
+test("disabled notifications suppress foreground banners and timer scheduling", async () => {
+  useNotificationPreferencesStore.getState().setEnabled("alice", false);
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  subscribeToForegroundNotifications();
+  await (onMessage as jest.Mock).mock.calls[0][1]({ data: { recipientUid: "alice" }, notification: { title: "Hello" } });
+  expect(Toast.show).not.toHaveBeenCalled();
+  expect(await scheduleDurationTimerExpiredNotification({ secondsUntilExpiration: 5 })).toBeNull();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+});
+
+test("enabled notifications still show banners and schedule timers", async () => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  subscribeToForegroundNotifications();
+  await (onMessage as jest.Mock).mock.calls[0][1]({ data: { recipientUid: "alice" }, notification: { title: "Hello" } });
+  expect(Toast.show).toHaveBeenCalled();
+  await scheduleDurationTimerExpiredNotification({ secondsUntilExpiration: 5 });
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalled();
+});
+
+test("an in-flight startup registration finishes before disabling removes the token", async () => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  let finishRegistration!: () => void;
+  let started!: () => void;
+  const registrationStarted = new Promise<void>((resolve) => { started = resolve; });
+  mockRegister.mockImplementationOnce(() => {
+    started();
+    return new Promise<void>((resolve) => { finishRegistration = resolve; });
+  });
+  const registration = registerPushToken();
+  await registrationStarted;
+  const disabling = disableNotifications("alice");
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBeUndefined();
+  finishRegistration();
+  await Promise.all([registration, disabling]);
+  expect(httpsCallable).toHaveBeenLastCalledWith(expect.anything(), "unregisterPushToken");
+  expect(useNotificationPreferencesStore.getState().enabledByUid.alice).toBe(false);
+});
+
+test("an account switch during token lookup cannot save another account's preference", async () => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  (getToken as jest.Mock).mockImplementationOnce(async () => {
+    (getAuth as jest.Mock).mockReturnValue({ currentUser: { uid: "bob" } });
+    return "device-token";
+  });
+  await expect(requestNotificationPermission()).rejects.toThrow("account changed");
+  expect(mockRegister).not.toHaveBeenCalled();
+  expect(useNotificationPreferencesStore.getState().enabledByUid).toEqual({});
 });
