@@ -24,6 +24,7 @@ const OnboardingLayout = () => {
       <Stack.Screen name="weeklyStandard" />
       <Stack.Screen name="avatar" />
       <Stack.Screen name="homeTimezone" />
+      <Stack.Screen name="notifications" />
       <Stack.Screen name="modeScore" />
     </Stack>
   );

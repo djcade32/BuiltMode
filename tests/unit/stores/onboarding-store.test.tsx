@@ -21,7 +21,7 @@ const initialOnboardingState = {
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: 8,
+  numOfScreens: 9,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -70,15 +70,22 @@ describe("onboarding store", () => {
     expect(useOnboardingStore.getState().currentScreen).toBe(2);
   });
 
+  test("hydration does not restore the old eight-step onboarding count", () => {
+    const state = useOnboardingStore.getState();
+    const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8, currentScreen: 1 }, state);
+    expect(hydrated.numOfScreens).toBe(9);
+    expect(hydrated.nextScreen).toBe(state.nextScreen);
+  });
+
   test("nextScreen does not exceed numOfScreens", () => {
     useOnboardingStore.setState({
       ...useOnboardingStore.getState(),
-      currentScreen: 8,
+      currentScreen: 9,
     });
 
     useOnboardingStore.getState().nextScreen();
 
-    expect(useOnboardingStore.getState().currentScreen).toBe(8);
+    expect(useOnboardingStore.getState().currentScreen).toBe(9);
   });
 
   test("prevScreen decrements currentScreen", () => {

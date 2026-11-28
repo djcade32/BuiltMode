@@ -6,7 +6,6 @@ import { functions } from "@/lib/firebase";
 
 import { getApp } from "@react-native-firebase/app";
 import {
-  AuthorizationStatus,
   FirebaseMessagingTypes,
   getInitialNotification,
   getMessaging,
@@ -16,13 +15,40 @@ import {
   onNotificationOpenedApp,
   onTokenRefresh,
   registerDeviceForRemoteMessages,
-  requestPermission,
 } from "@react-native-firebase/messaging";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 
 type NotificationData = FirebaseMessagingTypes.RemoteMessage["data"];
+
+function hasNotificationPermission(permission: Notifications.NotificationPermissionsStatus): boolean {
+  return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+}
+
+// Only call this from an explicit user action, never from startup or token refresh.
+export async function requestNotificationPermission(): Promise<"enabled" | "denied" | "settings"> {
+  let permission = await Notifications.getPermissionsAsync();
+  if (!hasNotificationPermission(permission)) {
+    if (!permission.canAskAgain) return "settings";
+
+    if (Platform.OS === "android") {
+      // Android needs a channel before requesting notification permission.
+      await Notifications.setNotificationChannelAsync("workout-timers", {
+        name: "Workout timers",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        sound: "double_bell.mp3",
+      });
+    }
+    permission = await Notifications.requestPermissionsAsync({
+      ios: { allowAlert: true, allowBadge: true, allowSound: true },
+    });
+  }
+
+  if (!hasNotificationPermission(permission)) return "denied";
+  await registerPushToken();
+  return "enabled";
+}
 
 export async function registerPushToken(): Promise<void> {
   const auth = getAuth();
@@ -174,16 +200,11 @@ export async function cancelDurationTimerNotification(notificationId?: string | 
 // HELPERS
 
 async function getCurrentFcmToken(): Promise<string | null> {
+  const permission = await Notifications.getPermissionsAsync();
+  if (!hasNotificationPermission(permission)) return null;
+
   const app = getApp();
   const messaging = getMessaging(app);
-  const authStatus = await requestPermission(messaging);
-
-  const enabled = authStatus === AuthorizationStatus.AUTHORIZED || authStatus === AuthorizationStatus.PROVISIONAL;
-
-  if (!enabled) {
-    console.log("Push notification permission not granted.");
-    return null;
-  }
 
   if (Platform.OS === "ios") {
     const isRegisteredBefore = isDeviceRegisteredForRemoteMessages(messaging);
