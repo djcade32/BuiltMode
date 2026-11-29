@@ -15,8 +15,8 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, Image, StyleSheet, TouchableOpacity, View } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import ReportPostModal from "../ReportPostModal";
 import FeedItemRespectUsersSheet from "../FeedItemRespectUsersSheet";
+import ReportPostModal from "../ReportPostModal";
 import WeeklyProgressBar from "./WeeklyProgressBar";
 
 const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
@@ -102,7 +102,8 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
   const navigateToFriendProfile = (uid: string) =>
     currentUserUid === uid ? router.push("/(profile)/profile") : router.push(`/(friendProfile)/${uid}`);
 
-  const WorkoutSummary = ({ overlay = false }: { overlay?: boolean }) => (
+  // Render directly so parent updates preserve the summary’s native text views.
+  const renderWorkoutSummary = (overlay = false) => (
     <View style={overlay ? styles.overlayWorkoutContent : styles.workoutContent}>
       <ThemedText
         style={overlay ? styles.overlayWorkoutName : styles.workoutName}
@@ -117,8 +118,6 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
           <ThemedText
             style={[styles.workoutStatNumber, overlay && styles.overlayWorkoutStatNumber]}
             numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
           >
             {exerciseCount}
           </ThemedText>
@@ -138,8 +137,6 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
             <ThemedText
               style={[styles.workoutStatNumber, overlay && styles.overlayWorkoutStatNumber]}
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
             >
               {durationTimeString(durationSeconds)}
             </ThemedText>
@@ -154,8 +151,6 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
           <ThemedText
             style={[styles.workoutStatNumber, overlay && styles.overlayWorkoutStatNumber]}
             numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
           >
             {totalSets ?? 0}
           </ThemedText>
@@ -252,10 +247,12 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
               accessibilityLabel={`Post options for @${resolvedActorUsername}`}
               hitSlop={12}
               style={{ padding: 8 }}
-              onPress={() => Alert.alert("Post Options", undefined, [
-                { text: "Report Post", onPress: () => setIsReportVisible(true) },
-                { text: "Cancel", style: "cancel" },
-              ])}
+              onPress={() =>
+                Alert.alert("Post Options", undefined, [
+                  { text: "Report Post", onPress: () => setIsReportVisible(true) },
+                  { text: "Cancel", style: "cancel" },
+                ])
+              }
             >
               <FontAwesome6 name="ellipsis" size={20} color={Colors.icon} />
             </TouchableOpacity>
@@ -275,10 +272,10 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
               style={styles.imageGradient}
             />
 
-            <WorkoutSummary overlay />
+            {renderWorkoutSummary(true)}
           </View>
         ) : (
-          <WorkoutSummary />
+          renderWorkoutSummary()
         )}
 
         <View style={styles.weeklyProgressContainer}>
@@ -538,7 +535,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
     includeFontPadding: false,
-    maxWidth: "100%",
+    width: "100%",
   },
 
   overlayWorkoutStatNumber: {
