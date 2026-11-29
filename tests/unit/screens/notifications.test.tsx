@@ -1,7 +1,7 @@
 import Notifications from "@/app/(protected)/(onboarding)/notifications";
 import { requestNotificationPermission } from "@/services/notification-service";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 
 const mockReplace = jest.fn();
 const mockNextScreen = jest.fn();
@@ -14,6 +14,7 @@ jest.mock("react-native-linear-gradient", () => require("react-native").View);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.replaceProperty(Platform, "OS", "ios");
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
   (requestNotificationPermission as jest.Mock).mockResolvedValue("enabled");
@@ -26,7 +27,7 @@ test("explains actual notifications without requesting on mount, and allows skip
   expect(requestNotificationPermission).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText("Not now"));
   expect(requestNotificationPermission).not.toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/modeScore");
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/appleHealth");
   expect(mockNextScreen).toHaveBeenCalledTimes(1);
 });
 
@@ -35,7 +36,7 @@ test.each(["enabled", "denied"])("continues onboarding after the system prompt r
   render(<Notifications />);
   fireEvent.press(screen.getByLabelText("Enable notifications"));
   await waitFor(() => expect(mockNextScreen).toHaveBeenCalledTimes(1));
-  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/modeScore");
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/appleHealth");
 });
 
 test("prevents repeated requests and skipping while the prompt is open", async () => {
@@ -80,5 +81,14 @@ test("a request failure permits retry or skipping", async () => {
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Unable to enable notifications", expect.any(String)));
   expect(mockNextScreen).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText("Not now"));
+  expect(mockNextScreen).toHaveBeenCalledTimes(1);
+});
+
+
+test.each(["android", "web"] as const)("%s continues directly to Mode Score", (platform) => {
+  jest.replaceProperty(Platform, "OS", platform);
+  render(<Notifications />);
+  fireEvent.press(screen.getByText("Not now"));
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/modeScore");
   expect(mockNextScreen).toHaveBeenCalledTimes(1);
 });

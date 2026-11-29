@@ -7,7 +7,7 @@ import { useOnboardingStore } from "@/stores/onboarding-store";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
-import { Alert, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 
 export default function Notifications() {
@@ -21,7 +21,9 @@ export default function Notifications() {
     if (continued.current) return;
     continued.current = true;
     nextScreen();
-    router.replace("/(protected)/(onboarding)/modeScore");
+    router.replace(Platform.OS === "ios"
+      ? "/(protected)/(onboarding)/appleHealth"
+      : "/(protected)/(onboarding)/modeScore");
   };
 
   const openSettings = async () => {
