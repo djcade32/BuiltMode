@@ -1,9 +1,13 @@
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { areNotificationsEnabled, disableNotifications, requestNotificationPermission } from "@/services/notification-service";
-import { Feather } from "@expo/vector-icons";
+import {
+  areNotificationsEnabled,
+  disableNotifications,
+  requestNotificationPermission,
+} from "@/services/notification-service";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, AppState, Linking, Pressable, StyleSheet, Switch, View } from "react-native";
 
 export default function NotificationSetting({ uid }: { uid: string }) {
@@ -40,27 +44,30 @@ export default function NotificationSetting({ uid }: { uid: string }) {
       // This return follows an explicit attempt to enable notifications.
       await requestNotificationPermission();
     } catch {
-      if (active.current) Alert.alert("Unable to enable notifications", "Please try again. Your change could not be confirmed.");
+      if (active.current)
+        Alert.alert("Unable to enable notifications", "Please try again. Your change could not be confirmed.");
     } finally {
       busy.current = false;
       if (active.current) await refresh();
     }
   }, [refresh]);
 
-  useFocusEffect(useCallback(() => {
-    active.current = true;
-    void refresh();
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active" || busy.current) return;
-      if (returningFromSettings.current) void finishSettingsReturn();
-      else void refresh();
-    });
-    return () => {
-      active.current = false;
-      ++refreshVersion.current;
-      subscription.remove();
-    };
-  }, [refresh, finishSettingsReturn]));
+  useFocusEffect(
+    useCallback(() => {
+      active.current = true;
+      void refresh();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state !== "active" || busy.current) return;
+        if (returningFromSettings.current) void finishSettingsReturn();
+        else void refresh();
+      });
+      return () => {
+        active.current = false;
+        ++refreshVersion.current;
+        subscription.remove();
+      };
+    }, [refresh, finishSettingsReturn]),
+  );
 
   const openSettings = async () => {
     returningFromSettings.current = true;
@@ -68,7 +75,11 @@ export default function NotificationSetting({ uid }: { uid: string }) {
       await Linking.openSettings();
     } catch {
       returningFromSettings.current = false;
-      if (active.current) Alert.alert("Unable to open Settings", "Please open your device Settings to enable BuiltMode notifications.");
+      if (active.current)
+        Alert.alert(
+          "Unable to open Settings",
+          "Please open your device Settings to enable BuiltMode notifications.",
+        );
     }
   };
 
@@ -81,16 +92,24 @@ export default function NotificationSetting({ uid }: { uid: string }) {
       if (value) {
         const result = await requestNotificationPermission();
         if (result === "settings" && active.current) {
-          Alert.alert("Notifications are turned off", "Allow notifications for BuiltMode in your device Settings. This switch will update when you return.", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: openSettings },
-          ]);
+          Alert.alert(
+            "Notifications are turned off",
+            "Allow notifications for BuiltMode in your device Settings. This switch will update when you return.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open Settings", onPress: openSettings },
+            ],
+          );
         }
       } else {
         await disableNotifications(uid);
       }
     } catch {
-      if (active.current) Alert.alert("Unable to update notifications", "Please check your connection and try again. Your change could not be confirmed.");
+      if (active.current)
+        Alert.alert(
+          "Unable to update notifications",
+          "Please check your connection and try again. Your change could not be confirmed.",
+        );
     } finally {
       busy.current = false;
       if (active.current) await refresh();
@@ -99,7 +118,9 @@ export default function NotificationSetting({ uid }: { uid: string }) {
 
   return (
     <View style={styles.row}>
-      <View style={styles.icon}><Feather name="bell" size={16} color={Colors.gray} /></View>
+      <View style={styles.icon}>
+        <Ionicons name="notifications" size={16} color={Colors.gray} />
+      </View>
       <View style={styles.copy}>
         <ThemedText style={styles.title}>Allow Notifications</ThemedText>
         {failed ? (
@@ -126,7 +147,16 @@ export default function NotificationSetting({ uid }: { uid: string }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 12, alignItems: "center", padding: 16, width: "100%" },
-  icon: { backgroundColor: Colors.background.primary, width: 40, height: 40, borderRadius: Border.radius.md, borderColor: Colors.cardBorder, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  icon: {
+    backgroundColor: Colors.background.primary,
+    width: 40,
+    height: 40,
+    borderRadius: Border.radius.md,
+    borderColor: Colors.cardBorder,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   copy: { flex: 1, gap: 5 },
   title: { fontSize: 14, fontFamily: Typography.family.primary.bold },
   subtitle: { fontSize: 10, fontFamily: Typography.family.secondary.regular, color: Colors.icon },

@@ -3,7 +3,16 @@ import { Platform } from "react-native";
 
 export type AppleHealthWorkoutAuthorizationStatus = "notDetermined" | "authorized" | "denied" | "unavailable";
 
+export type AppleHealthWorkoutInput = {
+  syncIdentifier: string;
+  activityType: "traditionalStrengthTraining" | "mixedCardio" | "crossTraining" | "other";
+  startedAtMs: number;
+  completedAtMs: number;
+  durationSeconds: number;
+};
+
 export type BuiltModeHealthKitModule = {
+  saveWorkout(workout: AppleHealthWorkoutInput): Promise<void>;
   isAvailable(): boolean;
   getWorkoutAuthorizationStatus(): Promise<AppleHealthWorkoutAuthorizationStatus>;
   requestWorkoutAuthorization(): Promise<AppleHealthWorkoutAuthorizationStatus>;

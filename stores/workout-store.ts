@@ -1,3 +1,4 @@
+import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { normalizeExerciseUnits } from "@/packages/shared/src/utils/exerciseUnits";
 import {
   CompleteWorkoutRequest,
@@ -309,6 +310,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
 
         const { sessionId, name, notes, exercises, workoutType } = activeWorkoutDraft;
+        const completedAtMs = Date.now();
 
         try {
           const request: CompleteWorkoutRequest = {
@@ -323,6 +325,12 @@ export const useWorkoutStore = create<WorkoutState>()(
           const response = await createCompleteWorkout(request);
 
           if (response) {
+            // Apple Health is secondary: even local queue failures cannot undo completion.
+            try {
+              queueCompletedWorkoutForAppleHealth(activeWorkoutDraft, duration, completedAtMs);
+            } catch (error) {
+              console.warn("Unable to queue Apple Health export:", error);
+            }
             set({
               activeWorkoutDraft: {
                 ...activeWorkoutDraft,

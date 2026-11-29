@@ -24,6 +24,10 @@ jest.mock("@/services/notification-service", () => ({
   registerPushToken: jest.fn(), handleInitialNotification: jest.fn(),
   subscribeToForegroundNotifications: jest.fn(() => jest.fn()), subscribeToNotificationOpens: jest.fn(() => jest.fn()), subscribeToPushTokenRefresh: jest.fn(() => jest.fn()),
 }));
+jest.mock("@/components/system/AppleHealthSync", () => ({ uid }: { uid: string }) => {
+  const { Text } = require("react-native");
+  return <Text>{`HealthSync:${uid}`}</Text>;
+});
 jest.mock("@/components/system/HomeTimezoneSync", () => () => null);
 jest.mock("@/components/system/PendingWorkoutPublisher", () => () => {
   const { Text } = require("react-native");
@@ -57,6 +61,7 @@ test("existing users and active workouts cannot bypass missing acceptance", asyn
   await waitFor(() => expect(screen.getByText("AGREE & CONTINUE")).toBeTruthy());
   expect(screen.queryByText("StackRendered")).toBeNull();
   expect(screen.queryByText("PublisherMounted")).toBeNull();
+  expect(screen.queryByText("HealthSync:alice")).toBeNull();
   expect(registerPushToken).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
   fireEvent.press(screen.getByRole("checkbox"));
@@ -64,6 +69,7 @@ test("existing users and active workouts cannot bypass missing acceptance", asyn
   await waitFor(() => expect(screen.getByText("StackRendered")).toBeTruthy());
   expect(registerPushToken).toHaveBeenCalled();
   expect(screen.getByText("PublisherMounted")).toBeTruthy();
+  expect(screen.getByText("HealthSync:alice")).toBeTruthy();
   expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
 });
 test("persisted login waits for a fresh acceptance check and fails closed", async () => {

@@ -1,3 +1,5 @@
+import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
+import { retryAppleHealthExport } from "@/services/apple-health-service";
 import WorkoutComplete from "@/app/(protected)/workoutComplete";
 import { useQuery } from "@/hooks/useQuery";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
@@ -12,6 +14,8 @@ import {
   makeActiveWorkoutDraft,
   makeCompleteWorkoutResponse,
 } from "../../test-utils/workout-fixtures";
+
+jest.mock("@/services/apple-health-service", () => ({ retryAppleHealthExport: jest.fn() }));
 
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: jest.fn(),
@@ -53,8 +57,29 @@ const defaultUser = {
 } as const;
 
 describe("workoutComplete", () => {
+  test.each(["saved", "failed", "pending"] as const)("shows Apple Health %s status and retry without publishing", (status) => {
+    const response = makeCompleteWorkoutResponse();
+    useUserStore.setState({ user: defaultUser as any });
+    useWorkoutStore.setState({ completeWorkoutResponse: response as any });
+    useAppleHealthExportStore.setState({ jobs: {
+      [appleHealthExportKey(defaultUser.uid, response.sessionId)]: {
+        uid: defaultUser.uid, sessionId: response.sessionId, status, message: "Health export failed",
+        workout: { syncIdentifier: "s1", activityType: "other", startedAtMs: 1000, completedAtMs: 61000, durationSeconds: 60 },
+      },
+    } });
+    const view = render(<WorkoutComplete />);
+    if (status === "saved") expect(view.getByText("Saved to Apple Health")).toBeTruthy();
+    if (status === "pending") expect(view.getByText("Saving to Apple Health...")).toBeTruthy();
+    if (status === "failed") {
+      fireEvent.press(view.getByLabelText("Retry Apple Health export"));
+      expect(retryAppleHealthExport).toHaveBeenCalledWith(defaultUser.uid, response.sessionId);
+      expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
+    }
+  });
+
   beforeEach(() => {
     resetWorkoutStore();
+    useAppleHealthExportStore.setState({ jobs: {} });
     jest.clearAllMocks();
     jest.replaceProperty(Platform, "OS", "ios");
     (ImagePicker.requestCameraPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
