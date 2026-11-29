@@ -1,3 +1,5 @@
+import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
+import { retryAppleHealthExport } from "@/services/apple-health-service";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
@@ -20,6 +22,8 @@ const WorkoutComplete = () => {
   const router = useRouter();
   const { duration, completeWorkoutResponse, clearWorkout, activeWorkoutDraft } = useWorkoutStore();
   const { user } = useUserStore();
+  const healthExport = useAppleHealthExportStore((state) => user && completeWorkoutResponse
+    ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)] : undefined);
   const [workoutPhotoUri, setWorkoutPhotoUri] = useState<string | null>(null);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPublishingWorkout, setIsPublishingWorkout] = useState(false);
@@ -178,6 +182,21 @@ const WorkoutComplete = () => {
             Workout Complete
           </ThemedText>
           <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>SESSION LOGGED.</ThemedText>
+          {Platform.OS === "ios" && healthExport ? (
+            <View style={{ alignItems: "center", gap: 8 }}>
+              <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>
+                {healthExport.status === "saved" ? "Saved to Apple Health"
+                  : healthExport.status === "pending" || healthExport.status === "saving" ? "Saving to Apple Health..."
+                    : healthExport.message ?? "Apple Health export needs attention."}
+              </ThemedText>
+              {healthExport.status === "failed" || healthExport.status === "blocked" ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Retry Apple Health export"
+                  onPress={() => retryAppleHealthExport(user.uid, completeWorkoutResponse.sessionId)}>
+                  <ThemedText style={{ color: Colors.accent.primary, padding: 12 }}>Retry</ThemedText>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         <View>

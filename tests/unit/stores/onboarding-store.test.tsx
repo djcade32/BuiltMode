@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { uploadImageAsync } from "@/lib/firestorage";
 import { createUserProfile } from "@/services/user-service";
 import { useAuthStore } from "@/stores/auth-store";
@@ -21,7 +22,7 @@ const initialOnboardingState = {
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: 9,
+  numOfScreens: 10,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -29,6 +30,7 @@ const initialOnboardingState = {
 describe("onboarding store", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.replaceProperty(Platform, "OS", "ios");
 
     useOnboardingStore.setState(initialOnboardingState);
 
@@ -44,6 +46,8 @@ describe("onboarding store", () => {
       error: null,
     });
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   test("setters update store state", () => {
     const store = useOnboardingStore.getState();
@@ -73,19 +77,19 @@ describe("onboarding store", () => {
   test("hydration does not restore the old eight-step onboarding count", () => {
     const state = useOnboardingStore.getState();
     const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8, currentScreen: 1 }, state);
-    expect(hydrated.numOfScreens).toBe(9);
+    expect(hydrated.numOfScreens).toBe(10);
     expect(hydrated.nextScreen).toBe(state.nextScreen);
   });
 
   test("nextScreen does not exceed numOfScreens", () => {
     useOnboardingStore.setState({
       ...useOnboardingStore.getState(),
-      currentScreen: 9,
+      currentScreen: 10,
     });
 
     useOnboardingStore.getState().nextScreen();
 
-    expect(useOnboardingStore.getState().currentScreen).toBe(9);
+    expect(useOnboardingStore.getState().currentScreen).toBe(10);
   });
 
   test("prevScreen decrements currentScreen", () => {
@@ -301,4 +305,15 @@ describe("onboarding store", () => {
       "Profile creation failed",
     );
   });
+});
+
+
+test.each([["ios", 10], ["android", 9], ["web", 9]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
+  jest.replaceProperty(Platform, "OS", platform);
+  useOnboardingStore.getState().resetState();
+  expect(useOnboardingStore.getState().numOfScreens).toBe(expected);
+  const state = useOnboardingStore.getState();
+  const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8 }, state);
+  expect(hydrated.numOfScreens).toBe(expected);
+  jest.restoreAllMocks();
 });
