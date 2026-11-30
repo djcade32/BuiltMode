@@ -1,3 +1,4 @@
+import { MODE_SCORE_VERSION } from "../constants/modeScore.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
@@ -225,7 +226,7 @@ async function activateUserOfficialWeek(
         weekStartAt: weekWindow.weekStartAt,
         weekEndAt: weekWindow.weekEndAt,
 
-        scoreVersion: 1,
+        scoreVersion: MODE_SCORE_VERSION,
       });
     }
 

@@ -1,3 +1,4 @@
+import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { saveAsTemplate } from "@/services/template-service";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
@@ -7,6 +8,8 @@ import {
   makeExercises,
   makeInitialWorkout,
 } from "../../test-utils/workout-fixtures";
+
+jest.mock("@/services/apple-health-service", () => ({ queueCompletedWorkoutForAppleHealth: jest.fn() }));
 
 jest.mock("@/services/template-service", () => ({ saveAsTemplate: jest.fn() }));
 
@@ -156,6 +159,12 @@ describe("workout-store", () => {
     expect(useWorkoutStore.getState().isLoggingWorkout).toBe(false);
   });
 
+  it("passes explicit overwrite confirmation to the service", async () => {
+    (saveAsTemplate as jest.Mock).mockResolvedValue({ id: "existing" });
+    await useWorkoutStore.getState().saveWorkoutAsTemplate(makeInitialWorkout(), "existing");
+    expect(saveAsTemplate).toHaveBeenLastCalledWith(expect.objectContaining({ overwriteTemplateId: "existing" }));
+  });
+
   it("normalizes legacy exercises when saving a template without mutating the source", async () => {
     const template = { id: "t1", ...makeInitialWorkout() };
     (saveAsTemplate as jest.Mock).mockResolvedValue({ id: "t1-template" });
@@ -163,4 +172,28 @@ describe("workout-store", () => {
     expect((saveAsTemplate as jest.Mock).mock.calls[0][0].exercises.map((e: any) => e.units)).toEqual(["lbs", null]);
     expect(template.exercises[0]).not.toHaveProperty("units");
   });
+});
+
+
+test("only successful BuiltMode completion queues an Apple Health export", async () => {
+  const draft = makeActiveWorkoutDraft();
+  useWorkoutStore.setState({ activeWorkoutDraft: draft });
+  jest.mocked(queueCompletedWorkoutForAppleHealth).mockClear();
+  jest.mocked(createCompleteWorkout).mockRejectedValueOnce(new Error("Offline"));
+  await expect(useWorkoutStore.getState().logWorkout(60)).rejects.toThrow("Offline");
+  expect(queueCompletedWorkoutForAppleHealth).not.toHaveBeenCalled();
+  jest.mocked(createCompleteWorkout).mockResolvedValueOnce(makeCompleteWorkoutResponse() as any);
+  await useWorkoutStore.getState().logWorkout(60);
+  expect(queueCompletedWorkoutForAppleHealth).toHaveBeenCalledWith(draft, 60, expect.any(Number));
+});
+
+test("a queue storage failure cannot fail a completed BuiltMode workout", async () => {
+  useWorkoutStore.setState({ activeWorkoutDraft: makeActiveWorkoutDraft() });
+  const response = makeCompleteWorkoutResponse();
+  jest.mocked(createCompleteWorkout).mockResolvedValueOnce(response as any);
+  jest.mocked(queueCompletedWorkoutForAppleHealth).mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await useWorkoutStore.getState().logWorkout(60)).toEqual(response);
+  expect(useWorkoutStore.getState().activeWorkoutDraft?.status).toBe("finishing");
+  warn.mockRestore();
 });

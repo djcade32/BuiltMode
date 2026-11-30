@@ -6,7 +6,7 @@ import { signOutUser } from "@/services/auth-service";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
@@ -25,6 +25,14 @@ jest.mock("@/stores/onboarding-store", () => ({ useOnboardingStore: { getState: 
 jest.mock("@/hooks/user/useUpdateProfileAvatar", () => ({
   useUpdateProfileAvatar: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
+jest.mock("@/components/settings/AppleHealthSetting", () => {
+  const { Text } = require("react-native");
+  return ({ uid }: { uid: string }) => <Text>{`Apple Health: ${uid}`}</Text>;
+});
+jest.mock("@/components/settings/NotificationSetting", () => {
+  const { Text } = require("react-native");
+  return ({ uid }: { uid: string }) => <Text>{`Allow Notifications: ${uid}`}</Text>;
+});
 jest.mock("@/components/settings/ChangeEmailModal", () => () => null);
 jest.mock("@/components/settings/ChangePasswordModal", () => () => null);
 jest.mock("@/components/settings/ChangeWeeklyTargetModal", () => () => null);
@@ -76,6 +84,18 @@ describe("Settings deload refresh", () => {
     const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
     await act(async () => { await buttons.find((button: { text: string }) => button.text === label).onPress(); });
   };
+
+  test.each(["ios", "android"] as const)("Apple Health visibility on %s", (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    renderSettings();
+    if (platform === "ios") expect(screen.getByText("Apple Health: u1")).toBeTruthy();
+    else expect(screen.queryByText("Apple Health: u1")).toBeNull();
+  });
+
+  test("shows notification preferences for the signed-in profile", () => {
+    renderSettings();
+    expect(screen.getByText("Allow Notifications: u1")).toBeTruthy();
+  });
 
   test("opens legal documents from Settings", () => {
     renderSettings();

@@ -39,7 +39,7 @@ const HomeTimezone = () => {
   const handleConfirm = () => {
     setHomeTimezone(selectedTimezone);
     nextScreen();
-    router.push("/(protected)/(onboarding)/modeScore");
+    router.push("/(protected)/(onboarding)/notifications");
   };
 
   return (

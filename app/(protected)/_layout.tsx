@@ -1,3 +1,4 @@
+import AppleHealthSync from "@/components/system/AppleHealthSync";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
 import PendingWorkoutPublisher from "@/components/system/PendingWorkoutPublisher";
@@ -12,6 +13,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Redirect, Stack, usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { MenuProvider } from "react-native-popup-menu";
 
 const ProtectedLayout = () => {
@@ -69,7 +71,13 @@ const AcceptedApp = () => {
 
     const unsubscribe = subscribeToPushTokenRefresh();
 
-    return unsubscribe;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void registerPushToken();
+    });
+    return () => {
+      unsubscribe();
+      subscription.remove();
+    };
   }, [user?.uid]);
 
   if (!isHydrated) {
@@ -83,6 +91,7 @@ const AcceptedApp = () => {
   return (
     <MenuProvider>
       <HomeTimezoneSync />
+      <AppleHealthSync uid={user!.uid} />
       {pathname !== "/workoutComplete" ? <PendingWorkoutPublisher /> : null}
       <Stack>
         <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />

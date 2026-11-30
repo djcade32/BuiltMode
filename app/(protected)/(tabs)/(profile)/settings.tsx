@@ -1,3 +1,5 @@
+import AppleHealthSetting from "@/components/settings/AppleHealthSetting";
+import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
@@ -28,6 +30,7 @@ import {
   Alert,
   AppState,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -419,6 +422,14 @@ const settings = () => {
         <View style={{ gap: 8 }}>
           <ThemedText style={styles.settingsSectionTitle}>APP PREFERENCES</ThemedText>
           <View style={styles.settingsSection}>
+            <NotificationSetting key={uid} uid={uid} />
+            <View style={styles.separator} />
+            {Platform.OS === "ios" ? (
+              <>
+                <AppleHealthSetting key={uid} uid={uid} />
+                <View style={styles.separator} />
+              </>
+            ) : null}
             <HomeTimezoneSetting />
             <View style={styles.separator} />
             <SettingsRow

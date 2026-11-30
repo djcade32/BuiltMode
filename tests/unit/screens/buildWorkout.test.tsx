@@ -2,6 +2,7 @@ import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { Alert } from "react-native";
 import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
@@ -119,6 +120,22 @@ describe("BuildWorkout", () => {
     });
 
     expect(mockPush).toHaveBeenCalledWith("/(protected)/(tabs)/(workout)/confirmWorkout");
+  });
+
+  it("cancels an overwrite without showing success or refreshing templates", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const save = useWorkoutStore.getState().saveWorkoutAsTemplate as jest.Mock;
+    save.mockRejectedValueOnce({ code: "functions/already-exists", details: { templateId: "existing" } });
+    const { getByText } = render(<BuildWorkout />);
+    fireEvent.press(getByText("ADD EXERCISE"));
+    fireEvent.press(getByText("SELECT_EXERCISE"));
+    fireEvent.press(getByText("Save As Template"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Overwrite template?", expect.any(String), expect.any(Array), expect.any(Object)));
+    alert.mock.calls[0][2]![0].onPress!();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    expect(Toast.show).not.toHaveBeenCalled();
+    alert.mockRestore();
   });
 
   it("saves the built workout as a template", async () => {

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { uploadImageAsync } from "@/lib/firestorage";
 import {
   CreateUserProfileRequest,
@@ -34,22 +35,22 @@ type OnboardingStore = {
   resetState: () => void;
 };
 
-const initialValues = {
+const getInitialValues = () => ({
   username: undefined,
   goal: undefined,
   metrics: undefined,
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: 8,
+  numOfScreens: Platform.OS === "ios" ? 10 : 9,
   currentScreen: 1,
   isCreatingUser: false,
-};
+});
 
 export const useOnboardingStore = create<OnboardingStore>()(
   persist(
     (set, get) => ({
-      ...initialValues,
+      ...getInitialValues(),
       nextScreen: () => {
         const screenNum = get().currentScreen + 1;
         if (screenNum > get().numOfScreens) return;
@@ -143,15 +144,17 @@ export const useOnboardingStore = create<OnboardingStore>()(
       },
       resetState: () => {
         set({
-          ...initialValues,
+          ...getInitialValues(),
         });
       },
     }),
     {
       name: "onboarding-storage",
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (state) => ({
-        ...initialValues,
+      // Onboarding intentionally starts fresh after hydration, including step counts.
+      merge: (_persistedState, currentState) => ({ ...currentState, ...getInitialValues() }),
+      partialize: () => ({
+        ...getInitialValues(),
       }),
     },
   ),

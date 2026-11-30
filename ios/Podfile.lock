@@ -1,4 +1,6 @@
 PODS:
+  - BuiltModeHealthKit (1.0.0):
+    - ExpoModulesCore
   - BVLinearGradient (2.8.3):
     - React-Core
   - EXApplication (56.0.3):
@@ -2562,6 +2564,7 @@ PODS:
   - Yoga (0.0.0)
 
 DEPENDENCIES:
+  - BuiltModeHealthKit (from `../modules/builtmode-healthkit/ios`)
   - BVLinearGradient (from `../node_modules/react-native-linear-gradient`)
   - EXApplication (from `../node_modules/expo-application/ios`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
@@ -2704,6 +2707,8 @@ SPEC REPOS:
     - PromisesObjC
 
 EXTERNAL SOURCES:
+  BuiltModeHealthKit:
+    :path: "../modules/builtmode-healthkit/ios"
   BVLinearGradient:
     :path: "../node_modules/react-native-linear-gradient"
   EXApplication:
@@ -2955,6 +2960,7 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
+  BuiltModeHealthKit: 0dfeccb1782d710733e9f03609467f30ca37a158
   BVLinearGradient: cb006ba232a1f3e4f341bb62c42d1098c284da70
   EXApplication: e6040c92edc5522accd62852342e6b14742d42c0
   EXConstants: b761e3534d6066412c7c3276dd4f104d2275e6d4
@@ -3091,6 +3097,6 @@ SPEC CHECKSUMS:
   RNWorklets: 4931990f73bc8f347586918b2e13f11dfadf3b75
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
 
-PODFILE CHECKSUM: 4e149ad34f4bb6d2f81dba5994488325ae88fbec
+PODFILE CHECKSUM: 1b2514b10200ecd00aeb599894797b241651212d
 
 COCOAPODS: 1.16.2
