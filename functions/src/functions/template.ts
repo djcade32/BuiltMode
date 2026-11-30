@@ -10,7 +10,8 @@ export async function handleSaveAsTemplate(
   uid: string,
   workout: SaveAsTemplateRequest,
 ): Promise<SaveAsTemplateResponse> {
-  const { id, workoutType, notes, exercises, name } = workout;
+  const { id, workoutType = "other", notes, exercises, overwriteTemplateId } = workout;
+  const name = workout.name.trim();
 
   return await db.runTransaction(async (tx) => {
     const user = await getUserByUid(tx, uid);
@@ -20,22 +21,51 @@ export async function handleSaveAsTemplate(
 
     const now = Timestamp.now();
 
+    // Read by owner so legacy templates need no normalized-name backfill or new index.
+    const templates = await tx.get(db.collection("templates").where("uid", "==", uid));
+    const matches = templates.docs.filter((doc) => {
+      const template = doc.data();
+      return template.name?.trim().toLowerCase() === name.toLowerCase() &&
+        (template.workoutType ?? "other") === workoutType;
+    });
+    const existing = overwriteTemplateId
+      ? matches.find((doc) => doc.id === overwriteTemplateId)
+      : matches[0];
+
+    if (overwriteTemplateId && !existing) {
+      throw new HttpsError("failed-precondition", "This template has changed or been deleted. Please save again.");
+    }
+    if (existing && !overwriteTemplateId) {
+      throw new HttpsError("already-exists", "A template with this name and workout type already exists.", {
+        templateId: existing.id,
+      });
+    }
+    const templateId = existing?.id ?? id;
+    if (!existing) {
+      const destination = await tx.get(db.collection("templates").doc(templateId));
+      if (destination.exists) {
+        throw new HttpsError("failed-precondition", "This template ID is already in use. Please save again.");
+      }
+    }
+
     const templateDoc: Template = {
-      id,
+      id: templateId,
       uid,
       exercises,
       workoutType: workoutType ?? "other",
       notes: notes ?? "",
       completedAt: now,
-      createdAt: now,
+      createdAt: existing?.get("createdAt") ?? now,
       updatedAt: now,
       name,
     };
 
     createTemplate(tx, templateDoc);
+    // Serialize saves for one owner, including concurrent first saves of the same name.
+    tx.update(user.ref, { updatedAt: now });
 
     return {
-      id,
+      id: templateId,
       exercises,
       name,
       notes: templateDoc.notes,

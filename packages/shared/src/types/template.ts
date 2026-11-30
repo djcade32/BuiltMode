@@ -1,6 +1,7 @@
 import { Exercise, WorkoutType } from "./workout.js";
 
 export type SaveAsTemplateRequest = {
+  overwriteTemplateId?: string;
   id: string;
   workoutType?: WorkoutType;
   notes?: string;

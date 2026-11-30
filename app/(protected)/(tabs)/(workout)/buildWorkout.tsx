@@ -1,3 +1,4 @@
+import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Switch from "@/components/ui/Switch";
@@ -41,6 +42,7 @@ const BuildWorkout = () => {
 
   const { setInitialWorkout, initialWorkout, saveWorkoutAsTemplate, startWorkout } = useWorkoutStore();
   const { user } = useUserStore();
+  const saveTemplateWithConfirmation = useSaveWorkoutTemplate(saveWorkoutAsTemplate, user?.uid);
 
   const [exercises, setExercises] = useState<Exercise[]>(initialWorkout?.exercises ?? []);
   const [workoutType, setWorkoutType] = useState(initialWorkout?.workoutType ?? OPTIONS[0]);
@@ -96,15 +98,26 @@ const BuildWorkout = () => {
     setIsWorkoutNoteSheetVisible(true);
   }, []);
 
-  const handleSaveAsTemplate = useCallback(async () => {
+  const handleSaveAsTemplate = useCallback(async function saveBuiltWorkout() {
+    function ErrorAlert() {
+      return Alert.alert("Oops", "There was an error saving workout as template.", [
+        { text: "Try again", onPress: saveBuiltWorkout },
+        {
+          text: "Close",
+          style: "destructive",
+        },
+      ]);
+    }
+
     try {
-      const template = await saveWorkoutAsTemplate({
+      const template = await saveTemplateWithConfirmation({
         name: displayWorkoutName,
         workoutType,
         exercises,
         notes: workoutNotes.trim(),
       });
 
+      if (template === null) return;
       if (!template) {
         ErrorAlert();
         return;
@@ -124,21 +137,11 @@ const BuildWorkout = () => {
     workoutType,
     exercises,
     workoutNotes,
-    saveWorkoutAsTemplate,
+    saveTemplateWithConfirmation,
     queryClient,
     user?.uid,
     router,
   ]);
-
-  function ErrorAlert() {
-    return Alert.alert("Oops", "There was an error saving workout as template.", [
-      { text: "Try again", onPress: handleSaveAsTemplate },
-      {
-        text: "Close",
-        style: "destructive",
-      },
-    ]);
-  }
 
   const getWorkoutType = useCallback(() => OPTIONS.findIndex((option) => option === workoutType), [workoutType]);
 

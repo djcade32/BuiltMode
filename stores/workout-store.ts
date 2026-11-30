@@ -87,7 +87,7 @@ export interface WorkoutState {
   setCurrentExerciseIndex: (value: number) => void;
   logWorkout: (duration: number) => Promise<CompleteWorkoutResponse | undefined>;
   clearWorkout: () => void;
-  saveWorkoutAsTemplate: (template: any) => Promise<SaveAsTemplateResponse | undefined>;
+  saveWorkoutAsTemplate: (template: any, overwriteTemplateId?: string) => Promise<SaveAsTemplateResponse | undefined>;
   setIsWorkoutComplete: (value: boolean) => void;
   setDurationSetTimer: (timer: PersistedDurationSetTimer | null) => void;
 }
@@ -353,9 +353,10 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
       },
 
-      saveWorkoutAsTemplate: async (template) => {
+      saveWorkoutAsTemplate: async (template, overwriteTemplateId) => {
         const request: SaveAsTemplateRequest = {
-          id: template.id ? `${template.id}-template` : `${uuidv4()}-template`,
+          id: `${uuidv4()}-template`,
+          ...(overwriteTemplateId ? { overwriteTemplateId } : {}),
           name: template.name,
           exercises: template.exercises.map(normalizeExerciseUnits),
           notes: template.notes,

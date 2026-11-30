@@ -159,6 +159,12 @@ describe("workout-store", () => {
     expect(useWorkoutStore.getState().isLoggingWorkout).toBe(false);
   });
 
+  it("passes explicit overwrite confirmation to the service", async () => {
+    (saveAsTemplate as jest.Mock).mockResolvedValue({ id: "existing" });
+    await useWorkoutStore.getState().saveWorkoutAsTemplate(makeInitialWorkout(), "existing");
+    expect(saveAsTemplate).toHaveBeenLastCalledWith(expect.objectContaining({ overwriteTemplateId: "existing" }));
+  });
+
   it("normalizes legacy exercises when saving a template without mutating the source", async () => {
     const template = { id: "t1", ...makeInitialWorkout() };
     (saveAsTemplate as jest.Mock).mockResolvedValue({ id: "t1-template" });
