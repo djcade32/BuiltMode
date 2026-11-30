@@ -1,12 +1,20 @@
 // __tests__/home-screen.test.tsx
 
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { RefreshControl } from "react-native";
 import React from "react";
 
 import HomeScreen from "@/app/(protected)/(tabs)/index";
 
 const mockPush = jest.fn();
 const mockSetInitialWorkout = jest.fn();
+const mockRefetchActivity = jest.fn().mockResolvedValue(undefined);
+const mockQueryClient = { refetchQueries: mockRefetchActivity };
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => mockQueryClient }));
+jest.mock("@/components/home/WorkoutActivityWidget", () => function MockWorkoutActivityWidget() {
+  const { Text } = require("react-native");
+  return <Text>Workout activity widget</Text>;
+});
 
 jest.mock("@/hooks/user/useCurrentWeekAggregate", () => ({
   useCurrentWeekAggregate: () => ({ ...mockQueryResponses.currentWeekAggregate, refetch: jest.fn() }),
@@ -182,6 +190,23 @@ jest.mock("@/hooks/useQuery", () => ({
 }));
 
 describe("HomeScreen", () => {
+  test("waits for workout activity when pulling to refresh", async () => {
+    for (const response of Object.values(mockQueryResponses) as any[]) {
+      response.refetch = jest.fn().mockResolvedValue(undefined);
+    }
+    let finish!: () => void;
+    mockRefetchActivity.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const view = render(<HomeScreen />);
+    fireEvent(view.UNSAFE_getByType(RefreshControl), "refresh");
+    expect(mockRefetchActivity).toHaveBeenCalledWith({ queryKey: ["workout-activity", "user-123"], type: "active" });
+    expect(view.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(true);
+    await act(async () => finish());
+    expect(view.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+  });
+  test("includes workout activity on Home", () => {
+    render(<HomeScreen />);
+    expect(screen.getByText("Workout activity widget")).toBeTruthy();
+  });
   beforeEach(() => {
     jest.clearAllMocks();
 

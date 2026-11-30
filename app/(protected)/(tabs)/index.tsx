@@ -4,6 +4,8 @@ import ModeScoreWidget from "@/components/home/ModeScoreWidget";
 import PerformanceSnapshotWidget from "@/components/home/PerformanceSnapshotWidget";
 import RecentFriendActivityWidget from "@/components/home/RecentFriendActivityWidget";
 import TrainingTargetWidget from "@/components/home/TrainingTargetWidget";
+import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
+import { useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/themed-text";
 import DeloadWeekBadge from "@/components/ui/DeloadWeekBadge";
 import ThemedButton from "@/components/ui/ThemedButton";
@@ -20,6 +22,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { setInitialWorkout } = useWorkoutStore();
   const { user } = useUserStore();
 
@@ -38,8 +41,11 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    Promise.allSettled([refetch(), refetchCurrentWeek()]).finally(() => setRefreshing(false));
-  }, [refetch, refetchCurrentWeek]);
+    Promise.allSettled([
+      refetch(), refetchCurrentWeek(),
+      queryClient.refetchQueries({ queryKey: ["workout-activity", uid], type: "active" }),
+    ]).finally(() => setRefreshing(false));
+  }, [refetch, refetchCurrentWeek, queryClient, uid]);
 
   if (!user) return null;
   return (
@@ -170,6 +176,7 @@ export default function HomeScreen() {
             }}
           />
           <PerformanceSnapshotWidget isRefreshing={refreshing} />
+          <WorkoutActivityWidget />
           <RecentFriendActivityWidget isRefreshing={refreshing} />
           {!user.isPracticeWeek ? null : (
             <View style={styles.infoContainer}>
