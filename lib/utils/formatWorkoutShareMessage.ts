@@ -51,5 +51,13 @@ export function formatWorkoutShareMessage({ name, durationSeconds, exercises }: 
     }
     return `${exercise.name}:\n${sets.map((set, index) => `  Set ${index + 1}: ${set || "details not recorded"}`).join("\n")}`;
   });
-  return ["Check out this workout I just completed! 💪", "", heading, ...details, "", "Logged with BuiltMode"].join("\n");
+  return [
+    "Check out this workout I just completed! 💪",
+    "",
+    heading,
+    ...details,
+    "",
+    "Logged with BuiltMode",
+    "Download BuiltMode: https://apps.apple.com/us/app/builtmode/id6785689135",
+  ].join("\n");
 }
