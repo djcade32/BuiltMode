@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 import { ExerciseMetricType, WorkoutType } from "@builtmode/shared/";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
@@ -25,6 +26,7 @@ const buildWorkoutRequest = (overrides = {}) => ({
         },
       ],
       metricType: "weight_reps" as ExerciseMetricType,
+      units: "lbs" as const,
     },
   ],
   ...overrides,
@@ -56,16 +58,70 @@ const deleteDocIfExists = async (path: string) => {
 
 describe("template handlers integration", () => {
   beforeEach(async () => {
-    await deleteDocIfExists(`templates/${TEMPLATE_ID}`);
+    for (const id of [TEMPLATE_ID, "template-second", "template-other-owner"]) {
+      await deleteDocIfExists(`templates/${id}`);
+    }
     await deleteDocIfExists(`users/${TEST_UID}`);
   });
 
   afterAll(async () => {
-    await deleteDocIfExists(`templates/${TEMPLATE_ID}`);
+    for (const id of [TEMPLATE_ID, "template-second", "template-other-owner"]) {
+      await deleteDocIfExists(`templates/${id}`);
+    }
     await deleteDocIfExists(`users/${TEST_UID}`);
   });
 
   describe("handleSaveAsTemplate", () => {
+    it("requires confirmation for a matching name and type, then replaces the same document", async () => {
+      await createTestUser();
+      await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest());
+      const ref = db.doc(`templates/${TEMPLATE_ID}`);
+      const original = (await ref.get()).data()!;
+      const replacement = buildWorkoutRequest({ id: "template-second", name: "  PUSH DAY TEMPLATE  ", notes: "New notes", exercises: [] });
+      await expect(handleSaveAsTemplate(TEST_UID, replacement)).rejects.toMatchObject({
+        code: "already-exists", details: { templateId: TEMPLATE_ID },
+      });
+      expect((await ref.get()).data()).toEqual(original);
+      expect(await handleSaveAsTemplate(TEST_UID, { ...replacement, overwriteTemplateId: TEMPLATE_ID })).toMatchObject({
+        id: TEMPLATE_ID, name: "PUSH DAY TEMPLATE", notes: "New notes", exercises: [],
+      });
+      expect((await ref.get()).get("createdAt")).toEqual(original.createdAt);
+      expect((await db.doc("templates/template-second").get()).exists).toBe(false);
+    });
+
+    it("allows the same name for a different workout type", async () => {
+      await createTestUser();
+      await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest());
+      await expect(handleSaveAsTemplate(TEST_UID, buildWorkoutRequest({ id: "template-second", workoutType: "cardio" })))
+        .resolves.toMatchObject({ id: "template-second" });
+    });
+
+    it("does not match or overwrite another owner's template", async () => {
+      await createTestUser();
+      const ref = db.doc("templates/template-other-owner");
+      await ref.set({ ...buildWorkoutRequest(), id: ref.id, uid: "another-owner" });
+      await expect(handleSaveAsTemplate(TEST_UID, buildWorkoutRequest())).resolves.toMatchObject({ id: TEMPLATE_ID });
+      await expect(handleSaveAsTemplate(TEST_UID, { ...buildWorkoutRequest(), overwriteTemplateId: ref.id }))
+        .rejects.toMatchObject({ code: "failed-precondition" });
+      expect((await ref.get()).get("uid")).toBe("another-owner");
+    });
+
+    it("rejects confirmation when the matching template has been deleted", async () => {
+      await createTestUser();
+      await expect(handleSaveAsTemplate(TEST_UID, { ...buildWorkoutRequest(), overwriteTemplateId: TEMPLATE_ID }))
+        .rejects.toMatchObject({ code: "failed-precondition" });
+    });
+
+    it("concurrent first saves cannot create duplicate templates", async () => {
+      await createTestUser();
+      const results = await Promise.allSettled([
+        handleSaveAsTemplate(TEST_UID, buildWorkoutRequest()),
+        handleSaveAsTemplate(TEST_UID, buildWorkoutRequest({ id: "template-second" })),
+      ]);
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "already-exists" } });
+    });
+
     it("saves a workout as a template for an existing user", async () => {
       await createTestUser();
 

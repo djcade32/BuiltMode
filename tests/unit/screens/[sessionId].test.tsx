@@ -1,6 +1,7 @@
 import WorkoutHistoryDetails from "@/app/(protected)/(workoutHistoryDetails)/[sessionId]";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { Alert } from "react-native";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -366,6 +367,20 @@ describe("WorkoutHistoryDetails", () => {
     fireEvent.press(screen.getByText("Close Template Sheet"));
 
     expect(screen.queryByText("Workout Name Sheet")).toBeNull();
+  });
+
+  it("confirms an overwrite using the name entered in workout history", async () => {
+    setupSuccessState();
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockSaveWorkoutAsTemplate.mockRejectedValueOnce({ code: "functions/already-exists", details: { templateId: "existing" } });
+    render(<WorkoutHistoryDetails />);
+    fireEvent.press(screen.getByText("Save As Template"));
+    fireEvent.press(screen.getByText("Save Template Name"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Overwrite template?", expect.stringContaining("Saved Template"), expect.any(Array), expect.any(Object)));
+    alert.mock.calls[0][2]![1].onPress!();
+    await waitFor(() => expect(mockSaveWorkoutAsTemplate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Saved Template" }), "existing"));
+    await waitFor(() => expect(mockInvalidateQueries).toHaveBeenCalled());
+    alert.mockRestore();
   });
 
   it("saves workout as template when template name is submitted", async () => {

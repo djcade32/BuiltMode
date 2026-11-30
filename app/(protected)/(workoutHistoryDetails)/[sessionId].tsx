@@ -1,3 +1,4 @@
+import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
@@ -36,6 +37,7 @@ const WorkoutHistoryDetails = () => {
   const queryClient = useQueryClient();
 
   const { saveWorkoutAsTemplate, setInitialWorkout } = useWorkoutStore();
+  const saveTemplateWithConfirmation = useSaveWorkoutTemplate(saveWorkoutAsTemplate, user?.uid);
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const [isRespectUsersSheetVisible, setIsRespectUsersSheetVisible] = useState(false);
 
@@ -132,12 +134,13 @@ const WorkoutHistoryDetails = () => {
   async function handleSaveAsTemplate(name?: string) {
     try {
       if (!data) return;
-      const template = await saveWorkoutAsTemplate({
+      const template = await saveTemplateWithConfirmation({
         ...data,
-        name: name ?? data.name,
+        name: name ?? data.name ?? "Workout",
       });
+      if (template === null) return;
       if (!template) {
-        ErrorAlert();
+        ErrorAlert(name);
         return;
       }
       queryClient.invalidateQueries({ queryKey: ["templates", user?.uid ?? ""] });
@@ -146,7 +149,7 @@ const WorkoutHistoryDetails = () => {
       );
     } catch (error) {
       console.error("Error saving workout as template: ", error);
-      ErrorAlert();
+      ErrorAlert(name);
     }
   }
 
@@ -168,9 +171,9 @@ const WorkoutHistoryDetails = () => {
     router.back();
   };
 
-  function ErrorAlert() {
+  function ErrorAlert(name?: string) {
     return Alert.alert("Oops", "There was an error saving workout as template.", [
-      { text: "Try again", onPress: handleSaveAsTemplate },
+      { text: "Try again", onPress: () => handleSaveAsTemplate(name) },
       {
         text: "Close",
         style: "destructive",
