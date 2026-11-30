@@ -6,6 +6,11 @@ export function invitationDestination(uid: unknown): AppLinkDestination | null {
     : null;
 }
 
+export function buildInvitationUrl(uid: unknown): string | null {
+  const destination = invitationDestination(uid);
+  return destination ? `https://links.getbuiltmode.com/invite/${destination.uid}` : null;
+}
+
 export function parseAppLink(link: string): AppLinkDestination | null {
   try {
     const url = new URL(link);
