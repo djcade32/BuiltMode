@@ -1,3 +1,4 @@
+import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 import { render, screen } from "@testing-library/react-native";
 import ProtectedLayout from "../../app/(protected)/_layout";
 import { storage } from "../../stores/mmkv-storage-wrapper";
@@ -25,12 +26,13 @@ jest.mock("expo-router", () => {
       replace: mockReplace,
     }),
     usePathname: () => null,
+    useSegments: () => ["(protected)", "(tabs)"],
   };
 });
 
 jest.mock("../../stores/auth-store", () => ({
   useAuthStore: () => ({
-    user: null,
+    user: { uid: "user1" },
     isAuthenticated: true,
     isSigningIn: false,
     isHydrated: true,
@@ -41,10 +43,23 @@ jest.mock("../../stores/auth-store", () => ({
   }),
 }));
 
+
+jest.mock("@/components/auth/TermsAcceptanceGate", () => ({ children }: any) => children);
+jest.mock("@/components/system/HomeTimezoneSync", () => () => null);
+jest.mock("@/components/system/AppleHealthSync", () => () => null);
+jest.mock("@/components/system/PendingWorkoutPublisher", () => () => null);
+jest.mock("@/stores/user-store", () => ({ useUserStore: () => ({ user: { uid: "user1" }, isUserHydrated: true }) }));
+jest.mock("@/services/notification-service", () => ({
+  registerPushToken: jest.fn(), handleInitialNotification: jest.fn(),
+  subscribeToForegroundNotifications: jest.fn(() => jest.fn()), subscribeToNotificationOpens: jest.fn(() => jest.fn()),
+  subscribeToPushTokenRefresh: jest.fn(() => jest.fn()),
+}));
+
 describe("active workout guard", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     storage.clearAll();
+    usePendingAppLinkStore.setState({ pending: null, isHydrated: true });
     useWorkoutStore.setState({
       activeWorkoutDraft: null,
     });
@@ -72,7 +87,10 @@ describe("active workout guard", () => {
       },
     });
 
+    usePendingAppLinkStore.getState().receive({ type: "friend-invitation", uid: "sender" }, "user1");
     render(<ProtectedLayout />);
+    expect(usePendingAppLinkStore.getState().pending).not.toBeNull();
+    expect(mockReplace).not.toHaveBeenCalledWith(expect.objectContaining({ params: { inviteUid: "sender" } }));
 
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/activeWorkout");
     expect(screen.getByText("StackRendered")).toBeTruthy();
@@ -90,7 +108,10 @@ describe("active workout guard", () => {
       },
     });
 
+    usePendingAppLinkStore.getState().receive({ type: "friend-invitation", uid: "sender" }, "user1");
     render(<ProtectedLayout />);
+    expect(usePendingAppLinkStore.getState().pending).not.toBeNull();
+    expect(mockReplace).not.toHaveBeenCalledWith(expect.objectContaining({ params: { inviteUid: "sender" } }));
 
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
     expect(screen.getByText("StackRendered")).toBeTruthy();

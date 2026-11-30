@@ -2,6 +2,7 @@ import AppleHealthSync from "@/components/system/AppleHealthSync";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
 import PendingWorkoutPublisher from "@/components/system/PendingWorkoutPublisher";
+import PendingAppLink from "@/components/system/PendingAppLink";
 import {
   handleInitialNotification,
   registerPushToken,
@@ -90,6 +91,7 @@ const AcceptedApp = () => {
 
   return (
     <MenuProvider>
+      <PendingAppLink />
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
       {pathname !== "/workoutComplete" ? <PendingWorkoutPublisher /> : null}
