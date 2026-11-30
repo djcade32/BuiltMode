@@ -11,6 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.djcade32.BuiltMode",
+      "associatedDomains": ["applinks:links.getbuiltmode.com"],
       "infoPlist": {
         "NSHealthShareUsageDescription": "BuiltMode connects to Apple Health to save workouts you complete, such as a strength workout’s type, time, and duration. BuiltMode does not request access to read your existing health data.",
         "NSHealthUpdateUsageDescription": "BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.",

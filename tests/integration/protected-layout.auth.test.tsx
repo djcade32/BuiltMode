@@ -28,6 +28,10 @@ jest.mock("@/components/system/AppleHealthSync", () => ({ uid }: { uid: string }
   const { Text } = require("react-native");
   return <Text>{`HealthSync:${uid}`}</Text>;
 });
+jest.mock("@/components/system/PendingAppLink", () => () => {
+  const { Text } = require("react-native");
+  return <Text>PendingLinkMounted</Text>;
+});
 jest.mock("@/components/system/HomeTimezoneSync", () => () => null);
 jest.mock("@/components/system/PendingWorkoutPublisher", () => () => {
   const { Text } = require("react-native");
@@ -61,6 +65,7 @@ test("existing users and active workouts cannot bypass missing acceptance", asyn
   await waitFor(() => expect(screen.getByText("AGREE & CONTINUE")).toBeTruthy());
   expect(screen.queryByText("StackRendered")).toBeNull();
   expect(screen.queryByText("PublisherMounted")).toBeNull();
+  expect(screen.queryByText("PendingLinkMounted")).toBeNull();
   expect(screen.queryByText("HealthSync:alice")).toBeNull();
   expect(registerPushToken).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
@@ -69,6 +74,7 @@ test("existing users and active workouts cannot bypass missing acceptance", asyn
   await waitFor(() => expect(screen.getByText("StackRendered")).toBeTruthy());
   expect(registerPushToken).toHaveBeenCalled();
   expect(screen.getByText("PublisherMounted")).toBeTruthy();
+  expect(screen.getByText("PendingLinkMounted")).toBeTruthy();
   expect(screen.getByText("HealthSync:alice")).toBeTruthy();
   expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
 });

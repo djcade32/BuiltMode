@@ -1,3 +1,6 @@
+import { invitationDestination } from "@/lib/utils/appLinks";
+import { getPublicProfile } from "@/services/user-service";
+import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 import FriendCard from "@/components/feed/findFriends/FriendCard";
 import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
@@ -11,24 +14,46 @@ import {
 } from "@/services/social-service";
 import { useUserStore } from "@/stores/user-store";
 import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from "react-native";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const findFriends = () => {
+const FindFriends = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useUserStore();
   const uid = user?.uid ?? "";
+  const { inviteUid } = useLocalSearchParams<{ inviteUid?: string }>();
+  const isInvitation = inviteUid !== undefined;
+  const invitation = invitationDestination(inviteUid);
+  const invitationQuery = useQuery({
+    queryKey: ["friend-invitation", uid, inviteUid],
+    enabled: !!uid && !!invitation,
+    retry: false,
+    queryFn: async () => {
+      const profile = await getPublicProfile(invitation!.uid);
+      if (!profile?.username) return null;
+      const result = await searchUserByUsername(profile.username);
+      // Never display another account if a username changed between these reads.
+      return result?.uid === invitation!.uid ? result : null;
+    },
+  });
+
+  useEffect(() => {
+    const { pending, clear } = usePendingAppLinkStore.getState();
+    if (pending && pending.destination.uid === inviteUid && (!pending.ownerUid || pending.ownerUid === uid)) {
+      clear(pending.receivedAt);
+    }
+  }, [inviteUid, uid]);
 
   const [searchQuery, setSearchQuery] = useState("");
 
   const {
     mutate: searchUserByUsernameFunc,
     isPending,
-    data,
+    data: searchData,
   } = useMutation({
     mutationFn: async (username: string) => {
       const result = await searchUserByUsername(username);
@@ -36,6 +61,13 @@ const findFriends = () => {
     },
     mutationKey: ["search-user-by-username"],
   });
+
+  const data = isInvitation ? (invitation ? invitationQuery.data : null) : searchData;
+  const refreshResult = () => {
+    if (isInvitation) void invitationQuery.refetch();
+    else if (searchQuery) searchUserByUsernameFunc(searchQuery);
+  };
+  const showRequestError = () => Alert.alert("Unable to update friendship", "Please check your connection and try again.");
 
   const { mutate: cancelFriendRequestFunc, isPending: isPendingCancel } = useMutation({
     mutationFn: async (requestId: string) => {
@@ -45,8 +77,9 @@ const findFriends = () => {
       }
       return result;
     },
+    onError: showRequestError,
     onSuccess: () => {
-      searchQuery && searchUserByUsernameFunc(searchQuery);
+      refreshResult();
       queryClient.invalidateQueries({ queryKey: ["sent-friend-requests", uid] });
     },
   });
@@ -59,8 +92,9 @@ const findFriends = () => {
       }
       return result;
     },
+    onError: showRequestError,
     onSuccess: () => {
-      searchQuery && searchUserByUsernameFunc(searchQuery);
+      refreshResult();
       queryClient.invalidateQueries({ queryKey: ["incoming-friend-requests", uid] });
     },
   });
@@ -73,14 +107,14 @@ const findFriends = () => {
       }
       return result;
     },
+    onError: showRequestError,
     onSuccess: () => {
-      searchQuery && searchUserByUsernameFunc(searchQuery);
+      refreshResult();
     },
   });
 
   const {
     mutate: sendFriendRequestFunc,
-    isSuccess,
     isPending: isPendingSent,
   } = useMutation({
     mutationFn: async (id: string) => {
@@ -89,8 +123,9 @@ const findFriends = () => {
         throw new Error(result.message ?? "Failed to send friend request.");
       }
     },
+    onError: showRequestError,
     onSuccess: () => {
-      searchQuery && searchUserByUsernameFunc(searchQuery);
+      refreshResult();
       queryClient.invalidateQueries({ queryKey: ["sent-friend-requests", uid] });
     },
   });
@@ -109,18 +144,18 @@ const findFriends = () => {
     <SafeAreaView style={styles.container} edges={["top"]}>
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconContainer} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.iconContainer} onPress={() => router.canGoBack() ? router.back() : router.replace("/(protected)/(tabs)/(feed)/feed")}>
           <FontAwesome6 name="arrow-left" size={14} color={Colors.gray} />
         </TouchableOpacity>
         <View style={{ justifyContent: "center", alignItems: "center", gap: 2 }}>
-          <ThemedText style={styles.headerText}>FIND FRIENDS</ThemedText>
+          <ThemedText style={styles.headerText}>{isInvitation ? "FRIEND INVITATION" : "FIND FRIENDS"}</ThemedText>
           <ThemedText style={styles.headerSubtitle}>BUILD YOUR TRAINING CIRCLE</ThemedText>
         </View>
       </View>
 
       <View style={{ paddingHorizontal: 24, paddingVertical: 16, gap: 24 }}>
         {/* SEARCH BAR */}
-        <View style={styles.cardContainer}>
+        {!isInvitation && <View style={styles.cardContainer}>
           <ThemedText style={styles.usernameSearchTitle}>USERNAME SEARCH</ThemedText>
           <View style={styles.usernameSearchInputAndButton}>
             <Input
@@ -152,18 +187,25 @@ const findFriends = () => {
             <FontAwesome5 name="info-circle" size={12} color={Colors.accent.secondary} />
             <ThemedText style={styles.usernameSearchInfoText}>Search requires exact username match. </ThemedText>
           </View>
-        </View>
+        </View>}
 
         {/* SEARCH RESULTS */}
         <View style={styles.searchResults}>
-          {isPending ? (
+          {isInvitation && invitationQuery.isError ? (
+            <View>
+              <ThemedText style={styles.searchEmptyStateText}>Unable to load this invitation. Check your connection and try again.</ThemedText>
+              <TouchableOpacity onPress={() => void invitationQuery.refetch()} accessibilityRole="button">
+                <ThemedText style={styles.searchEmptyStateText}>Try again</ThemedText>
+              </TouchableOpacity>
+            </View>
+          ) : (isInvitation ? !!invitation && invitationQuery.isPending : isPending) ? (
             <ActivityIndicator />
           ) : (
             <>
               {data === undefined ? (
                 <ThemedText style={styles.searchEmptyStateText}>Find people you train with.</ThemedText>
-              ) : data === null && searchQuery ? (
-                <ThemedText style={styles.searchEmptyStateText}>User not found.</ThemedText>
+              ) : data === null && (searchQuery || isInvitation) ? (
+                <ThemedText style={styles.searchEmptyStateText}>{isInvitation ? "This invitation is unavailable." : "User not found."}</ThemedText>
               ) : (
                 data !== null && (
                   <FriendCard
@@ -195,7 +237,7 @@ const findFriends = () => {
   );
 };
 
-export default findFriends;
+export default FindFriends;
 
 const styles = StyleSheet.create({
   container: {
