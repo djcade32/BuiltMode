@@ -6,7 +6,7 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/stores/auth-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
 import { useUserStore } from "@/stores/user-store";
-import { FontAwesome5, FontAwesome6, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { FontAwesome6, Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
@@ -128,7 +128,7 @@ const ModeScore = () => {
                     </View>
                   </View>
                   <ThemedText style={{ fontSize: 14, color: Colors.gray, lineHeight: 22 }}>
-                    Consecutive weeks meeting your training target.
+                    Consecutive weeks meeting your training target make up 45% of your score.
                   </ThemedText>
                   <View style={{ gap: 5, marginTop: 20 }}>
                     <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
@@ -154,31 +154,19 @@ const ModeScore = () => {
                     </View>
                   </View>
                   <ThemedText style={{ fontSize: 14, color: Colors.gray, lineHeight: 22 }}>
-                    Workouts completed relative to your weekly target.
+                    Training days completed relative to your weekly target make up 55% of your score.
                   </ThemedText>
                   <View style={{ gap: 5, marginTop: 20 }}>
                     <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
                       Exceeding your target does not increase score.
                     </ThemedText>
+                    <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
+                      Rest days after meeting your target do not lower your score.
+                    </ThemedText>
+                    <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
+                      Missed targets affect your score only after the week ends.
+                    </ThemedText>
                   </View>
-                </View>
-
-                <View style={styles.sectionCard}>
-                  <View style={styles.sectionCardTitleContainer}>
-                    <ThemedText style={styles.sectionCardTitle}>30-Day Activity</ThemedText>
-                    <View
-                      style={{
-                        padding: 9,
-                        backgroundColor: Colors.background.primary,
-                        borderRadius: Border.radius.sm,
-                      }}
-                    >
-                      <FontAwesome5 name="calendar-alt" size={14} color={Colors.accent.primary} />
-                    </View>
-                  </View>
-                  <ThemedText style={{ fontSize: 14, color: Colors.gray, lineHeight: 22 }}>
-                    Your training frequency over the past 30 days.
-                  </ThemedText>
                 </View>
               </View>
             </View>
@@ -346,7 +334,7 @@ const ModeScore = () => {
                     color: Colors.gray,
                   }}
                 >
-                  "Maximize your score."
+                  &quot;Maximize your score.&quot;
                 </ThemedText>
               </View>
 

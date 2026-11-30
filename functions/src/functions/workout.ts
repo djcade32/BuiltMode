@@ -12,6 +12,7 @@ import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
+import { MODE_SCORE_VERSION } from "../constants/modeScore.js";
 import { updateLeaderboardEntry } from "../firestore/leaderboard.js";
 import {
   createUserMonthAggregates,
@@ -29,6 +30,7 @@ import {
   getDayMarker,
   getLastFourWeekAggregates,
   getLastFourWeeksAdherenceRate,
+  getPreviousScoringWeek,
   getTotalActiveDaysInMonth,
   getUserLeaderboardEntry,
   getWorkoutsWithinLast30Days,
@@ -115,7 +117,6 @@ export async function handleCompleteWorkout(
     const homeTimezone = getValidTimezone(user.get("homeTimezone"));
     const workoutTimezone = homeTimezone;
     const officialStartWeekId = user.get("officialStartWeekId");
-    const weeklyTargetDays = user.get("weeklyTargetDays");
 
     const completedAtDate = now.toDate();
     const workoutTimezoneFields = getWorkoutTimezoneFields(completedAtDate, workoutTimezone);
@@ -129,6 +130,7 @@ export async function handleCompleteWorkout(
 
     const weekAggregate = await getUserWeekAggregate(tx, uid, weekId);
     const weekAggregateExists = weekAggregate.exists;
+    const weeklyTargetDays = weekAggregate.get("weeklyTargetDays") ?? user.get("weeklyTargetDays");
     if (weekAggregate.get("finalizedAt")) {
       throw new HttpsError("failed-precondition", "This training week has already ended. Please try again after your weekly reset.");
     }
@@ -154,21 +156,17 @@ export async function handleCompleteWorkout(
 
     const metTargetThisWeek = activeDaysThisWeek >= weeklyTargetDays;
     const isDeloadWeek = weekAggregateExists ? weekAggregate.get("isDeloadWeek") : false;
-    let targetMetAt = null;
-    let streakCreditedAt = null;
-    // If weekAgreggate doc exits, there is no workout and target is met increment streak. Else do nothing
-    let streakWeeks = userStats.currentWeekStreak;
+    const targetMetAt = weekAggregate.get("targetMetAt") ?? (metTargetThisWeek ? now : null);
+    let streakCreditedAt = weekAggregate.get("streakCreditedAt") ?? null;
+    let streakWeeks = isOfficialWeek ? (userStats.currentWeekStreak ?? 0) : 0;
 
-    if (metTargetThisWeek && streakStatus === "inactive") {
-      targetMetAt = now;
+    if (isOfficialWeek && !isDeloadWeek && metTargetThisWeek && !streakCreditedAt && streakStatus !== "active") {
       streakCreditedAt = now;
       streakWeeks = streakWeeks + 1;
       streakStatus = "active";
-    } else {
-      streakWeeks = streakWeeks;
     }
 
-    const lastFinalizedWeek = last4WeekAggregates[0];
+    const lastFinalizedWeek = getPreviousScoringWeek(last4WeekAggregates);
     const calculatedStats = calculateModeScore({
       weeklyTarget: weeklyTargetDays,
       completedWorkoutsLast30Days,
@@ -178,7 +176,11 @@ export async function handleCompleteWorkout(
       weeklyTargetLastFinalizedWeek: lastFinalizedWeek?.weeklyTargetDays,
     });
 
-    const modeScore = isOfficialWeek ? calculatedStats.modeScore : null;
+    const modeScore = !isOfficialWeek
+      ? null
+      : isDeloadWeek
+        ? (userStats.modeScore ?? weekAggregate.get("modeScore") ?? 0)
+        : calculatedStats.modeScore;
 
     const activity30DayRate = isOfficialWeek ? calculatedStats.activity30DayScore : 0;
 
@@ -217,7 +219,8 @@ export async function handleCompleteWorkout(
     const totalWorkoutsLogged = userStatsExists ? userStats.totalWorkoutsLogged + 1 : 1;
     const previousTotalTargetsMet = userStatsExists ? (userStats.totalTargetsMet ?? 0) : 0;
     const newlyMetTargetThisWeek =
-      isOfficialWeek && metTargetThisWeek && !(weekAggregateExists && weekAggregate.get("metTargetThisWeek"));
+      isOfficialWeek && !isDeloadWeek && metTargetThisWeek &&
+      !(weekAggregateExists && weekAggregate.get("metTargetThisWeek"));
 
     const totalTargetsMet = newlyMetTargetThisWeek ? previousTotalTargetsMet + 1 : previousTotalTargetsMet;
 
@@ -266,7 +269,7 @@ export async function handleCompleteWorkout(
       activeDaysThisWeek,
       metTargetThisWeek,
       modeScore,
-      scoreVersion: 1,
+      scoreVersion: isDeloadWeek ? (weekAggregate.get("scoreVersion") ?? MODE_SCORE_VERSION) : MODE_SCORE_VERSION,
       streakStatus,
       streakWeeks,
       updatedAt: now,

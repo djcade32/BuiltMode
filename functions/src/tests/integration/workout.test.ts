@@ -1,5 +1,8 @@
+/// <reference types="jest" />
 import type { CreateUserProfileRequest } from "@builtmode/shared/types/user";
 import { CompleteWorkoutRequest } from "@builtmode/shared/types/workout";
+import { Timestamp } from "firebase-admin/firestore";
+import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
 import { handleCreateUserProfile } from "../../functions/user.js";
 import { handleCompleteWorkout } from "../../functions/workout.js";
 import { db } from "../../lib/firebaseAdmin.js";
@@ -32,6 +35,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_1",
         name: "Back Squat",
         metricType: "weight_reps",
+        units: "lbs",
         notes: "Focus on depth",
 
         sets: [
@@ -63,6 +67,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_2",
         name: "Pull Ups",
         metricType: "reps_only",
+        units: null,
 
         sets: [
           {
@@ -87,6 +92,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_3",
         name: "Assault Bike",
         metricType: "calories",
+        units: null,
 
         sets: [
           {
@@ -108,6 +114,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_4",
         name: "1 Mile Run",
         metricType: "distance",
+        units: "mi",
 
         sets: [
           {
@@ -131,6 +138,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_1",
         name: "Back Squat",
         metricType: "weight_reps",
+        units: "lbs",
         notes: "Focus on depth",
 
         sets: [
@@ -162,6 +170,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_2",
         name: "Pull Ups",
         metricType: "reps_only",
+        units: null,
 
         sets: [
           {
@@ -186,6 +195,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_3",
         name: "Assault Bike",
         metricType: "calories",
+        units: null,
 
         sets: [
           {
@@ -207,6 +217,7 @@ describe("handleCompleteWorkout", () => {
         id: "ex_4",
         name: "1 Mile Run",
         metricType: "distance",
+        units: "mi",
 
         sets: [
           {
@@ -222,9 +233,90 @@ describe("handleCompleteWorkout", () => {
   };
 
   beforeEach(async () => {
+    jest.spyOn(Timestamp, "now").mockReturnValue(Timestamp.fromDate(new Date("2026-11-24T18:00:00Z")));
     await clearFirestore();
     await clearAuth();
     await handleCreateUserProfile(uid, user);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const startOfficialWeek = () => db.doc(`users/${uid}`).update({
+    officialStartWeekId: "2026-11-23", officialWeekStatus: "official",
+    currentWeekId: "2026-11-23", weeklyTargetDays: 3,
+  });
+
+  const completeOn = async (date: string) => {
+    jest.mocked(Timestamp.now).mockReturnValue(Timestamp.fromDate(new Date(`${date}T18:00:00Z`)));
+    return handleCompleteWorkout(uid, { ...workout, sessionId: `session-${date}` });
+  };
+
+  const completeThreeDayTarget = async () => {
+    await completeOn("2026-11-23");
+    await completeOn("2026-11-24");
+    return completeOn("2026-11-25");
+  };
+
+  test("extra workouts preserve the score and credit timestamps, then finalize without a second credit", async () => {
+    await startOfficialWeek();
+    const completed = await completeThreeDayTarget();
+    expect(completed).toMatchObject({ modeScore: 59, streakWeeks: 1, weeklyTargetDays: 3 });
+    const ref = db.doc(`userWeekAggregates/${uid}_2026-11-23`);
+    const creditedWeek = (await ref.get()).data()!;
+
+    const extra = await completeOn("2026-11-26");
+    const afterExtra = (await ref.get()).data()!;
+    expect(extra).toMatchObject({ modeScore: 59, streakWeeks: 1, modeScoreDifference: 0 });
+    expect(afterExtra.streakCreditedAt).toEqual(creditedWeek.streakCreditedAt);
+    expect(afterExtra.targetMetAt).toEqual(creditedWeek.targetMetAt);
+    expect(afterExtra.scoreVersion).toBe(2);
+
+    await finalizeWeekAggregate(ref.path, Timestamp.fromDate(new Date("2026-11-30T10:00:00Z")));
+    expect((await db.doc(`userStats/${uid}`).get()).data()).toMatchObject({
+      modeScore: 59, currentWeekStreak: 1, totalTargetsMet: 1,
+    });
+  });
+
+  test("the first workout next week does not lower the score while finalization is pending", async () => {
+    await startOfficialWeek();
+    await completeThreeDayTarget();
+    const nextWeek = await completeOn("2026-11-30");
+    expect(nextWeek).toMatchObject({ modeScore: 59, streakWeeks: 1, activeDaysThisWeek: 1 });
+  });
+
+  test("the current week's saved target wins over a changed user target", async () => {
+    await startOfficialWeek();
+    await completeOn("2026-11-23");
+    await completeOn("2026-11-24");
+    await db.doc(`users/${uid}`).update({ weeklyTargetDays: 5 });
+    expect(await completeOn("2026-11-25")).toMatchObject({
+      modeScore: 59, streakWeeks: 1, weeklyTargetDays: 3,
+    });
+  });
+
+  test("meeting a practice-week target does not build the official streak", async () => {
+    await db.doc(`users/${uid}`).update({ weeklyTargetDays: 3 });
+    expect(await completeThreeDayTarget()).toMatchObject({ modeScore: null, streakWeeks: 0 });
+    const week = (await db.doc(`userWeekAggregates/${uid}_2026-11-23`).get()).data()!;
+    expect(week.streakCreditedAt).toBeNull();
+    expect((await db.doc(`userStats/${uid}`).get()).get("totalTargetsMet")).toBe(0);
+  });
+
+  test("deload workouts preserve the score and streak, and the next week skips the deload baseline", async () => {
+    await startOfficialWeek();
+    await completeThreeDayTarget();
+    await db.doc(`userWeekAggregates/${uid}_2026-11-30`).set({
+      isOfficialWeek: true, weeklyTargetDays: 3, activeDaysThisWeek: 0,
+      isDeloadWeek: true, modeScore: 59, scoreVersion: 2,
+      streakStatus: "inactive", streakCreditedAt: null, targetMetAt: null,
+      finalizedAt: null,
+    });
+    expect(await completeOn("2026-11-30")).toMatchObject({ modeScore: 59, streakWeeks: 1 });
+    await completeOn("2026-12-01");
+    expect(await completeOn("2026-12-02")).toMatchObject({ modeScore: 59, streakWeeks: 1 });
+    expect((await db.doc(`userStats/${uid}`).get()).get("totalTargetsMet")).toBe(1);
+    expect((await db.doc(`userWeekAggregates/${uid}_2026-11-30`).get()).get("streakCreditedAt")).toBeNull();
+    expect(await completeOn("2026-12-07")).toMatchObject({ modeScore: 59, streakWeeks: 1 });
   });
 
   test("creates workout doc, userWeekDays dayMarker doc, and userWeekAggregate doc", async () => {
@@ -278,7 +370,7 @@ describe("handleCompleteWorkout", () => {
       streakStatus: "inactive",
       isDeloadWeek: false,
       modeScore: null,
-      scoreVersion: 1,
+      scoreVersion: 2,
     });
   });
 
@@ -334,7 +426,7 @@ describe("handleCompleteWorkout", () => {
       streakStatus: "inactive",
       isDeloadWeek: false,
       modeScore: null,
-      scoreVersion: 1,
+      scoreVersion: 2,
     });
   });
 });

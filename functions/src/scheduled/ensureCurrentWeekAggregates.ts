@@ -1,3 +1,4 @@
+import { MODE_SCORE_VERSION } from "../constants/modeScore.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { UserStats } from "@builtmode/shared/types/user";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -192,7 +193,7 @@ async function createCurrentWeekAggregate(
         weekStartAt: weekWindow.weekStartAt,
         weekEndAt: weekWindow.weekEndAt,
 
-        scoreVersion: 1,
+        scoreVersion: MODE_SCORE_VERSION,
       });
     }
 

@@ -55,7 +55,7 @@ const AccountabilitySummaryWidget = ({ data }: Props) => {
           <View style={{ flex: 1, gap: 8 }}>
             <View>
               <View style={styles.progressbarTextContainer}>
-                <ThemedText style={styles.subtitle}>CONSISTENCY (Last 30 days)</ThemedText>
+                <ThemedText style={styles.subtitle}>ACTIVITY (Last 30 days)</ThemedText>
                 <ThemedText
                   style={[
                     styles.subtitle,

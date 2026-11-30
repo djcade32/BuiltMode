@@ -8,6 +8,7 @@ import {
 } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { MODE_SCORE_VERSION } from "../constants/modeScore.js";
 import {
   calculateModeScore,
   getLastFourWeekAggregates,
@@ -104,7 +105,7 @@ export const finalizeExpiredWeeks = onSchedule(
   },
 );
 
-async function finalizeWeekAggregate(
+export async function finalizeWeekAggregate(
   aggregatePath: string,
   now: Timestamp,
 ): Promise<FinalizeWeekAggregatesResult> {
@@ -254,7 +255,6 @@ async function finalizeWeekAggregate(
      */
     if (weekAggregate.isDeloadWeek) {
       const currentWeekStreak = userStats.currentWeekStreak ?? 0;
-      const bestWeekStreak = userStats.bestWeekStreak ?? 0;
       const currentModeScore = userStats.modeScore ?? weekAggregate.modeScore ?? 0;
 
       tx.update(aggregateRef, {
@@ -287,10 +287,11 @@ async function finalizeWeekAggregate(
      * completeWorkout should usually have already credited the streak
      * when the user first hit their weekly target.
      *
-     * This cron only credits as a fallback if streakCreditedAt is still null.
+     * Older workouts could clear streakCreditedAt after crediting the streak.
+     * Honor the active status too, so those weeks do not receive a second credit.
      */
     if (targetMet) {
-      if (weekAggregate.streakCreditedAt === null) {
+      if (!weekAggregate.streakCreditedAt && weekAggregate.streakStatus !== "active") {
         const currentWeekStreak = userStats.currentWeekStreak ?? 0;
         const bestWeekStreak = userStats.bestWeekStreak ?? 0;
 
@@ -312,6 +313,7 @@ async function finalizeWeekAggregate(
           updatedAt: FieldValue.serverTimestamp(),
           streakWeeks: newCurrentWeekStreak,
           modeScore: calculatedStats.modeScore,
+          scoreVersion: MODE_SCORE_VERSION,
           streakStatus: "active",
         });
 
@@ -341,7 +343,6 @@ async function finalizeWeekAggregate(
          * and sync leaderboard because the week is now officially finalized.
          */
         const currentWeekStreak = userStats.currentWeekStreak ?? 0;
-        const bestWeekStreak = userStats.bestWeekStreak ?? 0;
 
         const calculatedStats = calculateModeScore({
           weeklyTarget: weeklyTargetDays,
@@ -355,6 +356,7 @@ async function finalizeWeekAggregate(
           finalizedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
           modeScore: calculatedStats.modeScore,
+          scoreVersion: MODE_SCORE_VERSION,
           streakWeeks: currentWeekStreak,
           streakStatus: "active",
         });
@@ -396,7 +398,6 @@ async function finalizeWeekAggregate(
      * this branch resets the user's weekly streak.
      */
     const resetWeekStreak = 0;
-    const bestWeekStreak = userStats.bestWeekStreak ?? 0;
 
     const calculatedStats = calculateModeScore({
       weeklyTarget: weeklyTargetDays,
@@ -408,6 +409,7 @@ async function finalizeWeekAggregate(
     tx.update(aggregateRef, {
       metTargetThisWeek: false,
       modeScore: calculatedStats.modeScore,
+      scoreVersion: MODE_SCORE_VERSION,
       finalizedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       streakWeeks: resetWeekStreak,

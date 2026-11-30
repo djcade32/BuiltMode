@@ -5,7 +5,7 @@ const format = (exercises: Exercise[]) => formatWorkoutShareMessage({ name: "Upp
 test("formats a complete message and groups matching sets", () => {
   const item = exercise();
   item.sets = [1, 2, 3].map((id) => ({ id: String(id), reps: 10, weight: 135 }));
-  expect(format([item])).toBe("Check out this workout I just completed! 💪\n\nUpper Body — 45 min\nBench Press: 3 sets × 10 reps at 135 lbs\n\nLogged with BuiltMode");
+  expect(format([item])).toBe("Check out this workout I just completed! 💪\n\nUpper Body — 45 min\nBench Press: 3 sets × 10 reps at 135 lbs\n\nLogged with BuiltMode\nDownload BuiltMode: https://apps.apple.com/us/app/builtmode/id6785689135");
 });
 test("different sets retain their individual values", () => {
   const text = format([exercise({ units: "kg", sets: [{ id: "1", reps: 10, weight: 50 }, { id: "2", reps: 8, weight: 55 }] })]);

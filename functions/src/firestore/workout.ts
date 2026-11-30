@@ -1,6 +1,7 @@
 import { UserWeekAggregate } from "@builtmode/shared/types/user";
 import dayjs from "dayjs";
 import { Transaction } from "firebase-admin/firestore";
+import { MODE_SCORE_WEIGHTS } from "../constants/modeScore.js";
 import { db } from "../lib/firebaseAdmin.js";
 import {
   DayMarker,
@@ -58,7 +59,9 @@ export const calculateModeScore = (input: ModeScoreInput): ModeScoreBreakdown =>
 
   const { activity30DayScore, numOfdaysWorkedout } = calculate30DayActivityScore(completedWorkoutsLast30Days);
 
-  const rawModeScore = streakScore * 0.45 + weeklyAdherenceRateScore * 0.3 + activity30DayScore * 0.25;
+  // Rolling activity is informational. Rest days must not reduce a target-based score.
+  const rawModeScore =
+    streakScore * MODE_SCORE_WEIGHTS.streak + weeklyAdherenceRateScore * MODE_SCORE_WEIGHTS.weeklyAdherence;
 
   return {
     modeScore: roundToNearestInt(rawModeScore),
@@ -67,6 +70,14 @@ export const calculateModeScore = (input: ModeScoreInput): ModeScoreBreakdown =>
     activity30DayScore: roundToNearestInt(activity30DayScore),
     activeDaysLast30: numOfdaysWorkedout,
   };
+};
+
+export const getPreviousScoringWeek = (weeks: UserWeekAggregate[]): UserWeekAggregate | undefined => {
+  // These aggregates precede the current week, so their training windows have ended
+  // even if the finalization job has not run yet. Practice and deload weeks are neutral.
+  return weeks
+    .filter((week) => week.isOfficialWeek && !week.isDeloadWeek && week.weeklyTargetDays > 0)
+    .sort((a, b) => b.weekId.localeCompare(a.weekId))[0];
 };
 
 export const getLastFourWeekAggregates = async (
