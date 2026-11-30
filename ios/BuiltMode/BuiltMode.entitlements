@@ -6,6 +6,10 @@
     <string>development</string>
     <key>com.apple.developer.healthkit</key>
     <true/>
+    <key>com.apple.developer.associated-domains</key>
+    <array>
+      <string>applinks:links.getbuiltmode.com</string>
+    </array>
     <key>com.apple.security.application-groups</key>
     <array>
       <string>group.com.djcade32.BuiltMode</string>
