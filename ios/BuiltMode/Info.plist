@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.2</string>
+	<string>0.1.0</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleURLTypes</key>
@@ -67,6 +67,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>BuiltMode connects to Apple Health to save workouts you complete, such as a strength workout’s type, time, and duration. BuiltMode does not request access to read your existing health data.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.</string>
 	<key>NSLocalNetworkUsageDescription</key>
