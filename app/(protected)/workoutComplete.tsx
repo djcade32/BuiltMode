@@ -1,29 +1,43 @@
-import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
-import { retryAppleHealthExport } from "@/services/apple-health-service";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
 import { uploadImageAsync } from "@/lib/firestorage";
-import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
 import { breakdownSeconds } from "@/lib/utils/conversions";
+import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
 import { ExerciseMetricType } from "@/packages/shared/src";
+import { retryAppleHealthExport } from "@/services/apple-health-service";
 import { fetchUserStats } from "@/services/user-service";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
+import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
-import { Alert, findNodeHandle, Image, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  findNodeHandle,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  View,
+} from "react-native";
 
 const WorkoutComplete = () => {
   const router = useRouter();
   const { duration, completeWorkoutResponse, clearWorkout, activeWorkoutDraft } = useWorkoutStore();
   const { user } = useUserStore();
-  const healthExport = useAppleHealthExportStore((state) => user && completeWorkoutResponse
-    ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)] : undefined);
+  const healthExport = useAppleHealthExportStore((state) =>
+    user && completeWorkoutResponse
+      ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)]
+      : undefined,
+  );
   const [workoutPhotoUri, setWorkoutPhotoUri] = useState<string | null>(null);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPublishingWorkout, setIsPublishingWorkout] = useState(false);
@@ -31,14 +45,19 @@ const WorkoutComplete = () => {
   const [isSharingWorkout, setIsSharingWorkout] = useState(false);
   const sharingWorkout = useRef(false);
   const shareButtonRef = useRef<View>(null);
-  const canShareWorkout = !!activeWorkoutDraft && activeWorkoutDraft.sessionId === completeWorkoutResponse?.sessionId;
+  const canShareWorkout =
+    !!activeWorkoutDraft && activeWorkoutDraft.sessionId === completeWorkoutResponse?.sessionId;
 
   const handleShareWorkout = async () => {
     if (!activeWorkoutDraft || !canShareWorkout || sharingWorkout.current || isPublishingWorkout) return;
     sharingWorkout.current = true;
     setIsSharingWorkout(true);
     try {
-      const message = formatWorkoutShareMessage({ name: activeWorkoutDraft.name, durationSeconds: duration, exercises: activeWorkoutDraft.exercises });
+      const message = formatWorkoutShareMessage({
+        name: activeWorkoutDraft.name,
+        durationSeconds: duration,
+        exercises: activeWorkoutDraft.exercises,
+      });
       const anchor = Platform.OS === "ios" ? findNodeHandle(shareButtonRef.current) : null;
       await Share.share(
         { message, ...(Platform.OS === "ios" && workoutPhotoUri ? { url: workoutPhotoUri } : {}) },
@@ -185,13 +204,18 @@ const WorkoutComplete = () => {
           {Platform.OS === "ios" && healthExport ? (
             <View style={{ alignItems: "center", gap: 8 }}>
               <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>
-                {healthExport.status === "saved" ? "Saved to Apple Health"
-                  : healthExport.status === "pending" || healthExport.status === "saving" ? "Saving to Apple Health..."
-                    : healthExport.message ?? "Apple Health export needs attention."}
+                {healthExport.status === "saved"
+                  ? "Saved to Apple Health"
+                  : healthExport.status === "pending" || healthExport.status === "saving"
+                    ? "Saving to Apple Health..."
+                    : (healthExport.message ?? "Apple Health export needs attention.")}
               </ThemedText>
               {healthExport.status === "failed" || healthExport.status === "blocked" ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Retry Apple Health export"
-                  onPress={() => retryAppleHealthExport(user.uid, completeWorkoutResponse.sessionId)}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry Apple Health export"
+                  onPress={() => retryAppleHealthExport(user.uid, completeWorkoutResponse.sessionId)}
+                >
                   <ThemedText style={{ color: Colors.accent.primary, padding: 12 }}>Retry</ThemedText>
                 </Pressable>
               ) : null}
@@ -491,8 +515,12 @@ const WorkoutComplete = () => {
               textStyle={{ color: Colors.accent.primary }}
             />
           </View>
-          <ThemedText style={styles.shareHint}>Choose Messages to send your workout by text.</ThemedText>
-          <ThemedButton title="SHARE TO FEED" onPress={handleShareToFeed} isLoading={isPublishingWorkout} disabled={isPublishingWorkout || isSharingWorkout} />
+          <ThemedButton
+            title="SHARE TO FEED"
+            onPress={handleShareToFeed}
+            isLoading={isPublishingWorkout}
+            disabled={isPublishingWorkout || isSharingWorkout}
+          />
         </View>
       </ThemedView>
     </ScrollView>
@@ -646,7 +674,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
-  shareHint: { color: Colors.gray, fontSize: 12, lineHeight: 18, textAlign: "center" },
   footContainer: {
     gap: 12,
     // paddingHorizontal: 24,

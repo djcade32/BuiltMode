@@ -119,7 +119,7 @@ const PerformanceSnapshotWidget = ({ isRefreshing }: { isRefreshing?: boolean })
               <ThemedText style={styles.metricNumber}>
                 {user.isPracticeWeek
                   ? (userStatsData?.totalWorkoutsLogged ?? 0)
-                  : monthAggregateData?.totalWorkouts}
+                  : (monthAggregateData?.totalWorkouts ?? 0)}
               </ThemedText>
             </View>
 
@@ -146,7 +146,7 @@ const PerformanceSnapshotWidget = ({ isRefreshing }: { isRefreshing?: boolean })
                     <ThemedText style={styles.metricTitle}>This Month</ThemedText>
                   </View>
                 </View>
-                <ThemedText style={styles.metricNumber}>{monthAggregateData?.activeDaysCount}</ThemedText>
+                <ThemedText style={styles.metricNumber}>{monthAggregateData?.activeDaysCount ?? 0}</ThemedText>
               </View>
             )}
           </View>
