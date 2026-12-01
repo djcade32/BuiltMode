@@ -4,6 +4,7 @@ import WorkoutComplete from "@/app/(protected)/workoutComplete";
 import { useQuery } from "@/hooks/useQuery";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
+import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
@@ -57,6 +58,24 @@ const defaultUser = {
 } as const;
 
 describe("workoutComplete", () => {
+  test("queues a review opportunity only for a saved workout belonging to this user", () => {
+    useAppReviewStore.setState({ pending: null, lastQueuedSessionByUid: {} });
+    useUserStore.setState({ user: defaultUser as any });
+    const response = makeCompleteWorkoutResponse();
+    const draft = makeActiveWorkoutDraft();
+    useWorkoutStore.setState({ completeWorkoutResponse: response as any, activeWorkoutDraft: {
+      ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "active",
+    } as any });
+    const view = render(<WorkoutComplete />);
+    expect(useAppReviewStore.getState().pending).toBeNull();
+    act(() => useWorkoutStore.setState({ activeWorkoutDraft: {
+      ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "finishing",
+    } as any }));
+    expect(useAppReviewStore.getState().pending).toEqual({ uid: defaultUser.uid, sessionId: response.sessionId });
+    act(() => useAppReviewStore.getState().clear({ uid: defaultUser.uid, sessionId: response.sessionId }));
+    view.rerender(<WorkoutComplete />);
+    expect(useAppReviewStore.getState().pending).toBeNull();
+  });
   test.each(["saved", "failed", "pending"] as const)("shows Apple Health %s status and retry without publishing", (status) => {
     const response = makeCompleteWorkoutResponse();
     useUserStore.setState({ user: defaultUser as any });

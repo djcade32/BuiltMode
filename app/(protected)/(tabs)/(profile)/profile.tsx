@@ -1,4 +1,5 @@
 import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySummaryWidget";
+import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
@@ -8,12 +9,23 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
 import { useCurrentWeekAggregate } from "@/hooks/user/useCurrentWeekAggregate";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
+import { buildInvitationUrl } from "@/lib/utils/appLinks";
 import { fetchUserStats } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  findNodeHandle,
+  Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const RecentWorkoutsEmptyState = () => {
@@ -37,6 +49,28 @@ const Profile = () => {
   const { user } = useUserStore();
   const uid = user?.uid ?? "";
   const router = useRouter();
+  const invitationUrl = buildInvitationUrl(uid);
+  const sharingProfile = useRef(false);
+  const shareButtonRef = useRef<View>(null);
+  const [isSharingProfile, setIsSharingProfile] = useState(false);
+
+  const handleShareProfile = async () => {
+    if (!invitationUrl || sharingProfile.current) return;
+    sharingProfile.current = true;
+    setIsSharingProfile(true);
+    try {
+      const anchor = Platform.OS === "ios" ? findNodeHandle(shareButtonRef.current) : null;
+      await Share.share(
+        { message: `Invite me to your training circle on BuiltMode!\n${invitationUrl}` },
+        { dialogTitle: "Share profile", ...(anchor ? { anchor } : {}) },
+      );
+    } catch {
+      Alert.alert("Unable to share profile", "We couldn’t open sharing. Please try again.");
+    } finally {
+      sharingProfile.current = false;
+      setIsSharingProfile(false);
+    }
+  };
 
   const { data: userStats, isLoading: isLoadingUserStats } = useQuery({
     queryKey: ["user-stats", uid],
@@ -83,7 +117,18 @@ const Profile = () => {
     <SafeAreaView style={styles.container} edges={["top"]}>
       {/* HEADER */}
       <View style={styles.header}>
-        <View style={{ width: 40, height: 40 }} />
+        <TouchableOpacity
+          ref={shareButtonRef}
+          activeOpacity={0.8}
+          style={styles.iconContainer}
+          accessibilityRole="button"
+          accessibilityLabel="Share profile"
+          accessibilityState={{ disabled: !invitationUrl || isSharingProfile }}
+          disabled={!invitationUrl || isSharingProfile}
+          onPress={handleShareProfile}
+        >
+          <MaterialIcons name="ios-share" size={20} color={Colors.gray} />
+        </TouchableOpacity>
 
         <View style={{ justifyContent: "center", alignItems: "center", gap: 2 }}>
           <ThemedText style={styles.headerText}>{user?.username?.toLocaleLowerCase() ?? ""}</ThemedText>
@@ -147,6 +192,7 @@ const Profile = () => {
 
             {/* THIS WEEK */}
             <ThisWeekWidget data={userWeekAggregateData} />
+            <WorkoutActivityWidget />
 
             {/* RECENT WORKOUTS */}
             <View style={styles.recentWorkoutsSection}>
