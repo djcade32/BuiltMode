@@ -7,7 +7,7 @@ jest.mock("@/services/notification-service", () => ({
   areNotificationsEnabled: jest.fn(), disableNotifications: jest.fn(), requestNotificationPermission: jest.fn(),
 }));
 jest.mock("expo-router", () => ({ useFocusEffect: (effect: () => void) => require("react").useEffect(effect, [effect]) }));
-jest.mock("@expo/vector-icons", () => ({ Feather: "Icon" }));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
 jest.mock("@/components/themed-text", () => ({ ThemedText: require("react-native").Text }));
 let onAppState: (state: string) => void;
 const remove = jest.fn();

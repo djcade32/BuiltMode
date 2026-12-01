@@ -72,6 +72,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build shared package
+        run: npm run build --workspace @builtmode/shared
+
       - name: Run client unit tests
         env:
           CI: true

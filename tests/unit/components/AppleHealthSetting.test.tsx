@@ -10,7 +10,7 @@ jest.mock("@/services/apple-health-service", () => ({
   getAppleHealthWorkoutAuthorizationStatus: jest.fn(), requestAppleHealthWorkoutAuthorization: jest.fn(),
 }));
 jest.mock("expo-router", () => ({ useFocusEffect: (effect: () => void) => require("react").useEffect(effect, [effect]) }));
-jest.mock("@expo/vector-icons", () => ({ Feather: "Icon" }));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
 jest.mock("@/components/themed-text", () => ({ ThemedText: require("react-native").Text }));
 let onAppState: (state: AppStateStatus) => void;
 const remove = jest.fn();
