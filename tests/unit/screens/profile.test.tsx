@@ -16,6 +16,10 @@ jest.mock("@/hooks/workouts/useUserWorkoutsInfinite", () => ({
 }));
 jest.mock("@/components/profile/AccountabilitySummaryWidget", () => () => null);
 jest.mock("@/components/profile/ThisWeekWidget", () => () => null);
+jest.mock("@/components/home/WorkoutActivityWidget", () => function MockWorkoutActivityWidget() {
+  const { Text } = require("react-native");
+  return <Text>Workout activity widget</Text>;
+});
 jest.mock("@/components/ui/Avatar", () => () => null);
 jest.mock("@/components/workout/workoutHistory/WorkoutHistoryCard", () => () => null);
 
@@ -25,6 +29,11 @@ beforeEach(() => {
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
+
+test("includes workout activity on the profile", () => {
+  render(<Profile />);
+  expect(screen.getByText("Workout activity widget")).toBeTruthy();
+});
 
 test("shares an invitation using the current account ID rather than its username", async () => {
   render(<Profile />);

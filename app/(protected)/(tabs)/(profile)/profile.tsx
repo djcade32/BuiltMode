@@ -1,4 +1,5 @@
 import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySummaryWidget";
+import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
@@ -191,6 +192,7 @@ const Profile = () => {
 
             {/* THIS WEEK */}
             <ThisWeekWidget data={userWeekAggregateData} />
+            <WorkoutActivityWidget />
 
             {/* RECENT WORKOUTS */}
             <View style={styles.recentWorkoutsSection}>
