@@ -1,5 +1,6 @@
 import ActiveWorkout from "@/app/(protected)/activeWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
+import { useUserStore } from "@/stores/user-store";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
@@ -11,6 +12,10 @@ import {
 
 const mockReplace = jest.fn();
 const mockEndActivity = jest.fn();
+let mockElapsedSeconds = 420;
+
+jest.unmock("@/components/workout/AddExerciseSheet");
+jest.unmock("@/components/ui/ThemedButton");
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -25,9 +30,9 @@ jest.mock("react-timer-hook", () => ({
     reset: jest.fn(),
     hours: 0,
     minutes: 7,
-    seconds: 0,
+    seconds: mockElapsedSeconds % 60,
     isRunning: true,
-    totalSeconds: 420,
+    totalSeconds: mockElapsedSeconds,
   }),
 }));
 
@@ -42,6 +47,8 @@ describe("activeWorkout", () => {
     resetWorkoutStore();
     jest.clearAllMocks();
     mockEndActivity.mockResolvedValue(undefined);
+    mockElapsedSeconds = 420;
+    useUserStore.setState({ user: { uid: "user-1" } as any });
 
     useWorkoutStore.setState({
       activeWorkoutDraft: makeActiveWorkoutDraft() as any,
@@ -52,6 +59,33 @@ describe("activeWorkout", () => {
       isWorkoutComplete: false,
       currentExerciseIndex: 0,
     });
+  });
+
+  it.each([0, 1, 2])("creates a custom exercise with %i existing exercises while the timer updates", (count) => {
+    const draft = makeActiveWorkoutDraft();
+    const existing = draft.exercises.slice(0, count).map((exercise) => ({
+      ...exercise,
+      units: exercise.metricType === "weight_reps" ? "lbs" as const : null,
+    }));
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, exercises: existing } as any, workoutProgress: {} });
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByText(count ? "EXERCISE" : "Add Exercise"));
+    fireEvent.changeText(view.getByPlaceholderText("Search exercises"), "Custom cable press");
+    const createButton = view.getByRole("button", { name: "CREATE EXERCISE" });
+    for (let tick = 0; tick < 3; tick += 1) {
+      mockElapsedSeconds += 1;
+      view.rerender(<ActiveWorkout />);
+    }
+    expect(view.getByRole("button", { name: "CREATE EXERCISE" }) === createButton).toBe(true);
+    fireEvent.press(createButton);
+    expect(view.getByText("NEW EXERCISE")).toBeTruthy();
+    fireEvent.press(view.getByRole("button", { name: "ADD EXERCISE" }));
+    const state = useWorkoutStore.getState();
+    expect(state.activeWorkoutDraft?.exercises).toHaveLength(count + 1);
+    expect(state.activeWorkoutDraft?.exercises.slice(0, count)).toEqual(existing);
+    expect(state.activeWorkoutDraft?.exercises[count]).toEqual(expect.objectContaining({ name: "Custom cable press", metricType: "weight_reps", units: "lbs" }));
+    expect(state.currentExerciseIndex).toBe(count);
+    expect(view.queryByText("NEW EXERCISE")).toBeNull();
   });
 
   it("renders current exercise", () => {

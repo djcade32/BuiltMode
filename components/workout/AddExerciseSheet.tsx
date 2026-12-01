@@ -309,7 +309,9 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
                     },
                   ]}
                   keyboardShouldPersistTaps="handled"
-                  ListEmptyComponent={() => (
+                  // An inline component function would remount the button on
+                  // each active-workout timer update, interrupting presses.
+                  ListEmptyComponent={(
                     <View
                       style={{
                         justifyContent: "center",
