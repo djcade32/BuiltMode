@@ -1,6 +1,7 @@
 import HomeScreen from "@/app/(protected)/(tabs)/index";
 import Profile from "@/app/(protected)/(tabs)/(profile)/profile";
 import { render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
 let mockIsDeloadWeek = false;
@@ -24,34 +25,42 @@ jest.mock("@/components/home/TrainingTargetWidget", () => () => null);
 jest.mock("@/components/profile/AccountabilitySummaryWidget", () => () => null);
 jest.mock("@/components/profile/ThisWeekWidget", () => () => null);
 jest.mock("@/components/workout/workoutHistory/WorkoutHistoryCard", () => () => null);
+jest.mock("@/components/home/WorkoutActivityWidget", () => () => null);
 jest.mock("@/components/ui/Avatar", () => () => null);
 jest.mock("@/components/ui/ThemedButton", () => () => null);
 jest.mock("@/components/themed-text", () => ({ ThemedText: require("react-native").Text }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: require("react-native").View }));
 
+const renderScreen = (Screen: React.ComponentType) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Screen />
+    </QueryClientProvider>,
+  );
+
 describe.each([["Home", HomeScreen], ["Profile", Profile]] as const)("%s deload indicator", (_name, Screen) => {
   test("shows an active deload", () => {
     mockIsDeloadWeek = true;
-    render(<Screen />);
+    renderScreen(Screen);
     expect(screen.getByText("DELOAD WEEK")).toBeTruthy();
   });
 
   test("does not show an indicator for a pending or ended deload", () => {
     mockIsDeloadWeek = false;
-    render(<Screen />);
+    renderScreen(Screen);
     expect(screen.queryByText("DELOAD WEEK")).toBeNull();
   });
 });
 
 test("Home explains streak protection", () => {
   mockIsDeloadWeek = true;
-  render(<HomeScreen />);
+  renderScreen(HomeScreen);
   expect(screen.getByText("Take time to recover. Your streak is protected this week.")).toBeTruthy();
 });
 
 test("Profile keeps the streak badge alongside the deload badge", () => {
   mockIsDeloadWeek = true;
-  render(<Profile />);
+  renderScreen(Profile);
   expect(screen.getByText("DELOAD WEEK")).toBeTruthy();
   expect(screen.getByText("ON STREAK")).toBeTruthy();
 });
