@@ -1,10 +1,19 @@
 import ViewHistory from "@/app/(protected)/(tabs)/(workout)/(viewHistory)/[id]";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { SectionList } from "react-native";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockUseUserWorkoutsInfinite = jest.fn();
+const mockJumpToMonth = jest.fn();
+const mockCancelJump = jest.fn();
+jest.mock("@/hooks/workouts/useWorkoutHistoryMonthJump", () => ({
+  useWorkoutHistoryMonthJump: () => ({
+    monthsQuery: { data: ["2024-05", "2024-04", "2023-01"], isPending: false, isError: false },
+    jumpToMonth: mockJumpToMonth, cancel: mockCancelJump, isJumping: false, pagesLoaded: 0, jumpError: null,
+  }),
+}));
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -38,44 +47,44 @@ jest.mock("@/components/ui/Input", () => {
   const React = require("react");
   const { TextInput } = require("react-native");
 
-  return ({ value, onChangeText, placeholder }: any) => (
+  return function MockInput({ value, onChangeText, placeholder }: any) { return (
     <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} />
-  );
+  ); };
 });
 
 jest.mock("@/components/workout/workoutHistory/WorkoutHistorySectionHeader", () => {
   const React = require("react");
   const { Text } = require("react-native");
 
-  return ({ title }: any) => <Text>{title}</Text>;
+  return function MockHeader({ title }: any) { return <Text>{title}</Text>; };
 });
 
 jest.mock("@/components/workout/workoutHistory/WorkoutHistoryCard", () => {
   const React = require("react");
   const { TouchableOpacity, Text, View } = require("react-native");
 
-  return ({ workout, onPress }: any) => (
+  return function MockCard({ workout, onPress }: any) { return (
     <TouchableOpacity onPress={() => onPress(workout)}>
       <View>
         <Text>{workout.name || `${workout.workoutType} Workout`}</Text>
       </View>
     </TouchableOpacity>
-  );
+  ); };
 });
 
 jest.mock("@/components/workout/workoutHistory/WorkoutHistoryMonthJumpModal", () => {
   const React = require("react");
   const { View, Text } = require("react-native");
 
-  return ({ visible, months }: any) =>
+  return function MockMonthPicker({ visible, months, onSelectMonth, onClose }: any) { return (
     visible ? (
       <View>
-        <Text>Jump to Month Modal</Text>
+        <Text>Jump to Month Modal</Text><Text onPress={onClose}>Close picker</Text>
         {months.map((month: string) => (
-          <Text key={month}>{month}</Text>
+          <Text key={month} onPress={() => onSelectMonth(month)}>{month}</Text>
         ))}
       </View>
-    ) : null;
+    ) : null); };
 });
 
 const buildWorkout = ({
@@ -282,7 +291,7 @@ describe("ViewHistory", () => {
     expect(screen.getByText("Jump to Month Modal")).toBeTruthy();
   });
 
-  it("does not open month jump modal when there are no sections", () => {
+  it("opens the picker independently of the loaded sections", () => {
     mockUseUserWorkoutsInfinite.mockReturnValue({
       data: {
         pages: [{ items: [] }],
@@ -298,6 +307,47 @@ describe("ViewHistory", () => {
 
     fireEvent.press(screen.getByText("Jump to Month"));
 
-    expect(screen.queryByText("Jump to Month Modal")).toBeNull();
+    expect(screen.getByText("Jump to Month Modal")).toBeTruthy();
+    expect(screen.getByText("2023-01")).toBeTruthy();
   });
+});
+
+
+test("clears search and scrolls to the target after loading an older month", async () => {
+  const newest = buildWorkout({ sessionId: "new", name: "Push", workoutType: "strength", completedAtSeconds: new Date(2024, 4, 15).getTime() / 1000 });
+  const older = buildWorkout({ sessionId: "old", name: "Legs", workoutType: "strength", completedAtSeconds: new Date(2023, 0, 15).getTime() / 1000 });
+  let items = [newest];
+  mockUseUserWorkoutsInfinite.mockImplementation(() => ({ data: { pages: [{ items }] }, isLoading: false }));
+  mockJumpToMonth.mockImplementation(async () => { items = [newest, older]; return true; });
+  const scroll = jest.spyOn(SectionList.prototype, "scrollToLocation").mockImplementation(() => {});
+  const view = render(<ViewHistory />);
+  fireEvent.changeText(screen.getByPlaceholderText("Search workouts"), "push");
+  fireEvent.press(screen.getByText("Jump to Month"));
+  await act(async () => fireEvent.press(screen.getByText("2023-01")));
+  expect(mockJumpToMonth).toHaveBeenCalledWith("2023-01");
+  expect(screen.getByPlaceholderText("Search workouts").props.value).toBe("");
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ sectionIndex: 1, itemIndex: 0 })));
+  const list = view.UNSAFE_getByType(SectionList);
+  const move = jest.fn();
+  const responder = jest.spyOn(SectionList.prototype, "getScrollResponder").mockReturnValue({ scrollTo: move } as any);
+  act(() => list.props.onScrollToIndexFailed({ index: 3, averageItemLength: 100 }));
+  expect(move).toHaveBeenCalledWith({ y: 300, animated: false });
+  await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+  view.unmount();
+  responder.mockRestore();
+  scroll.mockRestore();
+});
+
+test("a failed or cancelled jump leaves the sheet open and does not scroll", async () => {
+  mockUseUserWorkoutsInfinite.mockReturnValue({ data: { pages: [{ items: [] }] }, isLoading: false });
+  mockJumpToMonth.mockResolvedValue(false);
+  const scroll = jest.spyOn(SectionList.prototype, "scrollToLocation").mockImplementation(() => {});
+  render(<ViewHistory />);
+  fireEvent.press(screen.getByText("Jump to Month"));
+  await act(async () => fireEvent.press(screen.getByText("2023-01")));
+  expect(screen.getByText("Jump to Month Modal")).toBeTruthy();
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText("Close picker"));
+  expect(mockCancelJump).toHaveBeenCalled();
+  scroll.mockRestore();
 });

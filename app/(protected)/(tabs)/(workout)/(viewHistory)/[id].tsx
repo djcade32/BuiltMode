@@ -6,21 +6,27 @@ import WorkoutHistorySectionHeader from "@/components/workout/workoutHistory/Wor
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
-import { getFirestoreMonthSectionLabel } from "@/lib/utils/date";
+import { useWorkoutHistoryMonthJump } from "@/hooks/workouts/useWorkoutHistoryMonthJump";
+import { formatWorkoutHistoryMonth, getWorkoutHistoryMonth } from "@/lib/utils/workoutHistoryMonths";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { RelativePathString, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, SectionList, StyleSheet, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, SectionList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type WorkoutHistorySection = {
+  monthId: string;
   title: string;
   data: Workout[];
 };
 
 const ViewHistory = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return id ? <WorkoutHistory key={id} id={id} /> : null;
+};
+
+const WorkoutHistory = ({ id }: { id: string }) => {
   const router = useRouter();
   const { returnTo } = useLocalSearchParams<{ returnTo?: RelativePathString }>();
 
@@ -29,7 +35,17 @@ const ViewHistory = () => {
 
   const sectionListRef = useRef<SectionList<Workout, WorkoutHistorySection>>(null);
 
-  const { data, error, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useUserWorkoutsInfinite(id, 20);
+  const history = useUserWorkoutsInfinite(id, 20);
+  const { data, error, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = history;
+  const monthJump = useWorkoutHistoryMonthJump(id, isMonthJumpModalVisible, history);
+  const [pendingMonth, setPendingMonth] = useState<string | null>(null);
+  const scrollTarget = useRef<{ sectionIndex: number; attempts: number } | null>(null);
+  const scrollRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelScroll = useCallback(() => {
+    scrollTarget.current = null;
+    if (scrollRetry.current) clearTimeout(scrollRetry.current);
+  }, []);
+  useEffect(() => cancelScroll, [cancelScroll]);
 
   const workouts = useMemo(() => {
     return data?.pages.flatMap((page) => page.items) ?? [];
@@ -49,7 +65,7 @@ const ViewHistory = () => {
 
   const sections = useMemo<WorkoutHistorySection[]>(() => {
     const grouped = filteredWorkouts.reduce<Record<string, Workout[]>>((acc, workout) => {
-      const key = getFirestoreMonthSectionLabel(workout.completedAt);
+      const key = getWorkoutHistoryMonth(workout.completedAt);
 
       if (!acc[key]) {
         acc[key] = [];
@@ -59,26 +75,63 @@ const ViewHistory = () => {
       return acc;
     }, {});
 
-    return Object.entries(grouped).map(([title, data]) => ({
-      title,
+    return Object.entries(grouped).map(([monthId, data]) => ({
+      monthId,
+      title: formatWorkoutHistoryMonth(monthId),
       data,
     }));
   }, [filteredWorkouts]);
 
   const handleOpenMonthJumpModal = () => {
-    if (!sections.length) return;
+    Keyboard.dismiss();
+    cancelScroll();
+    setPendingMonth(null);
     setIsMonthJumpModalVisible(true);
   };
 
-  const handleJumpToSection = (sectionIndex: number) => {
-    sectionListRef.current?.scrollToLocation({
-      sectionIndex,
-      itemIndex: 0,
-      animated: true,
-      viewOffset: 0,
-    });
+  const scrollToTarget = useCallback(() => {
+    if (!scrollTarget.current) return;
+    sectionListRef.current?.scrollToLocation({ sectionIndex: scrollTarget.current.sectionIndex,
+      itemIndex: 0, animated: false, viewOffset: 0 });
+  }, []);
 
+  useEffect(() => {
+    if (!pendingMonth || query) return;
+    const sectionIndex = sections.findIndex((section) => section.monthId === pendingMonth);
+    if (sectionIndex < 0) return;
+    cancelScroll();
+    scrollTarget.current = { sectionIndex, attempts: 0 };
+    scrollRetry.current = setTimeout(() => {
+      scrollToTarget();
+      setPendingMonth(null);
+    }, 100);
+  }, [pendingMonth, sections, query, scrollToTarget, cancelScroll]);
+
+  const handleScrollFailure = ({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+    const target = scrollTarget.current;
+    if (!target) return;
+    if (++target.attempts > 15) {
+      cancelScroll();
+      Alert.alert("Unable to jump", "The workouts are loaded. Please try jumping to the month again.");
+      return;
+    }
+    // SectionList can't jump to unmeasured cards. Move near the target, let it
+    // render, then retry the exact section location using the measured layout.
+    sectionListRef.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, averageItemLength * index), animated: false });
+    scrollRetry.current = setTimeout(scrollToTarget, 150);
+  };
+
+  const closeMonthJump = () => {
+    monthJump.cancel();
     setIsMonthJumpModalVisible(false);
+  };
+
+  const handleJumpToMonth = async (month: string) => {
+    if (await monthJump.jumpToMonth(month)) {
+      setQuery("");
+      setIsMonthJumpModalVisible(false);
+      setPendingMonth(month);
+    }
   };
 
   const handleBack = () => {
@@ -137,7 +190,7 @@ const ViewHistory = () => {
             <View style={styles.centerState}>
               <ActivityIndicator />
             </View>
-          ) : error ? (
+          ) : error && !workouts.length ? (
             <View style={styles.messageContainer}>
               <ThemedText>Something went wrong loading workouts.</ThemedText>
             </View>
@@ -149,9 +202,11 @@ const ViewHistory = () => {
               contentContainerStyle={styles.listContent}
               stickySectionHeadersEnabled={false}
               showsVerticalScrollIndicator={false}
+              onScrollToIndexFailed={handleScrollFailure}
+              onScrollBeginDrag={() => { cancelScroll(); setPendingMonth(null); }}
               onEndReachedThreshold={0.5}
               onEndReached={() => {
-                if (hasNextPage && !isFetchingNextPage) {
+                if (hasNextPage && !isFetchingNextPage && !isMonthJumpModalVisible) {
                   fetchNextPage();
                 }
               }}
@@ -171,6 +226,10 @@ const ViewHistory = () => {
                   <View style={styles.footerLoader}>
                     <ActivityIndicator />
                   </View>
+                ) : error ? (
+                  <TouchableOpacity accessibilityRole="button" onPress={() => fetchNextPage()} style={styles.footerLoader}>
+                    <ThemedText>Unable to load more workouts. Tap to retry.</ThemedText>
+                  </TouchableOpacity>
                 ) : null
               }
               ListEmptyComponent={
@@ -183,9 +242,14 @@ const ViewHistory = () => {
 
           <WorkoutHistoryMonthJumpModal
             visible={isMonthJumpModalVisible}
-            months={sections.map((section) => section.title)}
-            onClose={() => setIsMonthJumpModalVisible(false)}
-            onSelectMonth={handleJumpToSection}
+            months={monthJump.monthsQuery.isError ? [] : monthJump.monthsQuery.data ?? []}
+            isLoading={monthJump.monthsQuery.isPending}
+            error={monthJump.monthsQuery.isError ? "Unable to load workout months." : monthJump.jumpError}
+            isJumping={monthJump.isJumping}
+            pagesLoaded={monthJump.pagesLoaded}
+            onRetry={() => void monthJump.monthsQuery.refetch()}
+            onClose={closeMonthJump}
+            onSelectMonth={handleJumpToMonth}
           />
         </View>
       </SafeAreaView>
