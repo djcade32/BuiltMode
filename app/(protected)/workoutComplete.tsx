@@ -12,10 +12,11 @@ import { fetchUserStats } from "@/services/user-service";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { useUserStore } from "@/stores/user-store";
+import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   findNodeHandle,
@@ -33,6 +34,12 @@ const WorkoutComplete = () => {
   const router = useRouter();
   const { duration, completeWorkoutResponse, clearWorkout, activeWorkoutDraft } = useWorkoutStore();
   const { user } = useUserStore();
+  useEffect(() => {
+    if (user?.uid && activeWorkoutDraft?.uid === user.uid && activeWorkoutDraft.status === "finishing"
+      && completeWorkoutResponse?.sessionId === activeWorkoutDraft.sessionId) {
+      useAppReviewStore.getState().queue(user.uid, completeWorkoutResponse.sessionId);
+    }
+  }, [user?.uid, activeWorkoutDraft?.uid, activeWorkoutDraft?.status, activeWorkoutDraft?.sessionId, completeWorkoutResponse?.sessionId]);
   const healthExport = useAppleHealthExportStore((state) =>
     user && completeWorkoutResponse
       ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)]
