@@ -99,12 +99,12 @@ test("account change remounts the acceptance gate without inheriting consent", a
   expect(screen.getByRole("checkbox").props.accessibilityState.checked).toBe(false);
 });
 
-test("foregrounding synchronizes notifications and unmount removes the listener", async () => {
+test("foregrounding synchronizes notifications and unmount removes every listener", async () => {
   const { AppState } = require("react-native");
-  let onChange!: (state: string) => void;
-  const remove = jest.fn();
+  const subscriptions: { onChange: (state: string) => void; remove: jest.Mock }[] = [];
   const listener = jest.spyOn(AppState, "addEventListener").mockImplementation((_event, callback) => {
-    onChange = callback as (state: string) => void;
+    const remove = jest.fn();
+    subscriptions.push({ onChange: callback as (state: string) => void, remove });
     return { remove };
   });
   mockAuthState = { user: { uid: "alice" }, isAuthenticated: true, isHydrated: true };
@@ -112,11 +112,12 @@ test("foregrounding synchronizes notifications and unmount removes the listener"
   const view = render(<ProtectedLayout />);
   await waitFor(() => expect(screen.getByText("StackRendered")).toBeTruthy());
   jest.mocked(registerPushToken).mockClear();
-  act(() => onChange("background"));
+  expect(subscriptions.length).toBeGreaterThan(0);
+  act(() => subscriptions.forEach(({ onChange }) => onChange("background")));
   expect(registerPushToken).not.toHaveBeenCalled();
-  act(() => onChange("active"));
+  act(() => subscriptions.forEach(({ onChange }) => onChange("active")));
   expect(registerPushToken).toHaveBeenCalledTimes(1);
   view.unmount();
-  expect(remove).toHaveBeenCalledTimes(1);
+  subscriptions.forEach(({ remove }) => expect(remove).toHaveBeenCalledTimes(1));
   listener.mockRestore();
 });

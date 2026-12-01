@@ -1,4 +1,5 @@
 import AppleHealthSync from "@/components/system/AppleHealthSync";
+import AppReviewPrompt from "@/components/system/AppReviewPrompt";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
 import PendingWorkoutPublisher from "@/components/system/PendingWorkoutPublisher";
@@ -94,6 +95,7 @@ const AcceptedApp = () => {
       <PendingAppLink />
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
+      <AppReviewPrompt uid={user!.uid} />
       {pathname !== "/workoutComplete" ? <PendingWorkoutPublisher /> : null}
       <Stack>
         <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />

@@ -256,6 +256,8 @@ PODS:
     - RNScreens
   - ExpoSplashScreen (56.0.13):
     - ExpoModulesCore
+  - ExpoStoreReview (56.0.4):
+    - ExpoModulesCore
   - ExpoSymbols (56.0.6):
     - ExpoModulesCore
   - ExpoSystemUI (56.0.5):
@@ -2619,6 +2621,7 @@ DEPENDENCIES:
   - ExpoNotifications (from `../node_modules/expo-notifications/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoSplashScreen (from `../node_modules/expo-splash-screen/ios`)
+  - ExpoStoreReview (from `../node_modules/expo-store-review/ios`)
   - ExpoSymbols (from `../node_modules/expo-symbols/ios`)
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
@@ -2796,6 +2799,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-router/ios"
   ExpoSplashScreen:
     :path: "../node_modules/expo-splash-screen/ios"
+  ExpoStoreReview:
+    :path: "../node_modules/expo-store-review/ios"
   ExpoSymbols:
     :path: "../node_modules/expo-symbols/ios"
   ExpoSystemUI:
@@ -3018,6 +3023,7 @@ SPEC CHECKSUMS:
   ExpoNotifications: 6f8639a697373661879b36fc2173860826300a1d
   ExpoRouter: 4de33711ec1e4ae28a0c7dae4412669d48cb0283
   ExpoSplashScreen: 536d8e8c900ba9f298f937486cb8278901a05cd3
+  ExpoStoreReview: 2d8efb8d67ef599e9f3b569bf373a2e91c32094e
   ExpoSymbols: 377747de25bcb1ab68ec68f23d81fb81d43eae83
   ExpoSystemUI: 8f4fb641c6a6ebe2a01dda0fbd3fdd952ab5823a
   ExpoUI: 41ec84b8a9c2de820ae3e2e209d66e683be0e435

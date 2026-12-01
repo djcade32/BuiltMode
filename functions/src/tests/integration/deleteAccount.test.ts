@@ -34,6 +34,8 @@ describe("account deletion with Firebase emulators", () => {
       [`userFeeds/${otherUid}/items/deletion-test-post`]: { actorUid: uid },
       [`userStats/${uid}`]: { uid }, [`publicProfiles/${uid}`]: { uid },
       [`leaderboardEntries/${uid}`]: { uid }, [`usernames/deletion-test`]: { uid },
+      "pushTokens/deletion-test-token": { uid },
+      [`users/${uid}/pushTokens/deletion-test-token`]: { uid },
     })) await db.doc(path).set(data);
     await bucket.file(`user-avatars/${uid}`).save("avatar");
     await bucket.file(`workouts/${uid}_deletion-test-session`).save("photo");
@@ -48,8 +50,8 @@ describe("account deletion with Firebase emulators", () => {
     expect((await patch(`accountDeletions/${otherUid}`, { status: { stringValue: "pending" } })).status).toBe(403);
     expect((await patch(`users/${uid}`, { uid: { stringValue: uid } })).status).toBe(403);
     expect((await patch(`accountDeletions/${otherUid}`, {}, false)).status).toBe(403);
-    expect((await patch("pushTokens/deletion-test-token", { uid: { stringValue: uid } })).status).toBe(200);
-    expect((await patch(`users/${uid}/pushTokens/deletion-test-token`, { uid: { stringValue: uid } })).status).toBe(200);
+    expect((await patch("pushTokens/deletion-test-token", { uid: { stringValue: uid } })).status).toBe(403);
+    expect((await patch(`users/${uid}/pushTokens/deletion-test-token`, { uid: { stringValue: uid } })).status).toBe(403);
   });
 
   test("cleans nested data, photos and auth; blocks stale-token writes; final sweep removes the job", async () => {
@@ -62,6 +64,8 @@ describe("account deletion with Firebase emulators", () => {
     expect((await db.collectionGroup("days").where("uid", "==", uid).get()).empty).toBe(true);
     expect((await db.doc(`feedItems/deletion-test-post/respects/${otherUid}`).get()).exists).toBe(false);
     expect((await db.doc(`userFeeds/${otherUid}/items/deletion-test-post`).get()).exists).toBe(false);
+    expect((await db.doc("pushTokens/deletion-test-token").get()).exists).toBe(false);
+    expect((await db.doc(`users/${uid}/pushTokens/deletion-test-token`).get()).exists).toBe(false);
     expect((await bucket.file(`user-avatars/${uid}`).exists())[0]).toBe(false);
     expect((await bucket.file(`workouts/${uid}_deletion-test-session`).exists())[0]).toBe(false);
     await db.doc(`accountDeletions/${uid}`).update({ nextAttemptAt: Timestamp.fromMillis(0) });
