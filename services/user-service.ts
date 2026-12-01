@@ -5,13 +5,13 @@ import {
   Goal,
   LeaderboardEntry,
   PublicProfile,
+  UpdateHomeTimezoneRequest,
+  UpdateHomeTimezoneResponse,
   User,
   UserMonthAggregate,
   UserStats,
   UserWeekAggregate,
   WeeklyTargetDays,
-  UpdateHomeTimezoneRequest,
-  UpdateHomeTimezoneResponse,
 } from "@builtmode/shared";
 
 import { httpsCallable } from "firebase/functions";
@@ -300,24 +300,40 @@ export const getPublicProfile = async (uid: string): Promise<PublicProfile | nul
   };
 };
 
-export const updateHomeTimezone = async (params: UpdateHomeTimezoneRequest): Promise<UpdateHomeTimezoneResponse> => {
-  const update = httpsCallable<UpdateHomeTimezoneRequest, UpdateHomeTimezoneResponse>(functions, "updateHomeTimezone");
+export const updateHomeTimezone = async (
+  params: UpdateHomeTimezoneRequest,
+): Promise<UpdateHomeTimezoneResponse> => {
+  const update = httpsCallable<UpdateHomeTimezoneRequest, UpdateHomeTimezoneResponse>(
+    functions,
+    "updateHomeTimezone",
+  );
   return (await update(params)).data;
 };
 
-type HomeTimezoneFields = Pick<User, "homeTimezone" | "homeTimezoneUpdatedAt" | "pendingHomeTimezone"
-  | "pendingHomeTimezoneWeekId" | "pendingHomeTimezoneStartsAt" | "currentWeekId">;
+type HomeTimezoneFields = Pick<
+  User,
+  | "homeTimezone"
+  | "homeTimezoneUpdatedAt"
+  | "pendingHomeTimezone"
+  | "pendingHomeTimezoneWeekId"
+  | "pendingHomeTimezoneStartsAt"
+  | "currentWeekId"
+>;
 
 export const subscribeToHomeTimezone = (uid: string, onChange: (fields: HomeTimezoneFields) => void) =>
-  onSnapshot(doc(db, `users/${uid}`), (snapshot) => {
-    const data = snapshot.data();
-    if (!data || typeof data.homeTimezone !== "string") return;
-    onChange({
-      homeTimezone: data.homeTimezone,
-      homeTimezoneUpdatedAt: data.homeTimezoneUpdatedAt,
-      pendingHomeTimezone: data.pendingHomeTimezone ?? null,
-      pendingHomeTimezoneWeekId: data.pendingHomeTimezoneWeekId ?? null,
-      pendingHomeTimezoneStartsAt: data.pendingHomeTimezoneStartsAt ?? null,
-      currentWeekId: data.currentWeekId,
-    });
-  }, (error) => console.error("Unable to sync home timezone:", error));
+  onSnapshot(
+    doc(db, `users/${uid}`),
+    (snapshot) => {
+      const data = snapshot.data();
+      if (!data || typeof data.homeTimezone !== "string") return;
+      onChange({
+        homeTimezone: data.homeTimezone,
+        homeTimezoneUpdatedAt: data.homeTimezoneUpdatedAt,
+        pendingHomeTimezone: data.pendingHomeTimezone ?? null,
+        pendingHomeTimezoneWeekId: data.pendingHomeTimezoneWeekId ?? null,
+        pendingHomeTimezoneStartsAt: data.pendingHomeTimezoneStartsAt ?? null,
+        currentWeekId: data.currentWeekId,
+      });
+    },
+    (error) => console.error("Unable to sync home timezone:", error),
+  );

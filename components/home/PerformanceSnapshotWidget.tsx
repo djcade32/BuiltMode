@@ -4,7 +4,7 @@ import { fetchUserMonthAggregate, fetchUserStats } from "@/services/user-service
 import { useUserStore } from "@/stores/user-store";
 import { getMonthId } from "@builtmode/shared";
 import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { ThemedText } from "../themed-text";
 
@@ -56,9 +56,7 @@ const PerformanceSnapshotWidget = ({ isRefreshing }: { isRefreshing?: boolean })
         </View>
       ) : userStatsError || monthAggregateError ? (
         <View style={styles.loading}>
-          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-            Error loading performance snapshot
-          </ThemedText>
+          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>Error loading performance snapshot</ThemedText>
         </View>
       ) : (
         <>
@@ -148,9 +146,7 @@ const PerformanceSnapshotWidget = ({ isRefreshing }: { isRefreshing?: boolean })
                     <ThemedText style={styles.metricTitle}>This Month</ThemedText>
                   </View>
                 </View>
-                <ThemedText style={styles.metricNumber}>
-                  {monthAggregateData?.activeDaysCount}
-                </ThemedText>
+                <ThemedText style={styles.metricNumber}>{monthAggregateData?.activeDaysCount}</ThemedText>
               </View>
             )}
           </View>

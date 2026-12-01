@@ -1,6 +1,7 @@
 import { Workout } from "@/functions/src/types/workout";
 import { InfinitePage } from "@/hooks/useInfiniteQuery";
 import { db, functions } from "@/lib/firebase";
+import { getWorkoutHistoryMonth, getWorkoutHistoryMonthStart } from "@/lib/utils/workoutHistoryMonths";
 import {
   CompleteWorkoutRequest,
   CompleteWorkoutResponse,
@@ -105,13 +106,33 @@ export const getUserWorkouts = async ({
     };
   } catch (error) {
     console.error("error fetching user workouts: ", error);
-    return {
-      items: [],
-      nextCursor: null,
-      hasMore: false,
-    };
+    throw error;
   }
 };
+
+export async function getUserWorkoutMonths(uid: string, signal?: AbortSignal): Promise<string[]> {
+  const months: string[] = [];
+  let before: Date | undefined;
+  while (true) {
+    if (signal?.aborted) throw new Error("Month discovery cancelled.");
+    const snapshot = await getDocs(query(
+      collection(db, "workouts"),
+      where("uid", "==", uid),
+      ...(before ? [where("completedAt", "<", Timestamp.fromDate(before))] : []),
+      orderBy("completedAt", "desc"),
+      limit(1),
+    ));
+    if (signal?.aborted) throw new Error("Month discovery cancelled.");
+    if (!snapshot.docs.length) return months;
+    const month = getWorkoutHistoryMonth(snapshot.docs[0].data().completedAt);
+    if (months.length && month >= months[months.length - 1]) {
+      throw new Error("Unable to read older workout months.");
+    }
+    months.push(month);
+    // Skip the rest of this month instead of reading every workout in it.
+    before = getWorkoutHistoryMonthStart(month);
+  }
+}
 
 export const getWorkoutBySessionId = async ({
   params,
