@@ -1,4 +1,5 @@
 import AppleHealthSync from "@/components/system/AppleHealthSync";
+import ActiveWorkoutKeepAwake from "@/components/system/ActiveWorkoutKeepAwake";
 import AppReviewPrompt from "@/components/system/AppReviewPrompt";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
@@ -92,6 +93,8 @@ const AcceptedApp = () => {
 
   return (
     <MenuProvider>
+      {activeWorkoutDraft?.status === "active" && activeWorkoutDraft.uid === user?.uid
+        ? <ActiveWorkoutKeepAwake /> : null}
       <PendingAppLink />
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
