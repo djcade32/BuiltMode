@@ -1,10 +1,24 @@
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import ProtectedLayout from "../../app/(protected)/_layout";
 import { storage } from "../../stores/mmkv-storage-wrapper";
 import { useWorkoutStore } from "../../stores/workout-store";
 
 const mockReplace = jest.fn();
+const mockActivateKeepAwake = jest.fn();
+const mockDeactivateKeepAwake = jest.fn();
+let mockAuthenticated = true;
+
+// Model the hook's mounted lifetime without relying on native idle timers in Jest.
+jest.mock("expo-keep-awake", () => ({
+  useKeepAwake: (tag: string) => {
+    const React = require("react");
+    React.useEffect(() => {
+      mockActivateKeepAwake(tag);
+      return () => mockDeactivateKeepAwake(tag);
+    }, [tag]);
+  },
+}));
 
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -33,7 +47,7 @@ jest.mock("expo-router", () => {
 jest.mock("../../stores/auth-store", () => ({
   useAuthStore: () => ({
     user: { uid: "user1" },
-    isAuthenticated: true,
+    isAuthenticated: mockAuthenticated,
     isSigningIn: false,
     isHydrated: true,
     error: null,
@@ -58,6 +72,7 @@ jest.mock("@/services/notification-service", () => ({
 describe("active workout guard", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAuthenticated = true;
     storage.clearAll();
     usePendingAppLinkStore.setState({ pending: null, isHydrated: true });
     useWorkoutStore.setState({
@@ -73,6 +88,7 @@ describe("active workout guard", () => {
     expect(screen.getByText("StackScreen:(tabs)")).toBeTruthy();
     expect(screen.getByText("StackScreen:workoutComplete")).toBeTruthy();
     expect(screen.queryByText("Redirect:/(protected)/activeWorkout")).toBeNull();
+    expect(mockActivateKeepAwake).not.toHaveBeenCalled();
   });
 
   test("redirects to active workout screen when active workout exists", () => {
@@ -93,6 +109,7 @@ describe("active workout guard", () => {
     expect(mockReplace).not.toHaveBeenCalledWith(expect.objectContaining({ params: { inviteUid: "sender" } }));
 
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/activeWorkout");
+    expect(mockActivateKeepAwake).toHaveBeenCalledWith("builtmode-active-workout");
     expect(screen.getByText("StackRendered")).toBeTruthy();
   });
 
@@ -114,6 +131,35 @@ describe("active workout guard", () => {
     expect(mockReplace).not.toHaveBeenCalledWith(expect.objectContaining({ params: { inviteUid: "sender" } }));
 
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
+    expect(mockActivateKeepAwake).not.toHaveBeenCalled();
     expect(screen.getByText("StackRendered")).toBeTruthy();
+  });
+
+  test.each(["complete", "cancel", "sign out", "change account"])("releases keep-awake when users %s", (action) => {
+    const draft = {
+      sessionId: "awake-workout", uid: "user1", startedAtMs: 123456,
+      exercises: [], status: "active" as const, lastEditedAtMs: 123456,
+    };
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    const view = render(<ProtectedLayout />);
+    expect(mockActivateKeepAwake).toHaveBeenCalledTimes(1);
+    // Ordinary rerenders must not release and reacquire the lock.
+    view.rerender(<ProtectedLayout />);
+    expect(mockActivateKeepAwake).toHaveBeenCalledTimes(1);
+    expect(mockDeactivateKeepAwake).not.toHaveBeenCalled();
+    act(() => {
+      if (action === "complete") {
+        useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, status: "finishing" } });
+      } else if (action === "cancel") {
+        useWorkoutStore.setState({ activeWorkoutDraft: null });
+      } else if (action === "change account") {
+        useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, uid: "another-user" } });
+      } else {
+        mockAuthenticated = false;
+      }
+    });
+    view.rerender(<ProtectedLayout />);
+    expect(mockDeactivateKeepAwake).toHaveBeenCalledTimes(1);
+    expect(mockDeactivateKeepAwake).toHaveBeenCalledWith("builtmode-active-workout");
   });
 });
