@@ -2,11 +2,15 @@ import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutComplete
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useUserFeedInfinite } from "@/hooks/social/useUserFeedInfinite";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { feedIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
 import { subscribeToPendingFriendRequestCount } from "@/services/social-service";
 import { useUserStore } from "@/stores/user-store";
 import { FeedItem } from "@builtmode/shared";
 import { FontAwesome5 } from "@expo/vector-icons";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -125,6 +129,8 @@ export default function Feed() {
   const { data, error, isLoading, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useUserFeedInfinite(uid);
 
+  useFirstVisitTour(TOUR_IDS.feedIntro, feedIntroSteps, { enabled: !isLoading });
+
   const feedItems = useMemo(() => {
     return data?.pages.flatMap((page) => page.items) ?? [];
   }, [data]);
@@ -238,22 +244,24 @@ export default function Feed() {
       <View style={styles.header}>
         <Image source={require("@/assets/images/full_logo.png")} style={styles.logo} />
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={styles.iconContainer}
-          onPress={() => router.push("/(protected)/(tabs)/(feed)/friendsList")}
-          accessibilityRole="button"
-          accessibilityLabel={pendingCount > 0
-            ? `Friends, ${pendingCount > 9 ? "9+" : pendingCount} pending friend request${pendingCount === 1 ? "" : "s"}`
-            : "Friends"}
-        >
-          <FontAwesome5 name="user-friends" size={14} color={Colors.gray} />
-          {pendingCount > 0 ? (
-            <View pointerEvents="none" style={styles.requestBadge}>
-              <ThemedText style={styles.requestBadgeText}>{pendingCount > 9 ? "9+" : pendingCount}</ThemedText>
-            </View>
-          ) : null}
-        </TouchableOpacity>
+        <TourTarget id={SOCIAL_TOUR_TARGETS.friendsButton} style={styles.tourTarget}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={styles.iconContainer}
+            onPress={() => router.push("/(protected)/(tabs)/(feed)/friendsList")}
+            accessibilityRole="button"
+            accessibilityLabel={pendingCount > 0
+              ? `Friends, ${pendingCount > 9 ? "9+" : pendingCount} pending friend request${pendingCount === 1 ? "" : "s"}`
+              : "Friends"}
+          >
+            <FontAwesome5 name="user-friends" size={14} color={Colors.gray} />
+            {pendingCount > 0 ? (
+              <View pointerEvents="none" style={styles.requestBadge}>
+                <ThemedText style={styles.requestBadgeText}>{pendingCount > 9 ? "9+" : pendingCount}</ThemedText>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        </TourTarget>
       </View>
 
       <View style={styles.content}>
@@ -313,6 +321,11 @@ export default function Feed() {
 }
 
 const styles = StyleSheet.create({
+  // Border radius here shapes the tour spotlight to match the wrapped button.
+  tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   container: {
     backgroundColor: Colors.background.primary,
     flex: 1,

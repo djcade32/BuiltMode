@@ -10,6 +10,8 @@ export const TOUR_IDS = {
   activeWorkout: "active-workout",
   workoutComplete: "workout-complete",
   homeIntro: "home-intro",
+  feedIntro: "feed-intro",
+  friendsIntro: "friends-intro",
 } as const;
 
 export type TourId = (typeof TOUR_IDS)[keyof typeof TOUR_IDS];
