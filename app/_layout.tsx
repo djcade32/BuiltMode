@@ -1,3 +1,4 @@
+import AppUpdateGate from "@/components/system/AppUpdateGate";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from "@expo-google-fonts/inter";
@@ -167,6 +168,7 @@ export default function RootLayout() {
           <Toast position="bottom" config={toastConfig} bottomOffset={80} swipeable />
         </ThemedView>
         <TourGuideOverlay />
+        <AppUpdateGate />
         </TourGuideProvider>
         <StatusBar style="light" />
       </QueryClientProvider>

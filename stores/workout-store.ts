@@ -1,3 +1,4 @@
+import { isAppUpdateRequired } from "./app-version-store";
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { normalizeExerciseUnits } from "@/packages/shared/src/utils/exerciseUnits";
 import {
@@ -104,6 +105,8 @@ export const useWorkoutStore = create<WorkoutState>()(
       durationSetTimer: null,
 
       startWorkout: ({ name, sessionId, uid, exercises, workoutType, notes }) => {
+        // Existing drafts may finish; no new session may start under a required policy.
+        if (isAppUpdateRequired()) return;
         const activeWorkout: ActiveWorkoutDraft = {
           name,
           sessionId,

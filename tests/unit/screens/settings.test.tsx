@@ -6,7 +6,9 @@ import { signOutUser } from "@/services/auth-service";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { Alert, Platform } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
+import { useAppVersionStore } from "@/stores/app-version-store";
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.1.1" }));
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
@@ -63,6 +65,7 @@ describe("Settings deload refresh", () => {
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
     jest.clearAllMocks();
+    useAppVersionStore.setState({ policies: {}, dismissals: {}, promptVisible: false });
     useUserStore.getState().setUser(profile);
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
     (startDeloadWeek as jest.Mock).mockResolvedValue({ success: true, msg: "Scheduled." });
@@ -90,6 +93,51 @@ describe("Settings deload refresh", () => {
     renderSettings();
     if (platform === "ios") expect(screen.getByText("Apple Health: u1")).toBeTruthy();
     else expect(screen.queryByText("Apple Health: u1")).toBeNull();
+  });
+
+  const updatePolicy = {
+    latestVersion: "0.1.2", minimumSupportedVersion: "0.1.1",
+    storeUrl: "https://apps.apple.com/us/app/builtmode/id6785689135",
+  };
+
+  test.each(["ios", "android"] as const)("opens the update store on %s even after optional dismissal", async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    const policy = { ...updatePolicy, storeUrl: platform === "ios" ? updatePolicy.storeUrl
+      : "https://play.google.com/store/apps/details?id=com.djcade32.BuiltMode" };
+    useAppVersionStore.getState().setPolicy(platform, policy);
+    useAppVersionStore.getState().dismiss(platform, policy.latestVersion);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    renderSettings();
+    expect(screen.getByText("Version 0.1.2 • Tap to update BuiltMode")).toBeTruthy();
+    fireEvent.press(screen.getByText("Update Available"));
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith(policy.storeUrl));
+  });
+
+  test("hides the update row for missing, invalid, current, and older policies", () => {
+    renderSettings();
+    expect(screen.queryByText("Update Available")).toBeNull();
+    for (const policy of [
+      { ...updatePolicy, storeUrl: "https://example.com" },
+      { ...updatePolicy, latestVersion: "0.1.1" },
+      { ...updatePolicy, latestVersion: "0.1.0", minimumSupportedVersion: "0.1.0" },
+    ]) {
+      act(() => useAppVersionStore.getState().setPolicy("ios", policy));
+      expect(screen.queryByText("Update Available")).toBeNull();
+    }
+    act(() => useAppVersionStore.getState().setPolicy("ios", updatePolicy));
+    expect(screen.getByText("Update Available")).toBeTruthy();
+    act(() => useAppVersionStore.getState().setPolicy("ios", null));
+    expect(screen.queryByText("Update Available")).toBeNull();
+  });
+
+  test("alerts when the store cannot open", async () => {
+    useAppVersionStore.getState().setPolicy("ios", updatePolicy);
+    jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("Unavailable"));
+    renderSettings();
+    fireEvent.press(screen.getByText("Update Available"));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith(
+      "Unable to open store", "Please try again to update BuiltMode.",
+    ));
   });
 
   test("shows notification preferences for the signed-in profile", () => {

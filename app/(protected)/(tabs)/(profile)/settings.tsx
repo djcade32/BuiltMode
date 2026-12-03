@@ -1,3 +1,6 @@
+import { nativeApplicationVersion } from "expo-application";
+import { getUpdateStatus, parseVersionPolicy } from "@/lib/app-version";
+import { getVersionPlatform, useAppVersionStore } from "@/stores/app-version-store";
 import AppleHealthSetting from "@/components/settings/AppleHealthSetting";
 import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
@@ -40,12 +43,25 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
-const settings = () => {
+const Settings = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useUserStore();
   const { signout, user: authUser } = useAuthStore();
   const uid = user?.uid ?? "";
+  const versionPolicies = useAppVersionStore((state) => state.policies);
+  const versionPlatform = getVersionPlatform();
+  const versionPolicy = versionPlatform ? parseVersionPolicy(versionPolicies[versionPlatform], versionPlatform) : null;
+  const hasAppUpdate = getUpdateStatus(nativeApplicationVersion, versionPolicy) !== "up_to_date";
+
+  const openAppUpdate = async () => {
+    if (!versionPolicy || !hasAppUpdate) return;
+    try {
+      await Linking.openURL(versionPolicy.storeUrl);
+    } catch {
+      Alert.alert("Unable to open store", "Please try again to update BuiltMode.");
+    }
+  };
 
   const [isChangeEmailVisible, setIsChangeEmailVisible] = useState(false);
   const [isChangePasswordVisible, setIsChangePasswordVisible] = useState(false);
@@ -429,6 +445,18 @@ const settings = () => {
         <View style={{ gap: 8 }}>
           <ThemedText style={styles.settingsSectionTitle}>APP PREFERENCES</ThemedText>
           <View style={styles.settingsSection}>
+            {hasAppUpdate && versionPolicy ? (
+              <>
+                <SettingsRow
+                  title="Update Available"
+                  subtitle={`Version ${versionPolicy.latestVersion} • Tap to update BuiltMode`}
+                  preIcon={{ familyIcon: Feather, name: "download", color: Colors.accent.primary }}
+                  titleStyle={{ color: Colors.accent.primary }}
+                  onPress={openAppUpdate}
+                />
+                <View style={styles.separator} />
+              </>
+            ) : null}
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />
             {Platform.OS === "ios" ? (
@@ -599,7 +627,7 @@ const settings = () => {
   );
 };
 
-export default settings;
+export default Settings;
 
 const styles = StyleSheet.create({
   container: {
