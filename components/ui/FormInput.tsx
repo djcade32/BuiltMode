@@ -72,7 +72,7 @@ const FormInput = ({
       isFocused && changePreIconColorOnFocus,
     );
   const postIconComponent = postText ? (
-    <Text style={styles.postText}>{postText}</Text>
+    <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={styles.postText}>{postText}</Text>
   ) : (
     postIcon &&
     renderIcon(
@@ -108,6 +108,7 @@ const FormInput = ({
               {preIconComponent}
 
               <TextInput
+                maxFontSizeMultiplier={Typography.maxFontScale.default}
                 {...rest}
                 testID={label}
                 accessibilityLabel={label}

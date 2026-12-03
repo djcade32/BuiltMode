@@ -39,6 +39,18 @@ export const Typography = {
     lg: 32,
     xl: 50,
   },
+  /**
+   * Upper limits for how much the phone's text-size setting can enlarge text.
+   * Text still grows for users who need it, but not so far that layouts break.
+   */
+  maxFontScale: {
+    /** Regular text: up to 1.5x its designed size. */
+    default: 1.5,
+    /** Large display text (headline numbers, timers) is already big, so it grows less. */
+    display: 1.2,
+  },
+  /** Font sizes at or above this count as display text. */
+  displayFontSizeThreshold: 40,
   family: {
     primary: {
       regular: "Inter_400Regular",

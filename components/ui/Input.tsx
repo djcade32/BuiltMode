@@ -45,13 +45,13 @@ const Input = ({
   };
 
   const preIconComponent = preText ? (
-    <Text style={[styles.postText, preTextStyle]}>{preText}</Text>
+    <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={[styles.postText, preTextStyle]}>{preText}</Text>
   ) : (
     preIcon && renderIcon(preIcon.familyIcon, preIcon.name)
   );
 
   const postIconComponent = postText ? (
-    <Text style={[styles.postText, postTextStyle]}>{postText}</Text>
+    <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={[styles.postText, postTextStyle]}>{postText}</Text>
   ) : (
     postIcon && renderIcon(postIcon.familyIcon, postIcon.name)
   );
@@ -71,6 +71,7 @@ const Input = ({
     >
       {preIconComponent}
       <TextInput
+        maxFontSizeMultiplier={Typography.maxFontScale.default}
         {...rest}
         ref={textInputRef}
         style={[styles.textInput, style]}

@@ -98,7 +98,7 @@ const Signin = () => {
 
               <Link href="/forgot" asChild>
                 <TouchableOpacity style={{ alignSelf: "flex-end" }}>
-                  <Text style={styles.forgotCredentials}>Forgot credentials?</Text>
+                  <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={styles.forgotCredentials}>Forgot credentials?</Text>
                 </TouchableOpacity>
               </Link>
               <ThemedButton
