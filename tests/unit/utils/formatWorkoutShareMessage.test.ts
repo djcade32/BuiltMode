@@ -24,7 +24,7 @@ test("formats reps, duration, time, calories, and zero values", () => {
     exercise({ name: "Sprint", metricType: "time", units: null, sets: [{ id: "1", timeSeconds: 42 }] }),
     exercise({ name: "Row", metricType: "calories", units: null, sets: [{ id: "1", calories: 25 }] }),
     exercise({ sets: [{ id: "1", reps: 1, weight: 0 }] }),
-  ])).toEqual(expect.stringContaining("Pull-ups: 1 set × 8 reps\nPlank: 1 set × 1 min 30 sec\nSprint: 1 set × 42 sec\nRow: 1 set × 25 cal\nBench Press: 1 set × 1 rep at 0 lbs"));
+  ])).toEqual(expect.stringContaining("Pull-ups: 1 round × 8 reps\nPlank: 1 round × 1 min 30 sec\nSprint: 1 set × 42 sec\nRow: 1 set × 25 cal\nBench Press: 1 set × 1 rep at 0 lbs"));
 });
 test("omits personal notes and handles missing details without inventing values", () => {
   const text = format([exercise({ notes: "Private injury details", sets: [{ id: "1" }] }), exercise({ name: "Empty", sets: [] })]);

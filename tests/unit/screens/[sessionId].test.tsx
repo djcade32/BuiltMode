@@ -173,6 +173,7 @@ jest.mock("@/components/workout/WorkoutNameSheet", () => {
 });
 
 const mockWorkout = {
+  uid: "user-123",
   sessionId: "session-123",
   name: "Push Day",
   workoutType: "strength",
@@ -263,6 +264,15 @@ describe("WorkoutHistoryDetails", () => {
     expect(screen.getByText("Incline DB Press")).toBeTruthy();
     expect(screen.getByText("WORKOUT NOTES")).toBeTruthy();
     expect(screen.getByText("Felt strong today.")).toBeTruthy();
+  });
+
+  it("hides workout notes from non-owners", () => {
+    setupSuccessState({ uid: "other-user" });
+
+    render(<WorkoutHistoryDetails />);
+
+    expect(screen.queryByText("WORKOUT NOTES")).toBeNull();
+    expect(screen.queryByText("Felt strong today.")).toBeNull();
   });
 
   it("falls back to workout type when name is empty", () => {
