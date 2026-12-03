@@ -2,6 +2,8 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
+import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -445,7 +447,7 @@ const CurrentWorkoutCard = ({
             </TouchableOpacity>
           ) : null}
         </View>
-        <View style={styles.listContent}>
+        <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.currentSets} style={styles.listContent}>
           {sets.map((item, index) => (
             <ExerciseSetItem
               key={item.id}
@@ -460,7 +462,7 @@ const CurrentWorkoutCard = ({
               exercise={exercise}
             />
           ))}
-        </View>
+        </TourTarget>
       </View>
 
       <View style={styles.footerContainer}>
@@ -469,14 +471,16 @@ const CurrentWorkoutCard = ({
           <ThemedText style={styles.addSetButtonText}>{getSetCallToActionText()}</ThemedText>
         </TouchableOpacity>
         {completedSets.length !== exercise.sets.length && (
-          <ThemedButton
-            title={
-              activeSetIndex >= sets.length - 1
-                ? "FINISH EXERCISE"
-                : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
-            }
-            onPress={handleCompleteSet}
-          />
+          <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
+            <ThemedButton
+              title={
+                activeSetIndex >= sets.length - 1
+                  ? "FINISH EXERCISE"
+                  : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
+              }
+              onPress={handleCompleteSet}
+            />
+          </TourTarget>
         )}
       </View>
 
@@ -602,6 +606,11 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 8,
   },
+  // Border radius here shapes the tour spotlight to match the button.
+  tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   footerContainer: {
     paddingHorizontal: 20,
     paddingBottom: 20,
