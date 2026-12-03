@@ -1,12 +1,12 @@
-import DropdownMenu from "@/components/ui/DropdownMenu";
-import { useBlockedUsers } from "@/hooks/social/useBlockedUsers";
 import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySummaryWidget";
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
 import AvatarPreviewModal from "@/components/ui/AvatarPreviewModal";
+import DropdownMenu from "@/components/ui/DropdownMenu";
 import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHistoryCard";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { useBlockedUsers } from "@/hooks/social/useBlockedUsers";
 import { useQuery } from "@/hooks/useQuery";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
 import { removeFriend } from "@/services/social-service";
@@ -54,21 +54,30 @@ const FriendProfile = () => {
   const [isDropdownOpened, setIsDropdownOpened] = useState(false);
   const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false);
 
-  const confirmBlock = () => Alert.alert(
-    "Block this user?",
-    "Their posts will disappear from your feed. Your friendship and pending requests will be removed. You can unblock them in Settings.",
-    [
-      { text: "Cancel", style: "cancel" },
-      { text: "Block User", style: "destructive", onPress: async () => {
-        try {
-          await blocks.setBlocked({ uid: id, username: userInfo?.usernameLower ?? null, displayName: userInfo?.displayName ?? null }, true);
-          if (useUserStore.getState().user?.uid === user?.uid) router.replace("/(protected)/(tabs)/(feed)/feed");
-        } catch {
-          Alert.alert("Unable to block user", "Please check your connection and try again.");
-        }
-      } },
-    ],
-  );
+  const confirmBlock = () =>
+    Alert.alert(
+      "Block this user?",
+      "Their posts will disappear from your feed. Your friendship and pending requests will be removed. You can unblock them in Settings.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Block User",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await blocks.setBlocked(
+                { uid: id, username: userInfo?.usernameLower ?? null, displayName: userInfo?.displayName ?? null },
+                true,
+              );
+              if (useUserStore.getState().user?.uid === user?.uid)
+                router.replace("/(protected)/(tabs)/(feed)/feed");
+            } catch {
+              Alert.alert("Unable to block user", "Please check your connection and try again.");
+            }
+          },
+        },
+      ],
+    );
 
   const [isLoadingData, setIsLoadingData] = useState(true);
 
@@ -184,20 +193,30 @@ const FriendProfile = () => {
             onOpen={() => setIsDropdownOpened(true)}
             onClose={() => setIsDropdownOpened(false)}
             menuTriggerStyle={styles.iconContainer}
-            renderTriggerItem={<View accessible accessibilityLabel="User options" accessibilityRole="button"><FontAwesome6 name="ellipsis" size={18} color={Colors.gray} /></View>}
-            options={[{
-              text: isBlocked ? "User Blocked" : "Block User",
-              icon: <FontAwesome6 name="ban" size={20} color={Colors.error} />,
-              onSelect: confirmBlock,
-              disabled: blocks.isPending || blocks.isLoading || isBlocked || !!blocks.error,
-              menuOptionCustomStyles: { optionText: { color: Colors.error } },
-            }]}
+            renderTriggerItem={
+              <View accessible accessibilityLabel="User options" accessibilityRole="button">
+                <FontAwesome6 name="ellipsis" size={18} color={Colors.gray} />
+              </View>
+            }
+            options={[
+              {
+                text: isBlocked ? "User Blocked" : "Block User",
+                icon: <FontAwesome6 name="ban" size={20} color={Colors.error} />,
+                onSelect: confirmBlock,
+                disabled: blocks.isPending || blocks.isLoading || isBlocked || !!blocks.error,
+                menuOptionCustomStyles: { optionText: { color: Colors.error } },
+              },
+            ]}
           />
-        ) : <View style={styles.headerPlaceholder} />}
+        ) : (
+          <View style={styles.headerPlaceholder} />
+        )}
       </View>
 
       {isBlocked ? (
-        <View style={styles.centerState}><ThemedText>This user is blocked.</ThemedText></View>
+        <View style={styles.centerState}>
+          <ThemedText>This user is blocked.</ThemedText>
+        </View>
       ) : isLoadingData ? (
         <View style={styles.centerState}>
           <ActivityIndicator color={Colors.icon} />
@@ -212,15 +231,17 @@ const FriendProfile = () => {
             {/* USER INFO */}
             <View style={styles.userInfoContainer}>
               <Avatar
+                uid={id}
                 avatarUrl={userInfo?.avatarUrl ?? ""}
                 displayName={userInfo?.displayName ?? "?"}
                 size={65}
                 containerStyle={styles.avatar}
-                onPress={userInfo?.avatarUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
+                onPress={userInfo?.avatarUrl || id ? () => setIsAvatarPreviewOpen(true) : undefined}
               />
 
-              {userInfo?.avatarUrl && (
+              {(userInfo?.avatarUrl || id) && (
                 <AvatarPreviewModal
+                  uid={id}
                   visible={isAvatarPreviewOpen}
                   avatarUrl={userInfo.avatarUrl}
                   onClose={() => setIsAvatarPreviewOpen(false)}
