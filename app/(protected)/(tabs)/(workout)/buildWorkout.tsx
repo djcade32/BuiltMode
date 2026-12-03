@@ -1,4 +1,12 @@
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import {
+  BUILD_TOUR_TARGETS,
+  buildWorkoutEmptySteps,
+  buildWorkoutExerciseSteps,
+} from "@/lib/tours/buildWorkoutTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Switch from "@/components/ui/Switch";
@@ -14,6 +22,7 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, WorkoutType } from "@builtmode/shared";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -65,6 +74,23 @@ const BuildWorkout = () => {
     isEditingExerciseInput && !isAddExerciseSheetOpen && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible;
 
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
+  const firstExerciseId = exercises[0]?.id;
+
+  const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
+
+  // Only run tours when no sheet or keyboard is covering the screen.
+  const isScreenUnobstructed =
+    !isAddExerciseSheetOpen && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible && !isEditingExerciseInput;
+
+  useFirstVisitTour(TOUR_IDS.buildWorkoutEmpty, buildWorkoutEmptySteps, {
+    enabled: isScreenUnobstructed && exercises.length === 0,
+  });
+
+  useFirstVisitTour(TOUR_IDS.buildWorkoutExercise, buildWorkoutExerciseSteps, {
+    enabled: isScreenUnobstructed && exercises.length > 0,
+    scrollRef: listRef,
+    getCurrentScrollOffset,
+  });
 
   useEffect(() => {
     return () => {
@@ -391,6 +417,7 @@ const BuildWorkout = () => {
         <ScaleDecorator activeScale={0.75}>
           <BuildExerciseItem
             exercise={item}
+            isTourTarget={item.id === firstExerciseId}
             onDragLongPress={drag}
             onDeleteExercise={handleDelete}
             onAddSet={handleAddSet}
@@ -405,7 +432,7 @@ const BuildWorkout = () => {
         </ScaleDecorator>
       );
     },
-    [handleExerciseInputFocus, handleExerciseInputBlur],
+    [handleExerciseInputFocus, handleExerciseInputBlur, firstExerciseId],
   );
 
   const noExercisesView = (
@@ -425,24 +452,28 @@ const BuildWorkout = () => {
           <FontAwesome6 name="play" size={13} color={Colors.background.primary} />
           <ThemedText style={styles.startWorkoutEmptyButtonText}>START WORKOUT EMPTY</ThemedText>
         </TouchableOpacity> */}
-        <ThemedButton
-          title="START WORKOUT EMPTY"
-          fontSize={Typography.size.sm}
-          preIcon={{
-            familyIcon: FontAwesome6,
-            name: "play",
-          }}
-          onPress={handleStartWorkout}
-        />
+        <TourTarget id={BUILD_TOUR_TARGETS.startEmpty} style={styles.tourTarget}>
+          <ThemedButton
+            title="START WORKOUT EMPTY"
+            fontSize={Typography.size.sm}
+            preIcon={{
+              familyIcon: FontAwesome6,
+              name: "play",
+            }}
+            onPress={handleStartWorkout}
+          />
+        </TourTarget>
 
-        <TouchableOpacity
-          activeOpacity={0.85}
-          style={[styles.addExerciseButton, styles.emptyAddExerciseButton]}
-          onPress={handleOpenAddExerciseSheet}
-        >
-          <Entypo name="plus" size={18} color={Colors.icon} />
-          <ThemedText style={styles.addExerciseButtonText}>ADD EXERCISE</ThemedText>
-        </TouchableOpacity>
+        <TourTarget id={BUILD_TOUR_TARGETS.addExercise} style={styles.tourTarget}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[styles.addExerciseButton, styles.emptyAddExerciseButton]}
+            onPress={handleOpenAddExerciseSheet}
+          >
+            <Entypo name="plus" size={18} color={Colors.icon} />
+            <ThemedText style={styles.addExerciseButtonText}>ADD EXERCISE</ThemedText>
+          </TouchableOpacity>
+        </TourTarget>
       </View>
 
       <View style={styles.emptyStateHelper}>
@@ -473,26 +504,30 @@ const BuildWorkout = () => {
             {displayWorkoutName}
           </ThemedText>
 
-          <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer}>
-            <DropdownMenu
-              onClose={() => setIsDropdownOpened((prev) => !prev)}
-              renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
-              options={dropDownOptions}
-            />
-          </TouchableOpacity>
+          <TourTarget id={BUILD_TOUR_TARGETS.headerMenu} style={styles.tourTarget}>
+            <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer}>
+              <DropdownMenu
+                onClose={() => setIsDropdownOpened((prev) => !prev)}
+                renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+                options={dropDownOptions}
+              />
+            </TouchableOpacity>
+          </TourTarget>
         </View>
 
         <View style={styles.content}>
           {!isExerciseEditingMode && (
-            <View style={styles.workoutTypeSection}>
-              <ThemedText style={styles.workoutTypeLabel}>WORKOUT TYPE</ThemedText>
+            <TourTarget id={BUILD_TOUR_TARGETS.workoutType} style={[styles.tourTarget, styles.workoutTypeTourTarget]}>
+              <View style={styles.workoutTypeSection}>
+                <ThemedText style={styles.workoutTypeLabel}>WORKOUT TYPE</ThemedText>
 
-              <Switch
-                options={OPTIONS.map((option) => option.toLocaleUpperCase())}
-                onChange={(value) => setWorkoutType(value.toLocaleLowerCase() as WorkoutType)}
-                defaultIndex={getWorkoutType()}
-              />
-            </View>
+                <Switch
+                  options={OPTIONS.map((option) => option.toLocaleUpperCase())}
+                  onChange={(value) => setWorkoutType(value.toLocaleLowerCase() as WorkoutType)}
+                  defaultIndex={getWorkoutType()}
+                />
+              </View>
+            </TourTarget>
           )}
 
           {hasWorkoutNotes && !isExerciseEditingMode ? (
@@ -527,6 +562,7 @@ const BuildWorkout = () => {
                 showsVerticalScrollIndicator={false}
                 containerStyle={styles.exerciseList}
                 onContentSizeChange={scrollToPendingTarget}
+                onScrollOffsetChange={trackScrollOffset}
                 onScrollToIndexFailed={handleScrollToIndexFailed}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
@@ -545,12 +581,14 @@ const BuildWorkout = () => {
                         <ThemedText style={styles.addExerciseButtonText}>ADD EXERCISE</ThemedText>
                       </TouchableOpacity>
 
-                      <ThemedButton
-                        title="COMPLETE BUILD"
-                        fontSize={Typography.size.sm}
-                        onPress={handleCompleteBuild}
-                        disabled={!hasAtLeastOneSet}
-                      />
+                      <TourTarget id={BUILD_TOUR_TARGETS.completeBuild} style={styles.tourTarget}>
+                        <ThemedButton
+                          title="COMPLETE BUILD"
+                          fontSize={Typography.size.sm}
+                          onPress={handleCompleteBuild}
+                          disabled={!hasAtLeastOneSet}
+                        />
+                      </TourTarget>
                     </View>
                   );
                 }}
@@ -644,6 +682,11 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
+  // Border radius here shapes the tour spotlight to match the wrapped element.
+  tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   iconContainer: {
     width: 40,
     height: 40,
@@ -660,8 +703,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  workoutTypeSection: {
+  // The top margin lives on the tour wrapper so the spotlight doesn't include the empty space above.
+  workoutTypeTourTarget: {
     marginTop: 24,
+  },
+
+  workoutTypeSection: {
     gap: 5,
     paddingBottom: 5,
   },

@@ -6,6 +6,9 @@ import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { friendsIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import {
   cancelFriendRequest,
   getIncomingFriendRequests,
@@ -17,6 +20,7 @@ import {
 import { useUserStore } from "@/stores/user-store";
 import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -64,10 +68,12 @@ const SearchEmptyState = () => {
   );
 };
 
-const friendsList = () => {
+const FriendsList = () => {
   const router = useRouter();
   const { user } = useUserStore();
   const uid = user?.uid ?? "";
+
+  useFirstVisitTour(TOUR_IDS.friendsIntro, friendsIntroSteps);
 
   const [requestsSheetVisible, setRequestsSheetVisible] = useState(false);
   const [requestsSheetTab, setRequestsSheetTab] = useState<RequestTab>("incoming");
@@ -253,9 +259,11 @@ const friendsList = () => {
             <ThemedText style={styles.headerSubtitle}>YOUR TRAINING CIRCLE</ThemedText>
           </View>
 
-          <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer} onPress={navigateToFindFriends}>
-            <FontAwesome6 name="user-plus" size={14} color={Colors.gray} />
-          </TouchableOpacity>
+          <TourTarget id={SOCIAL_TOUR_TARGETS.addFriendsButton} style={styles.tourTarget}>
+            <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer} onPress={navigateToFindFriends}>
+              <FontAwesome6 name="user-plus" size={14} color={Colors.gray} />
+            </TouchableOpacity>
+          </TourTarget>
         </View>
 
         <View style={styles.content}>
@@ -337,9 +345,14 @@ const friendsList = () => {
   );
 };
 
-export default friendsList;
+export default FriendsList;
 
 const styles = StyleSheet.create({
+  // Border radius here shapes the tour spotlight to match the wrapped button.
+  tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   container: {
     backgroundColor: Colors.background.primary,
     flex: 1,

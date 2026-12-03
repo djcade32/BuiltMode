@@ -68,6 +68,17 @@ jest.mock("expo-router", () => ({
   }),
 }));
 
+// Tours are visual-only: render targets as plain children and never start a tour in tests.
+jest.mock("@wrack/react-native-tour-guide", () => ({
+  TourGuideProvider: ({ children }: { children: React.ReactNode }) => children,
+  TourGuideOverlay: () => null,
+  TourTarget: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock("@/hooks/tours/useFirstVisitTour", () => ({
+  useFirstVisitTour: jest.fn(),
+}));
+
 jest.mock("uuid", () => ({
   v4: jest.fn(() => "mock-uuid"),
 }));
