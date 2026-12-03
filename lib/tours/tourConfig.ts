@@ -6,12 +6,14 @@ export const TOUR_IDS = {
   logBuildEntry: "log-build-entry",
   buildWorkoutEmpty: "build-workout-empty",
   buildWorkoutExercise: "build-workout-exercise",
+  logShortcuts: "log-shortcuts",
 } as const;
 
 export type TourId = (typeof TOUR_IDS)[keyof typeof TOUR_IDS];
 
-// Must match the key prefix useTourPersistence uses internally.
-const STORAGE_PREFIX = "@tour_guide:";
+// Must match the key format and value useTourPersistence uses internally.
+const tourStorageKey = (tourId: TourId) => `@tour_guide:${tourId}`;
+const COMPLETED_VALUE = "completed";
 
 // Use our existing MMKV instance so "seen" tours survive app restarts.
 export const tourStorage: TourStorage = {
@@ -22,8 +24,11 @@ export const tourStorage: TourStorage = {
   },
 };
 
+// MMKV reads are synchronous, so this is safe to call during render.
+export const hasSeenTour = (tourId: TourId) => storage.getString(tourStorageKey(tourId)) === COMPLETED_VALUE;
+
 export const resetAllTours = () => {
-  Object.values(TOUR_IDS).forEach((tourId) => storage.remove(`${STORAGE_PREFIX}${tourId}`));
+  Object.values(TOUR_IDS).forEach((tourId) => storage.remove(tourStorageKey(tourId)));
 };
 
 export const tourConfig: TourGuideConfig = {

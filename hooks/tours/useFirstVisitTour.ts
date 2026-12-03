@@ -9,13 +9,19 @@ const START_DELAY_MS = 400;
 type Options = {
   enabled?: boolean;
   scrollRef?: ScrollableRef;
+  /** Required with scrollRef so the tour can scroll to off-screen targets (see useTourScrollOffset). */
+  getCurrentScrollOffset?: () => number;
 };
 
 /**
  * Shows a tour the first time a screen is focused (and `enabled` is true).
  * The tour is remembered as seen whether the user finishes it or skips it.
  */
-export const useFirstVisitTour = (tourId: TourId, steps: TourStep[], { enabled = true, scrollRef }: Options = {}) => {
+export const useFirstVisitTour = (
+  tourId: TourId,
+  steps: TourStep[],
+  { enabled = true, scrollRef, getCurrentScrollOffset }: Options = {},
+) => {
   const { startTour, markCompleted, isActive } = useTourPersistence(tourStorage);
 
   useFocusEffect(
@@ -27,11 +33,12 @@ export const useFirstVisitTour = (tourId: TourId, steps: TourStep[], { enabled =
           ...tourConfig,
           tourId,
           scrollRef,
+          getCurrentScrollOffset,
           onTourEnd: () => void markCompleted(tourId),
         });
       }, START_DELAY_MS);
 
       return () => clearTimeout(timeout);
-    }, [enabled, isActive, startTour, markCompleted, tourId, steps, scrollRef]),
+    }, [enabled, isActive, startTour, markCompleted, tourId, steps, scrollRef, getCurrentScrollOffset]),
   );
 };

@@ -5,8 +5,10 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { Template } from "@/functions/src/types/template";
 import { Workout } from "@/functions/src/types/workout";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
 import { BUILD_TOUR_TARGETS, logBuildEntrySteps } from "@/lib/tours/buildWorkoutTours";
-import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { LOG_TOUR_TARGETS, logShortcutsSteps } from "@/lib/tours/logTours";
+import { hasSeenTour, TOUR_IDS } from "@/lib/tours/tourConfig";
 import { useUserTemplatesInfinite } from "@/hooks/workouts/useUserTemplatesInfinite";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
@@ -16,7 +18,7 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome6, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { Link, RelativePathString, useRouter } from "expo-router";
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 import LinearGradient from "react-native-linear-gradient";
@@ -145,6 +147,9 @@ const Log = () => {
   const { user } = useUserStore();
   const { setInitialWorkout } = useWorkoutStore();
 
+  const scrollRef = useRef<ScrollView>(null);
+  const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
+
   useFirstVisitTour(TOUR_IDS.logBuildEntry, logBuildEntrySteps);
 
   const uid = user?.uid ?? "";
@@ -174,6 +179,13 @@ const Log = () => {
     return (fetchedWorkouts?.pages.flatMap((page) => page.items) ?? []).slice(0, 3);
   }, [fetchedWorkouts]);
 
+  // Wait for a real workout to point at, and for the BUILD WORKOUT tip to finish first.
+  useFirstVisitTour(TOUR_IDS.logShortcuts, logShortcutsSteps, {
+    enabled: workouts.length > 0 && hasSeenTour(TOUR_IDS.logBuildEntry),
+    scrollRef,
+    getCurrentScrollOffset,
+  });
+
   const handleBuildWorkoutPress = () => {
     setInitialWorkout(null);
     router.push("/(protected)/(tabs)/(workout)/buildWorkout");
@@ -202,7 +214,13 @@ const Log = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+      >
         <View style={styles.titleContainer}>
           <ThemedText type="title">LOG</ThemedText>
           <ThemedText style={styles.subtitle}>Build your session. Then start.</ThemedText>
@@ -219,84 +237,88 @@ const Log = () => {
           <SectionDivider title="QUICK START" />
 
           <View style={styles.sectionHorizontalPadding}>
-            {fetchedWorkoutsIsLoading ? (
-              <View style={styles.loadingCard}>
-                <ActivityIndicator color={Colors.icon} />
-              </View>
-            ) : fetchedWorkoutsError ? (
-              <EmptySectionCard
-                iconName="alert-circle-outline"
-                title="Could not load quick start"
-                body="Pull down to refresh or try again in a moment."
-              />
-            ) : workouts.length ? (
-              <LastWorkout workout={workouts[0]} onPress={() => handleRepeatWorkoutPress(workouts[0])} />
-            ) : (
-              <EmptySectionCard
-                iconName="flash-outline"
-                title="No quick starts yet"
-                body="Build a workout and start it to see your quick start options here."
-              />
-            )}
+            <TourTarget id={LOG_TOUR_TARGETS.quickStart} style={styles.tourTarget}>
+              {fetchedWorkoutsIsLoading ? (
+                <View style={styles.loadingCard}>
+                  <ActivityIndicator color={Colors.icon} />
+                </View>
+              ) : fetchedWorkoutsError ? (
+                <EmptySectionCard
+                  iconName="alert-circle-outline"
+                  title="Could not load quick start"
+                  body="Pull down to refresh or try again in a moment."
+                />
+              ) : workouts.length ? (
+                <LastWorkout workout={workouts[0]} onPress={() => handleRepeatWorkoutPress(workouts[0])} />
+              ) : (
+                <EmptySectionCard
+                  iconName="flash-outline"
+                  title="No quick starts yet"
+                  body="Build a workout and start it to see your quick start options here."
+                />
+              )}
+            </TourTarget>
           </View>
         </View>
 
         {/* Templates Section */}
         <View style={styles.templatesSection}>
-          <View style={styles.templatesHeader}>
-            <ThemedText style={styles.templatesSectionTitle}>TEMPLATES</ThemedText>
+          <TourTarget id={LOG_TOUR_TARGETS.templates} style={styles.tourTarget}>
+            <View style={styles.templatesHeader}>
+              <ThemedText style={styles.templatesSectionTitle}>TEMPLATES</ThemedText>
 
-            {templates.length ? (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push("/(protected)/(tabs)/(workout)/viewTemplates")}
-              >
-                <ThemedText style={styles.viewAllButton}>
-                  VIEW ALL <FontAwesome6 name="arrow-right" size={12} />
-                </ThemedText>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+              {templates.length ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => router.push("/(protected)/(tabs)/(workout)/viewTemplates")}
+                >
+                  <ThemedText style={styles.viewAllButton}>
+                    VIEW ALL <FontAwesome6 name="arrow-right" size={12} />
+                  </ThemedText>
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
-          {fetchedTemplatesIsLoading ? (
-            <View style={[styles.loadingCard, styles.templatesLoadingCard]}>
-              <ActivityIndicator color={Colors.icon} />
-            </View>
-          ) : fetchedTemplatesError ? (
-            <View style={styles.templatesEmptyWrapper}>
-              <EmptySectionCard
-                iconName="alert-circle-outline"
-                title="Could not load templates"
-                body="Pull down to refresh or try again in a moment."
+            {fetchedTemplatesIsLoading ? (
+              <View style={[styles.loadingCard, styles.templatesLoadingCard]}>
+                <ActivityIndicator color={Colors.icon} />
+              </View>
+            ) : fetchedTemplatesError ? (
+              <View style={styles.templatesEmptyWrapper}>
+                <EmptySectionCard
+                  iconName="alert-circle-outline"
+                  title="Could not load templates"
+                  body="Pull down to refresh or try again in a moment."
+                />
+              </View>
+            ) : !fetchedTemplates ? (
+              <View style={styles.templatesEmptyWrapper}>
+                <EmptySectionCard
+                  iconName="document-text-outline"
+                  title="Templates not found"
+                  body="Your saved workout templates will appear here."
+                />
+              </View>
+            ) : templates.length ? (
+              <FlatList
+                data={templates}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => <TemplateItem template={item} onPress={() => handleTemplatePress(item)} />}
+                horizontal
+                style={styles.templatesContainer}
+                contentContainerStyle={styles.templatesListContent}
+                showsHorizontalScrollIndicator={false}
               />
-            </View>
-          ) : !fetchedTemplates ? (
-            <View style={styles.templatesEmptyWrapper}>
-              <EmptySectionCard
-                iconName="document-text-outline"
-                title="Templates not found"
-                body="Your saved workout templates will appear here."
-              />
-            </View>
-          ) : templates.length ? (
-            <FlatList
-              data={templates}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => <TemplateItem template={item} onPress={() => handleTemplatePress(item)} />}
-              horizontal
-              style={styles.templatesContainer}
-              contentContainerStyle={styles.templatesListContent}
-              showsHorizontalScrollIndicator={false}
-            />
-          ) : (
-            <View style={styles.templatesEmptyWrapper}>
-              <EmptySectionCard
-                iconName="document-text-outline"
-                title="No templates"
-                body="Save workouts as templates to build faster next time."
-              />
-            </View>
-          )}
+            ) : (
+              <View style={styles.templatesEmptyWrapper}>
+                <EmptySectionCard
+                  iconName="document-text-outline"
+                  title="No templates"
+                  body="Save workouts as templates to build faster next time."
+                />
+              </View>
+            )}
+          </TourTarget>
         </View>
 
         {/* History Section */}
@@ -304,41 +326,45 @@ const Log = () => {
           <SectionDivider title="HISTORY" variant="gray" />
 
           <View style={styles.historyContent}>
-            {fetchedWorkoutsIsLoading ? (
-              <View style={styles.loadingCard}>
-                <ActivityIndicator color={Colors.icon} />
-              </View>
-            ) : fetchedWorkoutsError ? (
-              <EmptySectionCard
-                iconName="alert-circle-outline"
-                title="Could not load history"
-                body="Pull down to refresh or try again in a moment."
-              />
-            ) : workouts.length ? (
-              <View style={styles.historyList}>
-                {workouts.map((workout) => (
-                  <WorkoutHistoryCard
-                    key={workout.sessionId}
-                    workout={workout}
-                    onPress={() => router.push(`/(workoutHistoryDetails)/${workout.sessionId}`)}
-                  />
-                ))}
-              </View>
-            ) : (
-              <EmptySectionCard
-                iconName="time-outline"
-                title="No workout history"
-                body="Your completed workouts will appear here."
-              />
-            )}
+            <TourTarget id={LOG_TOUR_TARGETS.history} style={styles.tourTarget}>
+              {fetchedWorkoutsIsLoading ? (
+                <View style={styles.loadingCard}>
+                  <ActivityIndicator color={Colors.icon} />
+                </View>
+              ) : fetchedWorkoutsError ? (
+                <EmptySectionCard
+                  iconName="alert-circle-outline"
+                  title="Could not load history"
+                  body="Pull down to refresh or try again in a moment."
+                />
+              ) : workouts.length ? (
+                <View style={styles.historyList}>
+                  {workouts.map((workout) => (
+                    <WorkoutHistoryCard
+                      key={workout.sessionId}
+                      workout={workout}
+                      onPress={() => router.push(`/(workoutHistoryDetails)/${workout.sessionId}`)}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <EmptySectionCard
+                  iconName="time-outline"
+                  title="No workout history"
+                  body="Your completed workouts will appear here."
+                />
+              )}
+            </TourTarget>
           </View>
         </View>
 
-        <Link href={historyHref as RelativePathString} asChild>
-          <TouchableOpacity activeOpacity={0.85} style={styles.viewHistoryButtonContainer} disabled={!hasUid}>
-            <ThemedText style={styles.viewHistoryButton}>VIEW ALL HISTORY</ThemedText>
-          </TouchableOpacity>
-        </Link>
+        <TourTarget id={LOG_TOUR_TARGETS.viewAllHistory} style={[styles.tourTarget, styles.viewHistoryTourTarget]}>
+          <Link href={historyHref as RelativePathString} asChild>
+            <TouchableOpacity activeOpacity={0.85} style={styles.viewHistoryButtonContainer} disabled={!hasUid}>
+              <ThemedText style={styles.viewHistoryButton}>VIEW ALL HISTORY</ThemedText>
+            </TouchableOpacity>
+          </Link>
+        </TourTarget>
       </ScrollView>
     </SafeAreaView>
   );
@@ -602,6 +628,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     borderRadius: Border.radius.md,
     padding: 16,
+  },
+
+  // The margins live on the tour wrapper so the spotlight hugs the button.
+  viewHistoryTourTarget: {
     marginHorizontal: 24,
     marginTop: 24,
   },

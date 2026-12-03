@@ -1,5 +1,6 @@
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
 import {
   BUILD_TOUR_TARGETS,
   buildWorkoutEmptySteps,
@@ -75,6 +76,8 @@ const BuildWorkout = () => {
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
   const firstExerciseId = exercises[0]?.id;
 
+  const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
+
   // Only run tours when no sheet or keyboard is covering the screen.
   const isScreenUnobstructed =
     !isAddExerciseSheetOpen && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible && !isEditingExerciseInput;
@@ -86,6 +89,7 @@ const BuildWorkout = () => {
   useFirstVisitTour(TOUR_IDS.buildWorkoutExercise, buildWorkoutExerciseSteps, {
     enabled: isScreenUnobstructed && exercises.length > 0,
     scrollRef: listRef,
+    getCurrentScrollOffset,
   });
 
   useEffect(() => {
@@ -558,6 +562,7 @@ const BuildWorkout = () => {
                 showsVerticalScrollIndicator={false}
                 containerStyle={styles.exerciseList}
                 onContentSizeChange={scrollToPendingTarget}
+                onScrollOffsetChange={trackScrollOffset}
                 onScrollToIndexFailed={handleScrollToIndexFailed}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
