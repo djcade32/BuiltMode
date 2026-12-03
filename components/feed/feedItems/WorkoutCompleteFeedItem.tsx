@@ -6,11 +6,11 @@ import { usePublicProfile } from "@/hooks/user/usePublicProfile";
 import dayjs from "@/lib/dayjs";
 import { formatFirestoreDateTimeISO, formatFirestoreTimestamp } from "@/lib/utils/date";
 import { durationTimeString } from "@/lib/utils/time";
-import { getFeedItemRespectInfo, respectFeedPost } from "@/services/social-service";
+import { getFeedItemRespectInfo } from "@/services/social-service";
 import { useUserStore } from "@/stores/user-store";
 import { FeedItem } from "@builtmode/shared";
 import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, Image, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -21,7 +21,6 @@ import WeeklyProgressBar from "./WeeklyProgressBar";
 
 const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
   const { user } = useUserStore();
-  const queryClient = useQueryClient();
   const currentUserUid = user?.uid ?? "";
   const router = useRouter();
   const [isReportVisible, setIsReportVisible] = useState(false);
@@ -45,20 +44,7 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
     feedItemId,
   } = feedItem;
 
-  const { mutateAsync: respectFeedItemAction, isPending: isPendingRespectFeedItemAction } = useMutation({
-    mutationFn: respectFeedPost,
-    onError: (error) => {
-      console.error(error.message);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["feed-items-respected-info", feedItemId],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["feed-item-respect-users", feedItemId],
-      });
-    },
-  });
+  const { toggleRespect, isPending: isPendingRespectFeedItemAction } = useRespectFeedPost(feedItemId, currentUserUid);
 
   const { data: respectedInfo } = useQuery({
     queryKey: ["feed-items-respected-info", feedItemId],
@@ -174,11 +160,7 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
       return;
     }
 
-    const result = await respectFeedItemAction({ feedItemId });
-
-    if (!result.success) {
-      return Alert.alert("Respect failed", "We couldn't add or remove respect. Please try again.");
-    }
+    await toggleRespect();
   };
 
   return (
@@ -320,7 +302,7 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
         <TouchableOpacity
           disabled={
             !feedItemId ||
-            (!isPostOwner && isPendingRespectFeedItemAction) ||
+            (!isPostOwner && (!currentUserUid || !respectedInfo || isPendingRespectFeedItemAction)) ||
             (isPostOwner && !respectedInfo?.respectCount)
           }
           style={[styles.respectCounterContainer, { opacity: respectedInfo?.isRespected ? 1 : 0.4 }]}
