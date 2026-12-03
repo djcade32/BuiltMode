@@ -8,6 +8,7 @@ export const TOUR_IDS = {
   buildWorkoutExercise: "build-workout-exercise",
   logShortcuts: "log-shortcuts",
   activeWorkout: "active-workout",
+  workoutComplete: "workout-complete",
 } as const;
 
 export type TourId = (typeof TOUR_IDS)[keyof typeof TOUR_IDS];
