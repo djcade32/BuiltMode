@@ -23,6 +23,7 @@ import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { TouchableOpacity, View } from "react-native";
+import { TourGuideOverlay, TourGuideProvider } from "@wrack/react-native-tour-guide";
 import "react-native-get-random-values";
 
 export const unstable_settings = {
@@ -150,6 +151,7 @@ export default function RootLayout() {
     <KeyboardProvider preload={false}>
     <ThemeProvider value={DarkTheme}>
       <QueryClientProvider client={queryClient}>
+        <TourGuideProvider>
         <ThemedView
           style={{
             flex: 1,
@@ -164,6 +166,8 @@ export default function RootLayout() {
           </Stack>
           <Toast position="bottom" config={toastConfig} bottomOffset={80} swipeable />
         </ThemedView>
+        <TourGuideOverlay />
+        </TourGuideProvider>
         <StatusBar style="light" />
       </QueryClientProvider>
     </ThemeProvider>

@@ -4,6 +4,9 @@ import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHisto
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Template } from "@/functions/src/types/template";
 import { Workout } from "@/functions/src/types/workout";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { BUILD_TOUR_TARGETS, logBuildEntrySteps } from "@/lib/tours/buildWorkoutTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { useUserTemplatesInfinite } from "@/hooks/workouts/useUserTemplatesInfinite";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
@@ -11,6 +14,7 @@ import { durationTimeString } from "@/lib/utils/time";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome6, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { Link, RelativePathString, useRouter } from "expo-router";
 import React, { useMemo } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -141,6 +145,8 @@ const Log = () => {
   const { user } = useUserStore();
   const { setInitialWorkout } = useWorkoutStore();
 
+  useFirstVisitTour(TOUR_IDS.logBuildEntry, logBuildEntrySteps);
+
   const uid = user?.uid ?? "";
   const hasUid = Boolean(uid);
 
@@ -203,7 +209,9 @@ const Log = () => {
         </View>
 
         <View style={styles.primaryButtonWrapper}>
-          <ThemedButton title="BUILD WORKOUT" fontSize={Typography.size.sm} onPress={handleBuildWorkoutPress} />
+          <TourTarget id={BUILD_TOUR_TARGETS.buildWorkoutButton} style={styles.tourTarget}>
+            <ThemedButton title="BUILD WORKOUT" fontSize={Typography.size.sm} onPress={handleBuildWorkoutPress} />
+          </TourTarget>
         </View>
 
         {/* Quick Start Section */}
@@ -363,6 +371,11 @@ const styles = StyleSheet.create({
 
   primaryButtonWrapper: {
     paddingHorizontal: 24,
+  },
+
+  // Border radius here shapes the tour spotlight to match the button.
+  tourTarget: {
+    borderRadius: Border.radius.md,
   },
 
   quickStartSection: {

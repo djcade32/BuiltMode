@@ -1,19 +1,23 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
+  StyleProp,
   StyleSheet,
   TextInput,
   TouchableOpacity,
   View,
+  ViewStyle,
 } from "react-native";
 import { Pressable as GesturePressable } from "react-native-gesture-handler";
+import { TourTarget } from "@wrack/react-native-tour-guide";
+import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { v4 as uuidv4 } from "uuid";
 import { ThemedText } from "../themed-text";
 import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
@@ -32,8 +36,28 @@ export type SetUpdateTransaction = {
   value: string;
 };
 
+type MaybeTourTargetProps = {
+  id: string;
+  enabled: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+};
+
+// Tour target ids must be unique, so only one exercise card registers as a target.
+// Every card gets the same wrapper View so layout is identical either way.
+const MaybeTourTarget = ({ id, enabled, style, children }: MaybeTourTargetProps) =>
+  enabled ? (
+    <TourTarget id={id} style={style}>
+      {children}
+    </TourTarget>
+  ) : (
+    <View style={style}>{children}</View>
+  );
+
 type Props = {
   exercise: Exercise;
+  /** Marks this card's controls as targets for the Build Workout tour. */
+  isTourTarget?: boolean;
   onAddSet: (id: string, set: ExerciseSet) => void;
   onDeleteSet: (exerciseId: string, setId: string) => void;
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
@@ -48,6 +72,7 @@ type Props = {
 
 const BuildExerciseItem = ({
   exercise,
+  isTourTarget = false,
   onDragLongPress,
   onDeleteExercise,
   onAddSet,
@@ -235,9 +260,11 @@ const BuildExerciseItem = ({
   return (
     <>
       <View style={styles.container}>
-        <GesturePressable onLongPress={onDragLongPress} style={styles.dragHandle}>
-          <MaterialIcons name="drag-handle" size={24} color={Colors.inputBorder} />
-        </GesturePressable>
+        <MaybeTourTarget id={BUILD_TOUR_TARGETS.dragHandle} enabled={isTourTarget} style={styles.dragHandle}>
+          <GesturePressable onLongPress={onDragLongPress}>
+            <MaterialIcons name="drag-handle" size={24} color={Colors.inputBorder} />
+          </GesturePressable>
+        </MaybeTourTarget>
 
         <View style={styles.headerContainer}>
           <View style={styles.titleContainer}>
@@ -254,13 +281,13 @@ const BuildExerciseItem = ({
             <ThemedText style={styles.metricLabel}>{metricType.replace("_", " ").toUpperCase()}</ThemedText>
           </View>
 
-          <View style={styles.dropdownContainer}>
+          <MaybeTourTarget id={BUILD_TOUR_TARGETS.exerciseMenu} enabled={isTourTarget} style={styles.dropdownContainer}>
             <DropdownMenu
               renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
               options={dropDownOptions}
               menuOptionsCustomStyles={{ optionsContainer: { width: 160 } }}
             />
-          </View>
+          </MaybeTourTarget>
         </View>
 
         {hasNotes ? (
@@ -275,12 +302,16 @@ const BuildExerciseItem = ({
           </TouchableOpacity>
         ) : null}
 
-        <View style={styles.exerciseSetsContainer}>{sets.map((set, index) => renderSetItem(set, index))}</View>
+        <MaybeTourTarget id={BUILD_TOUR_TARGETS.exerciseSets} enabled={isTourTarget} style={styles.exerciseSetsContainer}>
+          {sets.map((set, index) => renderSetItem(set, index))}
+        </MaybeTourTarget>
 
-        <TouchableOpacity style={styles.addSetButtonContainer} onPress={handleAddSet}>
-          <Entypo name="plus" size={14} color={Colors.icon} />
-          <ThemedText style={styles.addSetButtonText}>{setCallToActionText()}</ThemedText>
-        </TouchableOpacity>
+        <MaybeTourTarget id={BUILD_TOUR_TARGETS.addSet} enabled={isTourTarget} style={styles.addSetTourTarget}>
+          <TouchableOpacity style={styles.addSetButtonContainer} onPress={handleAddSet}>
+            <Entypo name="plus" size={14} color={Colors.icon} />
+            <ThemedText style={styles.addSetButtonText}>{setCallToActionText()}</ThemedText>
+          </TouchableOpacity>
+        </MaybeTourTarget>
       </View>
       <ChangeMetricTypeSheet
         visible={isMetricSheetVisible}
@@ -470,6 +501,11 @@ const styles = StyleSheet.create({
   exerciseSetsContainer: {
     gap: 8,
     marginBottom: 12,
+  },
+
+  // Border radius here shapes the tour spotlight to match the button.
+  addSetTourTarget: {
+    borderRadius: Border.radius.md,
   },
 
   addSetButtonContainer: {

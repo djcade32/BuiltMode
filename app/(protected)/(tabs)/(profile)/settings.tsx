@@ -12,6 +12,7 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { useUpdateProfileAvatar } from "@/hooks/user/useUpdateProfileAvatar";
 import dayjs from "@/lib/dayjs";
 import { handleGetWeekId } from "@/lib/utils/weekId";
+import { resetAllTours } from "@/lib/tours/tourConfig";
 // import { getWeekId } from "@/packages/shared/src";
 import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
@@ -37,6 +38,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
 
 const settings = () => {
   const router = useRouter();
@@ -250,6 +252,11 @@ const settings = () => {
         style: "cancel",
       },
     ]);
+  };
+
+  const handleReplayTips = () => {
+    resetAllTours();
+    Toast.show({ type: "success", text1: "Tips will show again as you use the app" });
   };
 
   const showDeleteAccountWarning = () => {
@@ -494,6 +501,18 @@ const settings = () => {
             <ThemedText style={styles.settingsInfoText}>
               Weekly target changes and Deload week take effect the following Monday at 4:00 AM
             </ThemedText>
+          </View>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <ThemedText style={styles.settingsSectionTitle}>HELP</ThemedText>
+          <View style={styles.settingsSection}>
+            <SettingsRow
+              title="Replay Tips"
+              subtitle="Show the app walkthroughs again"
+              onPress={handleReplayTips}
+              preIcon={{ familyIcon: MaterialIcons, name: "lightbulb-outline" }}
+            />
           </View>
         </View>
 
