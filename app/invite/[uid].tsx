@@ -1,5 +1,5 @@
 import { invitationDestination } from "@/lib/utils/appLinks";
-import { Colors } from "@/constants/theme";
+import { Colors, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/stores/auth-store";
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -23,7 +23,7 @@ export default function ReceiveInvitation() {
 
   return <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.background.primary }}>
     <Stack.Screen options={{ headerShown: false }} />
-    <Text style={{ color: Colors.text.primary }}>{destination ? "Opening invitation…" : "This invitation link is invalid."}</Text>
-    {!destination && <Text accessibilityRole="button" onPress={() => router.replace("/")} style={{ color: Colors.accent.primary, marginTop: 20 }}>Open BuiltMode</Text>}
+    <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={{ color: Colors.text.primary }}>{destination ? "Opening invitation…" : "This invitation link is invalid."}</Text>
+    {!destination && <Text maxFontSizeMultiplier={Typography.maxFontScale.default} accessibilityRole="button" onPress={() => router.replace("/")} style={{ color: Colors.accent.primary, marginTop: 20 }}>Open BuiltMode</Text>}
   </View>;
 }
