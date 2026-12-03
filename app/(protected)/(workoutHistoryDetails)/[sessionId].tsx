@@ -1,5 +1,3 @@
-import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
-import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
@@ -7,7 +5,9 @@ import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
+import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useQuery } from "@/hooks/useQuery";
+import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
@@ -214,7 +214,11 @@ const WorkoutHistoryDetails = () => {
                 : "Respect this post"
           }
         >
-          <FontAwesome6 name="hand-fist" size={14} color={respectedInfo.isRespected ? Colors.accent.primary : Colors.icon} />
+          <FontAwesome6
+            name="hand-fist"
+            size={14}
+            color={respectedInfo.isRespected ? Colors.accent.primary : Colors.icon}
+          />
           <ThemedText style={{ fontFamily: Typography.family.primary.semibold, fontSize: 14 }}>Respect</ThemedText>
           <ThemedText
             style={{ fontFamily: Typography.family.secondary.semibold, fontSize: 14, color: Colors.icon }}
@@ -280,7 +284,7 @@ const WorkoutHistoryDetails = () => {
           </View>
         ) : null}
 
-        {data.notes && (
+        {data.notes && isPostOwner && (
           <View style={styles.notesOuterContainer}>
             <View style={styles.notesContainer}>
               <View style={styles.notesHeaderContainer}>
@@ -312,7 +316,6 @@ const WorkoutHistoryDetails = () => {
   };
 
   const isPostOwner = user?.uid === data?.uid;
-
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {isDropdownOpened && (
@@ -364,7 +367,7 @@ const WorkoutHistoryDetails = () => {
           ListHeaderComponent={renderWorkoutOverview}
           renderItem={(exercise) => (
             <View style={styles.exerciseItemContainer}>
-              <WorkoutHistoryExerciseBreakdown exercise={exercise.item} />
+              <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise.item} />
             </View>
           )}
           keyExtractor={(exercise) => exercise.id}

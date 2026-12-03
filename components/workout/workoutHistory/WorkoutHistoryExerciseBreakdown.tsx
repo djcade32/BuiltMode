@@ -8,9 +8,10 @@ import { StyleSheet, View } from "react-native";
 
 type Props = {
   exercise: Exercise;
+  showNotes: boolean;
 };
 
-const WorkoutHistoryExerciseBreakdown = ({ exercise }: Props) => {
+const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props) => {
   const { name, metricType, notes, units } = exercise;
 
   const SetItem = ({ set, order, type }: { set: ExerciseSet; order: number; type: ExerciseMetricType }) => {
@@ -90,7 +91,7 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise }: Props) => {
           <SetItem key={set.id} set={set} order={index + 1} type={exercise.metricType} />
         ))}
       </View>
-      {notes && (
+      {notes && showNotes && (
         <View style={styles.notesOuterContainer}>
           <View style={styles.notesContainer}>
             <View style={styles.notesHeaderContainer}>
