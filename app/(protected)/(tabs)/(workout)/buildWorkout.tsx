@@ -17,6 +17,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import WorkoutKeyboardToolbar, { WORKOUT_KEYBOARD_TOOLBAR_SPACE } from "@/components/workout/WorkoutKeyboardToolbar";
+import { useBottomTabBarHeight } from "expo-router/js-tabs";
 import DraggableFlatList, { RenderItemParams, ScaleDecorator } from "react-native-draggable-flatlist";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
@@ -34,6 +36,7 @@ type PendingScrollAction =
     };
 
 const BuildWorkout = () => {
+  const tabBarHeight = useBottomTabBarHeight();
   const router = useRouter();
   const listRef = useRef<any>(null);
   const queryClient = useQueryClient();
@@ -452,6 +455,7 @@ const BuildWorkout = () => {
   );
 
   return (
+    <View style={{ flex: 1 }}>
     <KeyboardAvoidingView
       style={styles.keyboardAvoidingContainer}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -592,6 +596,8 @@ const BuildWorkout = () => {
         </View>
       </SafeAreaView>
     </KeyboardAvoidingView>
+    <WorkoutKeyboardToolbar bottomOffset={tabBarHeight} />
+    </View>
   );
 };
 
@@ -726,7 +732,7 @@ const styles = StyleSheet.create({
 
   exerciseListContentEditing: {
     paddingTop: 16,
-    paddingBottom: 40,
+    paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE,
   },
 
   listFooterComponent: {
