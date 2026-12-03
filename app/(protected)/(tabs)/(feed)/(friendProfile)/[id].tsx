@@ -4,6 +4,7 @@ import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySumm
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
+import AvatarPreviewModal from "@/components/ui/AvatarPreviewModal";
 import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHistoryCard";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
@@ -51,6 +52,7 @@ const FriendProfile = () => {
   const blocks = useBlockedUsers(user?.uid ?? "");
   const isBlocked = blocks.blockedUids.has(id);
   const [isDropdownOpened, setIsDropdownOpened] = useState(false);
+  const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false);
 
   const confirmBlock = () => Alert.alert(
     "Block this user?",
@@ -214,7 +216,16 @@ const FriendProfile = () => {
                 displayName={userInfo?.displayName ?? "?"}
                 size={65}
                 containerStyle={styles.avatar}
+                onPress={userInfo?.avatarUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
               />
+
+              {userInfo?.avatarUrl && (
+                <AvatarPreviewModal
+                  visible={isAvatarPreviewOpen}
+                  avatarUrl={userInfo.avatarUrl}
+                  onClose={() => setIsAvatarPreviewOpen(false)}
+                />
+              )}
 
               <View style={styles.userNameContainer}>
                 <ThemedText style={styles.displayName}>{userInfo?.displayName}</ThemedText>
