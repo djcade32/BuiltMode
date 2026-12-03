@@ -1,8 +1,10 @@
+import { usePublicProfile } from "@/hooks/user/usePublicProfile";
 import { Image, Modal, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 
 type Props = {
+  uid?: string;
   visible: boolean;
-  avatarUrl: string;
+  avatarUrl?: string | null;
   onClose: () => void;
 };
 
@@ -10,7 +12,8 @@ type Props = {
  * Full-screen overlay that shows a user's avatar at a large size.
  * Tapping anywhere (or the Android back button) closes it.
  */
-const AvatarPreviewModal = ({ visible, avatarUrl, onClose }: Props) => {
+const AvatarPreviewModal = ({ uid = "", visible, avatarUrl = null, onClose }: Props) => {
+  const { profile } = usePublicProfile(uid);
   const { width } = useWindowDimensions();
   const previewSize = width * 0.8;
 
@@ -18,7 +21,7 @@ const AvatarPreviewModal = ({ visible, avatarUrl, onClose }: Props) => {
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close profile picture">
         <Image
-          source={{ uri: avatarUrl }}
+          source={{ uri: avatarUrl ?? profile?.avatarUrl! }}
           style={{
             width: previewSize,
             height: previewSize,
