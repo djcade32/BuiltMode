@@ -11,13 +11,18 @@ import DeloadWeekBadge from "@/components/ui/DeloadWeekBadge";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { getHomeSteps, HOME_TOUR_TARGETS } from "@/lib/tours/homeTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useCurrentWeekAggregate } from "@/hooks/user/useCurrentWeekAggregate";
 import { fetchUserStats } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome5 } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
@@ -47,6 +52,18 @@ export default function HomeScreen() {
     ]).finally(() => setRefreshing(false));
   }, [refetch, refetchCurrentWeek, queryClient, uid]);
 
+  const scrollRef = useRef<ScrollView>(null);
+  const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
+  const isPracticeWeek = Boolean(user?.isPracticeWeek);
+  const tourSteps = useMemo(() => getHomeSteps(isPracticeWeek), [isPracticeWeek]);
+
+  // Called before the early return below, because hooks must run on every render.
+  useFirstVisitTour(TOUR_IDS.homeIntro, tourSteps, {
+    enabled: Boolean(user),
+    scrollRef,
+    getCurrentScrollOffset,
+  });
+
   if (!user) return null;
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -55,8 +72,11 @@ export default function HomeScreen() {
         <Image source={require("@/assets/images/full_logo.png")} style={styles.logo} />
       </View>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ paddingBottom: 15 }}
         showsVerticalScrollIndicator={false}
+        onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -67,93 +87,95 @@ export default function HomeScreen() {
         }
       >
         {/* WEEK STREAK HEADER */}
-        <View style={styles.weekStreakHeaderSection}>
-          {user.isPracticeWeek ? (
-            <>
-              <ThemedText
-                style={{
-                  fontFamily: Typography.family.primary.regular,
-                  fontSize: 12,
-                  lineHeight: 16,
-                  letterSpacing: 3.6,
-                  color: Colors.icon,
-                }}
-              >
-                OFFICIAL START
-              </ThemedText>
-              <ThemedText
-                style={{
-                  color: Colors.accent.primary,
-                  fontFamily: Typography.family.primary.bold,
-                  fontSize: 24,
-                  lineHeight: 32,
-                  letterSpacing: 0.6,
-                  marginTop: 8,
-                }}
-              >
-                4:00 AM
-              </ThemedText>
-              <ThemedText
-                style={{
-                  fontFamily: Typography.family.tertiary.regular,
-                  fontSize: 56,
-                  lineHeight: 56,
-                  letterSpacing: -1.4,
-                  marginTop: 16,
-                }}
-              >
-                MONDAY
-              </ThemedText>
-              <ThemedText
-                style={{
-                  color: Colors.gray,
-                  fontFamily: Typography.family.primary.medium,
-                  fontSize: 14,
-                  lineHeight: 22.8,
-                  marginTop: 24,
-                }}
-              >
-                Your first official week begins soon.
-              </ThemedText>
-              <ThemedText
-                style={{
-                  color: Colors.icon,
-                  fontSize: 12,
-                  lineHeight: 19.5,
-                  marginTop: 16,
-                }}
-              >
-                Prepare now. Build consistency early.
-              </ThemedText>
-            </>
-          ) : (
-            <>
-              <ThemedText style={styles.weekStreakNumber}>{data ? data.currentWeekStreak : 0}</ThemedText>
-              <View style={{ marginTop: 24, alignItems: "center", gap: 8 }}>
-                <ThemedText style={styles.weekStreakText}>WEEK STREAK</ThemedText>
-                <ThemedText style={styles.subtext}>Consecutive Weeks Meeting Target</ThemedText>
-              </View>
-              <ThemedText
-                style={[
-                  styles.subtext,
-                  {
-                    letterSpacing: 0.3,
-                    fontFamily: Typography.family.primary.medium,
-                    color: Colors.gray,
-                    marginTop: 24,
-                  },
-                ]}
-              >
-                Build Daily.
+        <TourTarget id={HOME_TOUR_TARGETS.weekStreak} style={styles.weekStreakTourTarget}>
+          <View style={styles.weekStreakHeaderSection}>
+            {user.isPracticeWeek ? (
+              <>
                 <ThemedText
-                  style={[styles.subtext, { letterSpacing: 0, fontFamily: Typography.family.primary.medium }]}
+                  style={{
+                    fontFamily: Typography.family.primary.regular,
+                    fontSize: 12,
+                    lineHeight: 16,
+                    letterSpacing: 3.6,
+                    color: Colors.icon,
+                  }}
                 >
-                  Become Relentless.
+                  OFFICIAL START
                 </ThemedText>
-              </ThemedText>
-            </>
-          )}
-        </View>
+                <ThemedText
+                  style={{
+                    color: Colors.accent.primary,
+                    fontFamily: Typography.family.primary.bold,
+                    fontSize: 24,
+                    lineHeight: 32,
+                    letterSpacing: 0.6,
+                    marginTop: 8,
+                  }}
+                >
+                  4:00 AM
+                </ThemedText>
+                <ThemedText
+                  style={{
+                    fontFamily: Typography.family.tertiary.regular,
+                    fontSize: 56,
+                    lineHeight: 56,
+                    letterSpacing: -1.4,
+                    marginTop: 16,
+                  }}
+                >
+                  MONDAY
+                </ThemedText>
+                <ThemedText
+                  style={{
+                    color: Colors.gray,
+                    fontFamily: Typography.family.primary.medium,
+                    fontSize: 14,
+                    lineHeight: 22.8,
+                    marginTop: 24,
+                  }}
+                >
+                  Your first official week begins soon.
+                </ThemedText>
+                <ThemedText
+                  style={{
+                    color: Colors.icon,
+                    fontSize: 12,
+                    lineHeight: 19.5,
+                    marginTop: 16,
+                  }}
+                >
+                  Prepare now. Build consistency early.
+                </ThemedText>
+              </>
+            ) : (
+              <>
+                <ThemedText style={styles.weekStreakNumber}>{data ? data.currentWeekStreak : 0}</ThemedText>
+                <View style={{ marginTop: 24, alignItems: "center", gap: 8 }}>
+                  <ThemedText style={styles.weekStreakText}>WEEK STREAK</ThemedText>
+                  <ThemedText style={styles.subtext}>Consecutive Weeks Meeting Target</ThemedText>
+                </View>
+                <ThemedText
+                  style={[
+                    styles.subtext,
+                    {
+                      letterSpacing: 0.3,
+                      fontFamily: Typography.family.primary.medium,
+                      color: Colors.gray,
+                      marginTop: 24,
+                    },
+                  ]}
+                >
+                  Build Daily.
+                  <ThemedText
+                    style={[styles.subtext, { letterSpacing: 0, fontFamily: Typography.family.primary.medium }]}
+                  >
+                    Become Relentless.
+                  </ThemedText>
+                </ThemedText>
+              </>
+            )}
+          </View>
+        </TourTarget>
 
         {/* WIDGETS */}
         <View style={styles.widgetsContainer}>
@@ -165,19 +187,31 @@ export default function HomeScreen() {
               </ThemedText>
             </View>
           )}
-          <TrainingTargetWidget isRefreshing={refreshing} />
-          {user.isPracticeWeek ? null : <ModeScoreWidget />}
-          <ThemedButton
-            title="LOG WORKOUT"
-            fontSize={Typography.size.sm}
-            onPress={() => {
-              setInitialWorkout(null);
-              router.push("/(protected)/(tabs)/(workout)/log");
-            }}
-          />
+          <TourTarget id={HOME_TOUR_TARGETS.trainingTarget} style={styles.widgetTourTarget}>
+            <TrainingTargetWidget isRefreshing={refreshing} />
+          </TourTarget>
+          {user.isPracticeWeek ? null : (
+            <TourTarget id={HOME_TOUR_TARGETS.modeScore} style={styles.widgetTourTarget}>
+              <ModeScoreWidget />
+            </TourTarget>
+          )}
+          <TourTarget id={HOME_TOUR_TARGETS.logWorkout} style={styles.buttonTourTarget}>
+            <ThemedButton
+              title="LOG WORKOUT"
+              fontSize={Typography.size.sm}
+              onPress={() => {
+                setInitialWorkout(null);
+                router.push("/(protected)/(tabs)/(workout)/log");
+              }}
+            />
+          </TourTarget>
           <PerformanceSnapshotWidget isRefreshing={refreshing} />
-          <WorkoutActivityWidget />
-          <RecentFriendActivityWidget isRefreshing={refreshing} />
+          <TourTarget id={HOME_TOUR_TARGETS.workoutActivity} style={styles.activityTourTarget}>
+            <WorkoutActivityWidget />
+          </TourTarget>
+          <TourTarget id={HOME_TOUR_TARGETS.friendActivity} style={styles.widgetTourTarget}>
+            <RecentFriendActivityWidget isRefreshing={refreshing} />
+          </TourTarget>
           {!user.isPracticeWeek ? null : (
             <View style={styles.infoContainer}>
               <View style={styles.iconContainer}>
@@ -249,8 +283,23 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: Colors.icon,
   },
-  weekStreakHeaderSection: {
+  // Border radius here shapes the tour spotlight to match the wrapped widget or button.
+  // The header's top margin lives on its tour wrapper so the spotlight skips the empty space above.
+  weekStreakTourTarget: {
     marginTop: 45,
+    borderRadius: 12,
+  },
+  widgetTourTarget: {
+    borderRadius: 12,
+  },
+  activityTourTarget: {
+    borderRadius: Border.radius.lg,
+  },
+  buttonTourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
+  weekStreakHeaderSection: {
     justifyContent: "center",
     alignItems: "center",
   },
