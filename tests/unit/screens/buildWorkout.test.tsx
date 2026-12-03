@@ -3,10 +3,13 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
 const mockPush = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+jest.mock("expo-router/js-tabs", () => ({ useBottomTabBarHeight: () => 70 }));
 const mockBack = jest.fn();
 const mockInvalidateQueries = jest.fn();
 
@@ -69,6 +72,12 @@ jest.mock("react-native-draggable-flatlist", () => {
 });
 
 describe("BuildWorkout", () => {
+  it("provides a keyboard dismiss button without starting a workout", () => {
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByRole("button", { name: "Dismiss keyboard" }));
+    expect(KeyboardController.dismiss).toHaveBeenCalledTimes(1);
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toBeNull();
+  });
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();

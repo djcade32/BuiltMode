@@ -4,6 +4,7 @@ import { useUserStore } from "@/stores/user-store";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 import {
   makeActiveWorkoutDraft,
@@ -11,6 +12,7 @@ import {
 } from "../../test-utils/workout-fixtures";
 
 const mockReplace = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 const mockEndActivity = jest.fn();
 let mockElapsedSeconds = 420;
 
@@ -43,6 +45,13 @@ jest.mock("@/hooks/useWorkoutLiveActivity", () => ({
 }));
 
 describe("activeWorkout", () => {
+  it("provides a keyboard dismiss button without changing workout data", () => {
+    const draft = useWorkoutStore.getState().activeWorkoutDraft;
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByRole("button", { name: "Dismiss keyboard" }));
+    expect(KeyboardController.dismiss).toHaveBeenCalledTimes(1);
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
+  });
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();

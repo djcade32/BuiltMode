@@ -7,7 +7,7 @@ import { Colors, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/stores/auth-store";
 import { FontAwesome, FontAwesome6 } from "@expo/vector-icons";
 import { Link } from "expo-router";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   KeyboardAvoidingView,
@@ -102,9 +102,7 @@ const Signin = () => {
                 </TouchableOpacity>
               </Link>
               <ThemedButton
-                disabled={
-                  email?.trim().length === 0 || password?.trim().length === 0 || isSigningIn
-                }
+                disabled={email?.trim().length === 0 || password?.trim().length === 0 || isSigningIn}
                 title="ENTER MODE"
                 postIcon={{
                   familyIcon: FontAwesome6,
@@ -133,7 +131,7 @@ const Signin = () => {
                     }}
                   >
                     {" "}
-                    Build your account
+                    Create your account
                   </ThemedText>
                 </TouchableOpacity>
               </Link>

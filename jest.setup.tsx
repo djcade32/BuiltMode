@@ -2,6 +2,10 @@
 // Storage
 // ======================
 
+jest.mock("react-native-keyboard-controller", () =>
+  require("react-native-keyboard-controller/jest"),
+);
+
 jest.mock("react-native-mmkv", () => {
   const store = new Map<string, string>();
   const resetMockStore = () => store.clear();
