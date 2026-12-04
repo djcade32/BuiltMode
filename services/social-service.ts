@@ -245,7 +245,7 @@ export async function getUserFriends({
   const normalizedSearchUsername = searchUsername ? normalizeUsername(searchUsername) : "";
 
   if (normalizedSearchUsername) {
-    return getUserFriendsByExactUsername({
+    return getUserFriendsByPartialUsername({
       uid,
       usernameLower: normalizedSearchUsername,
     });
@@ -287,7 +287,7 @@ async function getLeaderboardEntriesForFriendIds(friendIds: string[]) {
     chunks.map((ids) => getDocs(query(collection(db, "leaderboardEntries"), where(documentId(), "in", ids)))),
   );
 
-  const profileItems = profileSnaps.flatMap((snap) =>
+  const profileItems: (DocumentData & { uid: string })[] = profileSnaps.flatMap((snap) =>
     snap.docs.map((doc) => ({
       uid: doc.id,
       ...doc.data(),
@@ -299,65 +299,21 @@ async function getLeaderboardEntriesForFriendIds(friendIds: string[]) {
   return friendIds.map((friendId) => profileByUid.get(friendId)).filter(Boolean);
 }
 
-async function getUserFriendsByExactUsername({
+async function getUserFriendsByPartialUsername({
   uid,
   usernameLower,
 }: {
   uid: string;
   usernameLower: string;
 }): Promise<GetUserFriendsResponse> {
-  const usernameSnap = await getDoc(doc(db, `usernames/${usernameLower}`));
+  // Search the whole circle, not just the first page already visible in the UI.
+  const relationships = await getDocs(collection(db, `users/${uid}/friends`));
+  const profiles = await getLeaderboardEntriesForFriendIds(relationships.docs.map((friend) => friend.id));
+  const friends = profiles.filter((profile) =>
+    typeof profile?.usernameLower === "string" && profile.usernameLower.toLowerCase().includes(usernameLower),
+  );
 
-  if (!usernameSnap.exists()) {
-    return {
-      friends: [],
-      nextCursor: null,
-      total: 0,
-    };
-  }
-
-  const usernameData = usernameSnap.data();
-
-  const friendUid = usernameData?.uid;
-
-  if (!friendUid || friendUid === uid) {
-    return {
-      friends: [],
-      nextCursor: null,
-      total: 0,
-    };
-  }
-
-  const friendRelationshipSnap = await getDoc(doc(db, `users/${uid}/friends/${friendUid}`));
-
-  if (!friendRelationshipSnap.exists()) {
-    return {
-      friends: [],
-      nextCursor: null,
-      total: 0,
-    };
-  }
-
-  const leaderboardSnap = await getDoc(doc(db, `leaderboardEntries/${friendUid}`));
-
-  if (!leaderboardSnap.exists()) {
-    return {
-      friends: [],
-      nextCursor: null,
-      total: 0,
-    };
-  }
-
-  return {
-    friends: [
-      {
-        uid: leaderboardSnap.id,
-        ...leaderboardSnap.data(),
-      },
-    ],
-    nextCursor: null,
-    total: 1,
-  };
+  return { friends, nextCursor: null, total: friends.length };
 }
 
 export const respectFeedPost = async (params: {
