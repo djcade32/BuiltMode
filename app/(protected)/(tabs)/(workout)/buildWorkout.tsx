@@ -259,12 +259,12 @@ const BuildWorkout = () => {
     return setExercises((prev) => prev.filter((exercise) => exercise.id !== id));
   };
 
-  const handleAddExercise = (exercise: Exercise) => {
+  const handleAddExercises = (addedExercises: Exercise[]) => {
     pendingScrollActionRef.current = {
       type: "exercise_added",
     };
 
-    setExercises((prev) => [...prev, exercise]);
+    setExercises((prev) => [...prev, ...addedExercises]);
   };
 
   const handleAddSet = (id: string, addedSet: ExerciseSet) => {
@@ -604,7 +604,7 @@ const BuildWorkout = () => {
               setIsAddExerciseSheetOpen(false);
               setIsEditingExerciseInput(false);
             }}
-            onSelect={handleAddExercise}
+            onAdd={handleAddExercises}
           />
 
           <WorkoutNameSheet

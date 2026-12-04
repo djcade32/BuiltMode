@@ -38,7 +38,7 @@ export const buildWorkoutEmptySteps: TourStep[] = [
     id: "add-exercise",
     targetId: T.addExercise,
     title: "Add exercises",
-    description: "Search the exercise list, or create your own if it isn't listed.",
+    description: "Pick one or more from the list, or create your own if it isn't listed.",
     spotlightPadding: 4,
   },
   {

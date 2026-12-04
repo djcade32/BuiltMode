@@ -251,17 +251,19 @@ jest.mock("@/components/workout/AddExerciseSheet", () => {
   const React = require("react");
   const { View, Pressable, Text } = require("react-native");
 
-  return ({ visible, onSelect, onClose }: any) =>
+  return ({ visible, onAdd, onClose }: any) =>
     visible ? (
       <View>
         <Pressable
           onPress={() =>
-            onSelect({
-              id: "exercise-sheet-1",
-              name: "Sheet Exercise",
-              metricType: "weight_reps",
-              sets: [{ id: "set-1", weight: 100, reps: 10 }],
-            })
+            onAdd([
+              {
+                id: "exercise-sheet-1",
+                name: "Sheet Exercise",
+                metricType: "weight_reps",
+                sets: [{ id: "set-1", weight: 100, reps: 10 }],
+              },
+            ])
           }
         >
           <Text>SELECT_EXERCISE</Text>

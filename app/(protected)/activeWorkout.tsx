@@ -266,14 +266,15 @@ const ActiveWorkout = () => {
     setIsAddExerciseSheetOpen(true);
   };
 
-  const handleAddExercise = (exercise: Exercise) => {
+  const handleAddExercises = (addedExercises: Exercise[]) => {
     if (!user?.uid || !activeWorkoutDraft) return;
 
     updateWorkout({
       sessionId: activeWorkoutDraft.sessionId,
       uid: user.uid,
-      exercises: [...activeWorkoutDraft.exercises, exercise],
+      exercises: [...activeWorkoutDraft.exercises, ...addedExercises],
     });
+    // Jump to the first of the newly added exercises.
     setCurrentExerciseIndex(activeWorkoutDraft.exercises.length);
     setIsWorkoutComplete(false);
   };
@@ -702,7 +703,7 @@ const ActiveWorkout = () => {
         onClose={() => {
           setIsAddExerciseSheetOpen(false);
         }}
-        onSelect={handleAddExercise}
+        onAdd={handleAddExercises}
       />
       <WorkoutNoteSheet
         visible={isWorkoutNoteSheetVisible}
