@@ -22,7 +22,7 @@ import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -63,7 +63,7 @@ const SearchEmptyState = () => {
   return (
     <View style={styles.searchEmptyStateContainer}>
       <ThemedText style={styles.searchEmptyStateTitle}>No match found</ThemedText>
-      <ThemedText style={styles.searchEmptyStateText}>Try another exact username.</ThemedText>
+      <ThemedText style={styles.searchEmptyStateText}>Try another part of your friend’s username.</ThemedText>
     </View>
   );
 };
@@ -83,6 +83,11 @@ const FriendsList = () => {
   const [removeFriendUid, setRemoveFriendUid] = useState<string | null>(null);
 
   const isSearching = submittedSearch.trim().length > 0;
+
+  const clearSearch = () => {
+    setSubmittedSearch("");
+    setSearchQuery("");
+  };
 
   const navigateToFindFriends = () => {
     clearSearch();
@@ -175,72 +180,53 @@ const FriendsList = () => {
   });
 
   useEffect(() => {
-    clearSearch();
-  }, []);
-
-  useEffect(() => {
     if (submittedSearch === "") {
       setTotalFriends(friends?.total ?? 0);
     }
-  }, [friends]);
+  }, [friends, submittedSearch]);
 
-  const isValidUsername = (username: string) => {
-    const regex = new RegExp("^[a-zA-Z0-9_.]{3,20}$");
-    return regex.test(username);
-  };
+  const normalizedSearch = searchQuery.trim().toLowerCase().replace(/^@/, "");
+  useEffect(() => {
+    if (!/^[a-z0-9_.]{1,20}$/.test(normalizedSearch)) return;
+    const timer = setTimeout(() => setSubmittedSearch(normalizedSearch), 300);
+    return () => clearTimeout(timer);
+  }, [normalizedSearch]);
 
-  const handleSearchForUserButtonPress = () => {
-    setSubmittedSearch(searchQuery);
-  };
+  const listHeaderComponent = (
+    <View>
+      <View style={styles.circleHeader}>
+        <ThemedText style={styles.sectionTitle}>YOUR CIRCLE</ThemedText>
 
-  const clearSearch = () => {
-    setSubmittedSearch("");
-    setSearchQuery("");
-  };
-
-  const listHeaderComponent = useMemo(() => {
-    return (
-      <View>
-        <View style={styles.circleHeader}>
-          <ThemedText style={styles.sectionTitle}>YOUR CIRCLE</ThemedText>
-
-          <ThemedText style={styles.friendCount}>
-            {totalFriends} {totalFriends === 1 ? "friend" : "friends"}
-          </ThemedText>
-        </View>
-
-        <View style={styles.usernameSearchInputAndButton}>
-          <Input
-            selectTextOnFocus
-            placeholder="Search exact username"
-            placeholderTextColor={Colors.icon}
-            value={searchQuery}
-            onChangeText={(e) => {
-              if (e === "" && submittedSearch !== "") {
-                setSubmittedSearch("");
-              }
-
-              setSearchQuery(e);
-            }}
-            containerStyle={styles.searchInput}
-            preIcon={{
-              familyIcon: MaterialIcons,
-              name: "alternate-email",
-            }}
-          />
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[styles.usernameSearchButton, { opacity: !isValidUsername(searchQuery) ? 0.5 : 1 }]}
-            onPress={handleSearchForUserButtonPress}
-            disabled={!isValidUsername(searchQuery) && !!friends?.total}
-          >
-            <MaterialIcons name="search" size={24} color={Colors.background.primary} />
-          </TouchableOpacity>
-        </View>
+        <ThemedText style={styles.friendCount}>
+          {totalFriends} {totalFriends === 1 ? "friend" : "friends"}
+        </ThemedText>
       </View>
-    );
-  }, [totalFriends, searchQuery, submittedSearch]);
+
+      <View style={styles.usernameSearchContainer}>
+        <Input
+          selectTextOnFocus
+          placeholder="Search by username"
+          placeholderTextColor={Colors.icon}
+          value={searchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onChangeText={(e) => {
+            if (e.trim().replace(/^@/, "") === "" && submittedSearch !== "") {
+              setSubmittedSearch("");
+            }
+
+            setSearchQuery(e);
+          }}
+          containerStyle={styles.searchInput}
+          preIcon={{
+            familyIcon: MaterialIcons,
+            name: "alternate-email",
+          }}
+        />
+      </View>
+    </View>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -283,36 +269,34 @@ const FriendsList = () => {
           </View>
 
           <View style={styles.circleSection}>
-            {isLoadingFriends ? (
-              <View style={styles.centerState}>
-                <ActivityIndicator color={Colors.icon} />
-              </View>
-            ) : friendsError ? (
-              <View style={styles.centerState}>
-                <ThemedText style={styles.searchEmptyStateText}>Error loading friends.</ThemedText>
-              </View>
-            ) : (
-              <FlatList
-                keyboardShouldPersistTaps="handled"
-                data={friends?.friends ?? []}
-                keyExtractor={(item) => item.uid}
-                renderItem={({ item }) => (
-                  <FriendsListCard
-                    uid={item.uid}
-                    displayName={item.displayName}
-                    username={item.usernameLower}
-                    removeFriend={() => removeFriendFunc(item.uid)}
-                    isPending={isPendingRemoveFriend && removeFriendUid === item.uid}
-                  />
-                )}
-                ListHeaderComponent={listHeaderComponent}
-                ListEmptyComponent={
-                  isSearching ? <SearchEmptyState /> : <FriendsEmptyState onFindFriends={navigateToFindFriends} />
-                }
-                contentContainerStyle={styles.friendsListContent}
-                showsVerticalScrollIndicator={false}
-              />
-            )}
+            <FlatList
+              keyboardShouldPersistTaps="handled"
+              data={friendsError ? [] : friends?.friends ?? []}
+              keyExtractor={(item) => item.uid}
+              renderItem={({ item }) => (
+                <FriendsListCard
+                  uid={item.uid}
+                  displayName={item.displayName}
+                  username={item.usernameLower}
+                  removeFriend={() => removeFriendFunc(item.uid)}
+                  isPending={isPendingRemoveFriend && removeFriendUid === item.uid}
+                />
+              )}
+              ListHeaderComponent={listHeaderComponent}
+              ListEmptyComponent={
+                isLoadingFriends ? (
+                  <View style={styles.centerState}>
+                    <ActivityIndicator accessibilityLabel="Loading friends" color={Colors.icon} />
+                  </View>
+                ) : friendsError ? (
+                  <View style={styles.centerState}>
+                    <ThemedText style={styles.searchEmptyStateText}>Error loading friends.</ThemedText>
+                  </View>
+                ) : isSearching ? <SearchEmptyState /> : <FriendsEmptyState onFindFriends={navigateToFindFriends} />
+              }
+              contentContainerStyle={styles.friendsListContent}
+              showsVerticalScrollIndicator={false}
+            />
           </View>
         </View>
 
@@ -441,7 +425,7 @@ const styles = StyleSheet.create({
     color: Colors.accent.primary,
   },
 
-  usernameSearchInputAndButton: {
+  usernameSearchContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 12,
@@ -450,15 +434,6 @@ const styles = StyleSheet.create({
   searchInput: {
     borderColor: Colors.inputBorder,
     flex: 1,
-  },
-
-  usernameSearchButton: {
-    backgroundColor: Colors.accent.primary,
-    width: 48,
-    height: 48,
-    borderRadius: Border.radius.md,
-    justifyContent: "center",
-    alignItems: "center",
   },
 
   friendsListContent: {
