@@ -1,3 +1,5 @@
+import { useAppVersionStore } from "@/stores/app-version-store";
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "1.0.0" }));
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { saveAsTemplate } from "@/services/template-service";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -22,6 +24,7 @@ import { createCompleteWorkout } from "@/services/workout-service";
 describe("workout-store", () => {
   beforeEach(() => {
     resetWorkoutStore();
+    useAppVersionStore.setState({ policies: {}, dismissals: {}, promptVisible: false });
     jest.clearAllMocks();
   });
 
@@ -196,4 +199,26 @@ test("a queue storage failure cannot fail a completed BuiltMode workout", async 
   expect(await useWorkoutStore.getState().logWorkout(60)).toEqual(response);
   expect(useWorkoutStore.getState().activeWorkoutDraft?.status).toBe("finishing");
   warn.mockRestore();
+});
+
+
+test("required update prevents a new session but allows the existing workout to finish", async () => {
+  const existing = makeActiveWorkoutDraft();
+  useWorkoutStore.setState({ activeWorkoutDraft: existing });
+  useAppVersionStore.getState().setPolicy("ios", {
+    latestVersion: "2.0.0", minimumSupportedVersion: "2.0.0",
+    storeUrl: "https://apps.apple.com/us/app/builtmode/id6785689135",
+  });
+  useWorkoutStore.getState().startWorkout({ name: "New", sessionId: "new", uid: "u1", exercises: [], workoutType: "strength" });
+  expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(existing);
+  useWorkoutStore.getState().updateWorkout({ sessionId: existing.sessionId, uid: existing.uid, exercises: existing.exercises, notes: "Still editable" });
+  expect(useWorkoutStore.getState().activeWorkoutDraft?.notes).toBe("Still editable");
+  const response = makeCompleteWorkoutResponse();
+  jest.mocked(createCompleteWorkout).mockResolvedValueOnce(response as any);
+  expect(await useWorkoutStore.getState().logWorkout(60)).toEqual(response);
+  expect(useWorkoutStore.getState().activeWorkoutDraft?.status).toBe("finishing");
+  useWorkoutStore.getState().clearWorkout();
+  useWorkoutStore.getState().startWorkout({ name: "New", sessionId: "new", uid: "u1", exercises: [], workoutType: "strength" });
+  expect(useWorkoutStore.getState().activeWorkoutDraft).toBeNull();
+  useAppVersionStore.setState({ policies: {} });
 });

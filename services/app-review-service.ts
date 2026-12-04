@@ -1,3 +1,4 @@
+import { isAppUpdateRequired, useAppVersionStore } from "@/stores/app-version-store";
 import { fetchUserStats } from "@/services/user-service";
 import { useAppReviewStore } from "@/stores/app-review-store";
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
@@ -27,6 +28,7 @@ export async function requestAppReview(uid: string, isScreenReady: () => boolean
       && getAuth().currentUser?.uid === uid && user?.uid === uid && !user.isPracticeWeek
       && !useWorkoutStore.getState().activeWorkoutDraft && !usePendingAppLinkStore.getState().pending
       && pending?.uid === uid && pending.sessionId === opportunity.sessionId
+      && !useAppVersionStore.getState().promptVisible && !isAppUpdateRequired()
       && isScreenReady() && hasReviewCooldownElapsed(uid);
   };
   try {
