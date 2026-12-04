@@ -1,3 +1,5 @@
+import { mmkvStorage } from "@/stores/mmkv-storage-wrapper";
+import { cancelDurationTimerNotification } from "@/services/notification-service";
 import { useAppVersionStore } from "@/stores/app-version-store";
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "1.0.0" }));
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
@@ -20,6 +22,79 @@ jest.mock("@/services/workout-service", () => ({
 }));
 
 import { createCompleteWorkout } from "@/services/workout-service";
+
+jest.mock("@/services/notification-service", () => ({ cancelDurationTimerNotification: jest.fn().mockResolvedValue(undefined) }));
+
+describe("superset progression", () => {
+  const draft = () => ({ ...makeActiveWorkoutDraft(), exercises: ["a", "b", "c"].map((id, index) => ({
+    ...makeExercises()[0], id, supersetId: index < 2 ? "pair" : undefined,
+    sets: [{ id: `${id}1` }, { id: `${id}2` }],
+  })) });
+  const complete = (exerciseId: string, setId: string) => useWorkoutStore.getState().completeCurrentSet({
+    workoutId: "session-1", exerciseId, setId,
+  });
+  beforeEach(() => {
+    resetWorkoutStore();
+    useWorkoutStore.setState({ activeWorkoutDraft: draft(), durationSetTimer: null });
+    jest.clearAllMocks();
+  });
+
+  test("alternates each round, then finishes standalone sets and the workout", () => {
+    for (const [exerciseId, setId, nextIndex] of [
+      ["a", "a1", 1], ["b", "b1", 0], ["a", "a2", 1], ["b", "b2", 2], ["c", "c1", 2], ["c", "c2", 2],
+    ] as const) {
+      expect(complete(exerciseId, setId).completedSet).toBe(true);
+      expect(useWorkoutStore.getState().currentExerciseIndex).toBe(nextIndex);
+      expect(useWorkoutStore.getState().isWorkoutComplete).toBe(setId === "c2");
+    }
+  });
+
+  test("rejects duplicate and delayed taps even after returning to the same exercise", () => {
+    complete("a", "a1");
+    expect(complete("a", "a1").completedSet).toBe(false);
+    complete("b", "b1");
+    expect(complete("a", "a1").completedSet).toBe(false);
+    expect(useWorkoutStore.getState().workoutProgress?.a.sets).toEqual([{ id: "a1" }]);
+    expect(useWorkoutStore.getState().completeCurrentSet({ workoutId: "old", exerciseId: "a", setId: "a2" }).completedSet).toBe(false);
+  });
+
+  test("honors manual selection and catches up unfinished rounds afterward", () => {
+    useWorkoutStore.getState().setCurrentExerciseIndex(1);
+    complete("b", "b1");
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    useWorkoutStore.getState().setCurrentExerciseIndex(1);
+    complete("b", "b2");
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    complete("a", "a1");
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    complete("a", "a2");
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(2);
+  });
+
+  test("rehydrates a partially completed pair and resumes without repeating sets", async () => {
+    complete("a", "a1");
+    const saved = await mmkvStorage.getItem("workout-store");
+    resetWorkoutStore();
+    await mmkvStorage.setItem("workout-store", saved!);
+    await useWorkoutStore.persist.rehydrate();
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+    expect(complete("b", "b1").completedSet).toBe(true);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(useWorkoutStore.getState().workoutProgress?.a.sets).toEqual([{ id: "a1" }]);
+  });
+
+  test("clears only the completed set's timer when advancing", () => {
+    const timer = { exerciseId: "a", setId: "a1", status: "running" as const, startedAtMs: 1,
+      expiresAtMs: 1000, durationSeconds: 30, pausedRemainingSeconds: null, notificationId: "notification" };
+    useWorkoutStore.setState({ durationSetTimer: timer });
+    complete("a", "a1");
+    expect(useWorkoutStore.getState().durationSetTimer).toBeNull();
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("notification");
+    useWorkoutStore.setState({ durationSetTimer: { ...timer, setId: "a2" } });
+    complete("b", "b1");
+    expect(useWorkoutStore.getState().durationSetTimer?.setId).toBe("a2");
+  });
+});
 
 describe("workout-store", () => {
   beforeEach(() => {

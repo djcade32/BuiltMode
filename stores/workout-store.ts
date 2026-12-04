@@ -1,3 +1,4 @@
+import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
 import { isAppUpdateRequired } from "./app-version-store";
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { normalizeExerciseUnits } from "@/packages/shared/src/utils/exerciseUnits";
@@ -200,8 +201,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
 
         const completedSets = currentExerciseProgress?.sets ?? [];
-        const completedSetIds = new Set(completedSets.map((completedSet) => completedSet.id));
-        const currentSet = currentExercise.sets.find((exerciseSet) => !completedSetIds.has(exerciseSet.id));
+        const currentSet = currentExercise.sets[getCurrentSetIndex(currentExercise, workoutProgress)];
 
         if (!currentSet || currentSet.id !== setId) {
           return EMPTY_COMPLETE_CURRENT_SET_RESULT;
@@ -227,19 +227,9 @@ export const useWorkoutStore = create<WorkoutState>()(
             (exercise) => updatedWorkoutProgress[exercise.id]?.completed === true,
           );
 
-        let nextExerciseIndex = currentExerciseIndex;
-
-        if (completedExercise && !completedWorkout) {
-          for (let offset = 1; offset <= activeWorkoutDraft.exercises.length; offset += 1) {
-            const candidateIndex = (currentExerciseIndex + offset) % activeWorkoutDraft.exercises.length;
-            const candidateExercise = activeWorkoutDraft.exercises[candidateIndex];
-
-            if (updatedWorkoutProgress[candidateExercise.id]?.completed !== true) {
-              nextExerciseIndex = candidateIndex;
-              break;
-            }
-          }
-        }
+        const nextExerciseIndex = completedWorkout ? currentExerciseIndex
+          : (getNextExerciseIndex(activeWorkoutDraft.exercises, updatedWorkoutProgress, currentExerciseIndex)
+            ?? currentExerciseIndex);
 
         const shouldClearDurationSetTimer =
           durationSetTimer?.exerciseId === exerciseId && durationSetTimer.setId === setId;

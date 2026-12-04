@@ -1,3 +1,4 @@
+import { getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
@@ -220,27 +221,9 @@ const ActiveWorkout = () => {
 
   if (!activeWorkoutDraft) return null;
 
-  const handleExerciseCompleted = () => {
-    //TODO: Some of these conditions are not relevant. May need to be refactored
-    const exerciseLeftToComplete = activeWorkoutDraft.exercises.find((e) => {
-      if (workoutProgress && workoutProgress[e.id]) {
-        return workoutProgress[e.id].completed === false;
-      }
-
-      return true;
-    });
-
-    const nextExerciseIndex = currentExerciseIndex + 1;
-    if (nextExerciseIndex >= activeWorkoutDraft.exercises.length && !exerciseLeftToComplete) {
-      return;
-    }
-
-    setCurrentExerciseIndex(
-      nextExerciseIndex >= activeWorkoutDraft.exercises.length
-        ? activeWorkoutDraft.exercises.findIndex((e) => e.id === exerciseLeftToComplete?.id)
-        : nextExerciseIndex,
-    );
-  };
+  const upcomingExerciseIndex = getUpcomingExerciseIndex(
+    activeWorkoutDraft.exercises, workoutProgress, currentExerciseIndex,
+  );
 
   const handleCompleteWorkout = async () => {
     try {
@@ -525,7 +508,6 @@ const ActiveWorkout = () => {
               <CurrentWorkoutCard
                 exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                 index={currentExerciseIndex + 1}
-                onExerciseComplete={handleExerciseCompleted}
                 setIsNotesSheetVisible={setIsNotesSheetVisible}
                 onDeleteExercise={handleDeleteExercise}
                 onChangeExerciseUnit={handleChangeExerciseUnit}
@@ -608,7 +590,7 @@ const ActiveWorkout = () => {
                           setsCompleted={setsCompleted}
                           onDeleteExercise={handleDeleteExercise}
                           index={index + 1}
-                          isNext={index - 1 === currentExerciseIndex}
+                          isNext={index === upcomingExerciseIndex && index !== currentExerciseIndex}
                           isActive={currentExerciseIndex === index}
                           isCompleted={isCompleted}
                           onPress={() => setCurrentExerciseIndex(index)}

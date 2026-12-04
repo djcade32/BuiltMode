@@ -1,3 +1,4 @@
+import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
@@ -5,7 +6,7 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { v4 as uuidv4 } from "uuid";
@@ -162,19 +163,6 @@ type Props = {
   exercise: Exercise;
   index: number;
   onDeleteExercise: (exerciseId: string) => void;
-  /**
-   * @deprecated Exercise advancement now happens inside completeCurrentSet.
-   * Kept temporarily so the existing ActiveWorkout call site still compiles.
-   */
-  onExerciseComplete: (
-    workoutProgress: Record<
-      string,
-      {
-        sets: ExerciseSet[];
-        completed: boolean;
-      }
-    > | null,
-  ) => void;
   onChangeMetricType: (exerciseId: string, metricType: ExerciseMetricType) => void;
   onChangeExerciseUnit: (exerciseId: string, exerciseUnit: ExerciseUnit) => void;
   setIsNotesSheetVisible: React.Dispatch<React.SetStateAction<boolean>>;
@@ -196,20 +184,14 @@ const CurrentWorkoutCard = ({
 
   const { name, sets, metricType, notes, units } = exercise;
 
-  const [completedSets, setCompletedSets] = useState<ExerciseSet[]>([]);
-  const [activeSetIndex, setActiveSetIndex] = useState(0);
+  const completedSets = workoutProgress?.[exercise.id]?.sets ?? [];
+  const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
 
   const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
-
-  useEffect(() => {
-    let sets = workoutProgress && workoutProgress[exercise.id] ? workoutProgress[exercise.id].sets : [];
-    setCompletedSets(sets ?? []);
-    setActiveSetIndex(sets.length);
-  }, [index, exercise.id, workoutProgress]);
 
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
@@ -413,7 +395,7 @@ const CurrentWorkoutCard = ({
           <ThemedText style={styles.currentText}>CURRENT</ThemedText>
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
             <ThemedText style={styles.setTrackerText}>
-              {`${getExerciseMetricText()} ${Math.min(activeSetIndex + 1, sets.length)}`} of {sets.length}
+              {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of {sets.length}
             </ThemedText>
 
             <DropdownMenu
@@ -470,7 +452,7 @@ const CurrentWorkoutCard = ({
           <Entypo name="plus" size={14} color={Colors.icon} />
           <ThemedText style={styles.addSetButtonText}>{getSetCallToActionText()}</ThemedText>
         </TouchableOpacity>
-        {completedSets.length !== exercise.sets.length && (
+        {currentSet && (
           <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
             <ThemedButton
               title={

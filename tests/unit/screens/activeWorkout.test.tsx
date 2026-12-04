@@ -15,8 +15,19 @@ const mockReplace = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 const mockEndActivity = jest.fn();
 let mockElapsedSeconds = 420;
+jest.mock("@expo/vector-icons", () => ({
+  MaterialIcons: "MaterialIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
+  FontAwesome5: "FontAwesome5", Ionicons: "Ionicons", Feather: "Feather",
+}));
+// Exercise inputs are outside these progression tests; retain the real card and its completion button.
+jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DurationSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DistanceSetItem", () => () => null);
 
 jest.unmock("@/components/workout/AddExerciseSheet");
+jest.unmock("@/components/workout/CurrentWorkoutCard");
+jest.unmock("@/components/workout/NextExerciseItem");
 jest.unmock("@/components/ui/ThemedButton");
 
 jest.mock("expo-router", () => ({
@@ -102,9 +113,28 @@ describe("activeWorkout", () => {
     expect(getAllByText("Bench Press").length).toBeGreaterThan(0);
   });
 
+  it("alternates the real current card and marks the partner as NEXT", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = draft.exercises.map((exercise, index) => ({
+      ...exercise, supersetId: "pair", sets: [{ id: `${index}-1` }, { id: `${index}-2` }],
+    }));
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
+    const view = render(<ActiveWorkout />);
+    expect(view.getByText("Set 1 of 2")).toBeTruthy();
+    expect(view.getByText("NEXT")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+    expect(view.getByText("Round 1 of 2")).toBeTruthy();
+    expect(view.getByText("NEXT")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE ROUND"));
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(view.getByText("Set 2 of 2")).toBeTruthy();
+  });
+
   it("advances current exercise when current exercise is completed", () => {
+    useWorkoutStore.setState({ workoutProgress: {} });
     const { getByText } = render(<ActiveWorkout />);
-    fireEvent.press(getByText("COMPLETE_CURRENT_EXERCISE"));
+    fireEvent.press(getByText("FINISH EXERCISE"));
 
     expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
   });
