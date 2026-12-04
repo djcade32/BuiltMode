@@ -1,22 +1,35 @@
-import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
-import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
-import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
-import {
-  BUILD_TOUR_TARGETS,
-  buildWorkoutEmptySteps,
-  buildWorkoutExerciseSteps,
-} from "@/lib/tours/buildWorkoutTours";
-import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Switch from "@/components/ui/Switch";
 import ThemedButton from "@/components/ui/ThemedButton";
 import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
+import BuildSupersetItem from "@/components/workout/BuildSupersetItem";
+import CreateSupersetSheet from "@/components/workout/CreateSupersetSheet";
+import WorkoutKeyboardToolbar, {
+  WORKOUT_KEYBOARD_TOOLBAR_SPACE,
+} from "@/components/workout/WorkoutKeyboardToolbar";
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
+import {
+  BUILD_TOUR_TARGETS,
+  buildWorkoutEmptySteps,
+  buildWorkoutExerciseSteps,
+} from "@/lib/tours/buildWorkoutTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
+import {
+  addSupersetRound,
+  createSuperset,
+  removeExerciseWithSuperset,
+  removeLastSupersetRound,
+  separateSuperset,
+} from "@/packages/shared/src/utils/supersets";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, WorkoutType } from "@builtmode/shared";
@@ -24,10 +37,9 @@ import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-
 import { useQueryClient } from "@tanstack/react-query";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
+import { useBottomTabBarHeight } from "expo-router/js-tabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
-import WorkoutKeyboardToolbar, { WORKOUT_KEYBOARD_TOOLBAR_SPACE } from "@/components/workout/WorkoutKeyboardToolbar";
-import { useBottomTabBarHeight } from "expo-router/js-tabs";
 import DraggableFlatList, { RenderItemParams, ScaleDecorator } from "react-native-draggable-flatlist";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
@@ -61,6 +73,9 @@ const BuildWorkout = () => {
   const [workoutName, setWorkoutName] = useState<string | undefined>(initialWorkout?.name ?? undefined);
   const [workoutNotes, setWorkoutNotes] = useState<string>(initialWorkout?.notes ?? "");
 
+  const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
+  const workoutGroups = useMemo(() => getWorkoutGroups(exercises), [exercises]);
+  const supersetSource = exercises.find((exercise) => exercise.id === supersetSourceId);
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
@@ -71,7 +86,11 @@ const BuildWorkout = () => {
   const hasWorkoutNotes = Boolean(workoutNotes.trim());
 
   const isExerciseEditingMode =
-    isEditingExerciseInput && !isAddExerciseSheetOpen && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible;
+    isEditingExerciseInput &&
+    !supersetSource &&
+    !isAddExerciseSheetOpen &&
+    !isWorkoutNameSheetVisible &&
+    !isWorkoutNoteSheetVisible;
 
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
   const firstExerciseId = exercises[0]?.id;
@@ -80,7 +99,11 @@ const BuildWorkout = () => {
 
   // Only run tours when no sheet or keyboard is covering the screen.
   const isScreenUnobstructed =
-    !isAddExerciseSheetOpen && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible && !isEditingExerciseInput;
+    !supersetSource &&
+    !isAddExerciseSheetOpen &&
+    !isWorkoutNameSheetVisible &&
+    !isWorkoutNoteSheetVisible &&
+    !isEditingExerciseInput;
 
   useFirstVisitTour(TOUR_IDS.buildWorkoutEmpty, buildWorkoutEmptySteps, {
     enabled: isScreenUnobstructed && exercises.length === 0,
@@ -127,50 +150,53 @@ const BuildWorkout = () => {
     setIsWorkoutNoteSheetVisible(true);
   }, []);
 
-  const handleSaveAsTemplate = useCallback(async function saveBuiltWorkout() {
-    function ErrorAlert() {
-      return Alert.alert("Oops", "There was an error saving workout as template.", [
-        { text: "Try again", onPress: saveBuiltWorkout },
-        {
-          text: "Close",
-          style: "destructive",
-        },
-      ]);
-    }
-
-    try {
-      const template = await saveTemplateWithConfirmation({
-        name: displayWorkoutName,
-        workoutType,
-        exercises,
-        notes: workoutNotes.trim(),
-      });
-
-      if (template === null) return;
-      if (!template) {
-        ErrorAlert();
-        return;
+  const handleSaveAsTemplate = useCallback(
+    async function saveBuiltWorkout() {
+      function ErrorAlert() {
+        return Alert.alert("Oops", "There was an error saving workout as template.", [
+          { text: "Try again", onPress: saveBuiltWorkout },
+          {
+            text: "Close",
+            style: "destructive",
+          },
+        ]);
       }
 
-      queryClient.invalidateQueries({ queryKey: ["templates", user?.uid ?? ""] });
+      try {
+        const template = await saveTemplateWithConfirmation({
+          name: displayWorkoutName,
+          workoutType,
+          exercises,
+          notes: workoutNotes.trim(),
+        });
 
-      showToast("Workout saved as template", "View", () =>
-        router.push("/(protected)/(tabs)/(workout)/viewTemplates"),
-      );
-    } catch (error) {
-      console.error("Error saving workout as template: ", error);
-      ErrorAlert();
-    }
-  }, [
-    displayWorkoutName,
-    workoutType,
-    exercises,
-    workoutNotes,
-    saveTemplateWithConfirmation,
-    queryClient,
-    user?.uid,
-    router,
-  ]);
+        if (template === null) return;
+        if (!template) {
+          ErrorAlert();
+          return;
+        }
+
+        queryClient.invalidateQueries({ queryKey: ["templates", user?.uid ?? ""] });
+
+        showToast("Workout saved as template", "View", () =>
+          router.push("/(protected)/(tabs)/(workout)/viewTemplates"),
+        );
+      } catch (error) {
+        console.error("Error saving workout as template: ", error);
+        ErrorAlert();
+      }
+    },
+    [
+      displayWorkoutName,
+      workoutType,
+      exercises,
+      workoutNotes,
+      saveTemplateWithConfirmation,
+      queryClient,
+      user?.uid,
+      router,
+    ],
+  );
 
   const getWorkoutType = useCallback(() => OPTIONS.findIndex((option) => option === workoutType), [workoutType]);
 
@@ -212,7 +238,9 @@ const BuildWorkout = () => {
         return;
       }
 
-      const exerciseIndex = exercises.findIndex((exercise) => exercise.id === pendingAction.exerciseId);
+      const exerciseIndex = workoutGroups.findIndex((group) =>
+        group.exercises.some((exercise) => exercise.id === pendingAction.exerciseId),
+      );
 
       if (exerciseIndex === -1) return;
 
@@ -222,7 +250,7 @@ const BuildWorkout = () => {
         viewPosition: 1,
       });
     });
-  }, [exercises]);
+  }, [workoutGroups]);
 
   const handleScrollToIndexFailed = useCallback((info: any) => {
     const offset = Math.max(0, info.averageItemLength * info.index);
@@ -241,14 +269,9 @@ const BuildWorkout = () => {
     }, 120);
   }, []);
 
-  const handleDragEnd = (oldData: Exercise[]) => {
-    const newData: Exercise[] = [];
-
-    oldData.forEach((item) => {
-      newData.push({ ...item, id: item.id });
-    });
-
-    setExercises(newData);
+  const handleDragEnd = (groups: WorkoutGroup[]) => {
+    pendingScrollActionRef.current = null;
+    setExercises(flattenWorkoutGroups(groups));
   };
 
   const handleDelete = (exercise: Exercise) => {
@@ -256,7 +279,7 @@ const BuildWorkout = () => {
 
     pendingScrollActionRef.current = null;
 
-    return setExercises((prev) => prev.filter((exercise) => exercise.id !== id));
+    return setExercises((prev) => removeExerciseWithSuperset(prev, id));
   };
 
   const handleAddExercises = (addedExercises: Exercise[]) => {
@@ -275,7 +298,7 @@ const BuildWorkout = () => {
 
     setExercises((prevExercises) =>
       prevExercises.map((exercise) => {
-        if (exercise.id === id) {
+        if (exercise.id === id && !exercise.supersetId) {
           return {
             ...exercise,
             sets: [...exercise.sets, addedSet],
@@ -292,7 +315,7 @@ const BuildWorkout = () => {
 
     setExercises((prevExercises) =>
       prevExercises.map((exercise) => {
-        if (exercise.id === exerciseId) {
+        if (exercise.id === exerciseId && !exercise.supersetId) {
           return {
             ...exercise,
             sets: exercise.sets.filter((set) => setId !== set.id),
@@ -319,7 +342,7 @@ const BuildWorkout = () => {
     );
   };
 
-  const handleChangeMetricType = (exerciseId: string, metricType: ExerciseMetricType) => {
+  const applyMetricTypeChange = (exerciseId: string, metricType: ExerciseMetricType) => {
     pendingScrollActionRef.current = null;
 
     setExercises((prevExercises) =>
@@ -335,13 +358,35 @@ const BuildWorkout = () => {
             ...exercise,
             units,
             metricType,
-            sets: [{ id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }],
+            sets: Array.from({ length: exercise.supersetId ? exercise.sets.length : 3 }, () => ({
+              id: `${uuidv4()}-set`,
+            })),
           };
         }
 
         return exercise;
       }),
     );
+  };
+
+  const handleChangeMetricType = (exerciseId: string, metricType: ExerciseMetricType) => {
+    const exercise = exercises.find((item) => item.id === exerciseId);
+    if (exercise?.supersetId) {
+      Alert.alert(
+        "Change Metric?",
+        "This clears this exercise’s set values while keeping the superset’s round count. Its partner stays unchanged.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Change Metric",
+            style: "destructive",
+            onPress: () => applyMetricTypeChange(exerciseId, metricType),
+          },
+        ],
+      );
+      return;
+    }
+    applyMetricTypeChange(exerciseId, metricType);
   };
 
   const handleChangeExerciseUnit = (exerciseId: string, exerciseUnit: ExerciseUnit) => {
@@ -411,29 +456,108 @@ const BuildWorkout = () => {
     setIsAddExerciseSheetOpen(true);
   };
 
-  const renderItem = useCallback(
-    ({ item, drag }: RenderItemParams<Exercise>) => {
-      return (
-        <ScaleDecorator activeScale={0.75}>
-          <BuildExerciseItem
-            exercise={item}
-            isTourTarget={item.id === firstExerciseId}
-            onDragLongPress={drag}
-            onDeleteExercise={handleDelete}
-            onAddSet={handleAddSet}
-            onDeleteSet={handleDeleteSet}
-            onEditSet={handleEditSet}
-            onChangeExerciseNotes={handleChangeExerciseNotes}
-            onChangeMetricType={handleChangeMetricType}
-            onChangeExerciseUnit={handleChangeExerciseUnit}
-            onExerciseInputFocus={handleExerciseInputFocus}
-            onExerciseInputBlur={handleExerciseInputBlur}
-          />
-        </ScaleDecorator>
-      );
-    },
-    [handleExerciseInputFocus, handleExerciseInputBlur, firstExerciseId],
-  );
+  const handleOpenSuperset = (exercise: Exercise) => {
+    setIsEditingExerciseInput(false);
+    setSupersetSourceId(exercise.id);
+  };
+
+  const handleCreateSuperset = (partnerId: string, fillMissingSets: boolean) => {
+    if (!supersetSource) return;
+    const grouped = createSuperset(exercises, {
+      firstExerciseId: supersetSource.id,
+      secondExerciseId: partnerId,
+      supersetId: uuidv4(),
+      ...(fillMissingSets ? { fillMissingSets: { createSetId: () => `${uuidv4()}-set` } } : {}),
+    });
+    pendingScrollActionRef.current = { type: "set_added", exerciseId: supersetSource.id };
+    setExercises(grouped);
+    setSupersetSourceId(null);
+  };
+
+  const handleAddRound = (group: Extract<WorkoutGroup, { kind: "superset" }>) => {
+    pendingScrollActionRef.current = { type: "set_added", exerciseId: group.exercises[1].id };
+    setExercises((prev) => addSupersetRound(prev, group.supersetId, () => `${uuidv4()}-set`));
+  };
+
+  const handleRemoveRound = (group: Extract<WorkoutGroup, { kind: "superset" }>) => {
+    if (group.exercises[0].sets.length <= 1) return;
+    const remove = () => {
+      pendingScrollActionRef.current = null;
+      setExercises((prev) => removeLastSupersetRound(prev, group.supersetId));
+    };
+    const hasValues = group.exercises.some((exercise) =>
+      Object.entries(exercise.sets[exercise.sets.length - 1]).some(
+        ([key, value]) => key !== "id" && value !== undefined,
+      ),
+    );
+    if (hasValues) {
+      Alert.alert("Remove Last Round?", "The last set and its values will be removed from both exercises.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove Round", style: "destructive", onPress: remove },
+      ]);
+    } else remove();
+  };
+
+  const handleSeparate = (supersetId: string) => {
+    pendingScrollActionRef.current = null;
+    setExercises((prev) => separateSuperset(prev, supersetId));
+  };
+
+  const handleDeleteSuperset = (supersetId: string) => {
+    Alert.alert("Delete Both Exercises?", "Both exercises and all their sets and notes will be deleted.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete Both",
+        style: "destructive",
+        onPress: () => {
+          pendingScrollActionRef.current = null;
+          setExercises((prev) => prev.filter((exercise) => exercise.supersetId !== supersetId));
+        },
+      },
+    ]);
+  };
+
+  const renderItem = ({ item, drag }: RenderItemParams<WorkoutGroup>) => {
+    const cards = item.exercises.map((exercise, index) => (
+      <BuildExerciseItem
+        key={exercise.id}
+        exercise={exercise}
+        supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
+        isTourTarget={exercise.id === firstExerciseId}
+        onDragLongPress={item.kind === "exercise" ? drag : undefined}
+        onCreateSuperset={handleOpenSuperset}
+        onDeleteExercise={handleDelete}
+        onAddSet={handleAddSet}
+        onDeleteSet={handleDeleteSet}
+        onEditSet={handleEditSet}
+        onChangeExerciseNotes={handleChangeExerciseNotes}
+        onChangeMetricType={handleChangeMetricType}
+        onChangeExerciseUnit={handleChangeExerciseUnit}
+        onExerciseInputFocus={handleExerciseInputFocus}
+        onExerciseInputBlur={handleExerciseInputBlur}
+      />
+    ));
+    return (
+      <ScaleDecorator activeScale={item.kind === "superset" ? 0.95 : 0.75}>
+        {item.kind === "superset" ? (
+          <BuildSupersetItem
+            label={item.label}
+            rounds={item.exercises[0].sets.length}
+            isTourTarget={item.exercises[0].id === firstExerciseId}
+            onDrag={drag}
+            onAddRound={() => handleAddRound(item)}
+            onRemoveRound={() => handleRemoveRound(item)}
+            onSeparate={() => handleSeparate(item.supersetId)}
+            onDelete={() => handleDeleteSuperset(item.supersetId)}
+          >
+            {cards}
+          </BuildSupersetItem>
+        ) : (
+          cards
+        )}
+      </ScaleDecorator>
+    );
+  };
 
   const noExercisesView = (
     <View style={styles.noExercisesContainer}>
@@ -487,154 +611,167 @@ const BuildWorkout = () => {
 
   return (
     <View style={{ flex: 1 }}>
-    <KeyboardAvoidingView
-      style={styles.keyboardAvoidingContainer}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      {isDropdownOpened && <View style={styles.dropdownOverlay} />}
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingContainer}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {isDropdownOpened && <View style={styles.dropdownOverlay} />}
 
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        {/* HEADER */}
-        <View style={styles.header}>
-          <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer} onPress={handleBackPress}>
-            <FontAwesome6 name="arrow-left" size={14} color={Colors.gray} />
-          </TouchableOpacity>
-
-          <ThemedText style={styles.headerText} numberOfLines={1}>
-            {displayWorkoutName}
-          </ThemedText>
-
-          <TourTarget id={BUILD_TOUR_TARGETS.headerMenu} style={styles.tourTarget}>
-            <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer}>
-              <DropdownMenu
-                onClose={() => setIsDropdownOpened((prev) => !prev)}
-                renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
-                options={dropDownOptions}
-              />
+        <SafeAreaView style={styles.container} edges={["top"]}>
+          {/* HEADER */}
+          <View style={styles.header}>
+            <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer} onPress={handleBackPress}>
+              <FontAwesome6 name="arrow-left" size={14} color={Colors.gray} />
             </TouchableOpacity>
-          </TourTarget>
-        </View>
 
-        <View style={styles.content}>
-          {!isExerciseEditingMode && (
-            <TourTarget id={BUILD_TOUR_TARGETS.workoutType} style={[styles.tourTarget, styles.workoutTypeTourTarget]}>
-              <View style={styles.workoutTypeSection}>
-                <ThemedText style={styles.workoutTypeLabel}>WORKOUT TYPE</ThemedText>
+            <ThemedText style={styles.headerText} numberOfLines={1}>
+              {displayWorkoutName}
+            </ThemedText>
 
-                <Switch
-                  options={OPTIONS.map((option) => option.toLocaleUpperCase())}
-                  onChange={(value) => setWorkoutType(value.toLocaleLowerCase() as WorkoutType)}
-                  defaultIndex={getWorkoutType()}
+            <TourTarget id={BUILD_TOUR_TARGETS.headerMenu} style={styles.tourTarget}>
+              <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer}>
+                <DropdownMenu
+                  onClose={() => setIsDropdownOpened((prev) => !prev)}
+                  renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+                  options={dropDownOptions}
                 />
-              </View>
+              </TouchableOpacity>
             </TourTarget>
-          )}
-
-          {hasWorkoutNotes && !isExerciseEditingMode ? (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={styles.workoutNotePreviewCard}
-              onPress={handleOpenWorkoutNoteSheet}
-            >
-              <View style={styles.workoutNotePreviewIcon}>
-                <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
-              </View>
-
-              <View style={styles.workoutNotePreviewCopy}>
-                <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
-                <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
-              </View>
-            </TouchableOpacity>
-          ) : null}
-
-          <View style={styles.exerciseListContainer}>
-            {exercises.length ? (
-              <DraggableFlatList
-                ref={listRef}
-                data={exercises}
-                onDragEnd={({ data }) => handleDragEnd(data)}
-                keyExtractor={(item) => item.id}
-                renderItem={renderItem}
-                contentContainerStyle={[
-                  styles.exerciseListContent,
-                  isExerciseEditingMode && styles.exerciseListContentEditing,
-                ]}
-                showsVerticalScrollIndicator={false}
-                containerStyle={styles.exerciseList}
-                onContentSizeChange={scrollToPendingTarget}
-                onScrollOffsetChange={trackScrollOffset}
-                onScrollToIndexFailed={handleScrollToIndexFailed}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-                ListFooterComponentStyle={styles.listFooterComponent}
-                ListFooterComponent={() => {
-                  if (isExerciseEditingMode) return null;
-
-                  return (
-                    <View style={styles.footerActions}>
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        style={styles.addExerciseButton}
-                        onPress={handleOpenAddExerciseSheet}
-                      >
-                        <Entypo name="plus" size={18} color={Colors.icon} />
-                        <ThemedText style={styles.addExerciseButtonText}>ADD EXERCISE</ThemedText>
-                      </TouchableOpacity>
-
-                      <TourTarget id={BUILD_TOUR_TARGETS.completeBuild} style={styles.tourTarget}>
-                        <ThemedButton
-                          title="COMPLETE BUILD"
-                          fontSize={Typography.size.sm}
-                          onPress={handleCompleteBuild}
-                          disabled={!hasAtLeastOneSet}
-                        />
-                      </TourTarget>
-                    </View>
-                  );
-                }}
-              />
-            ) : (
-              noExercisesView
-            )}
           </View>
 
-          <AddExerciseSheet
-            visible={isAddExerciseSheetOpen}
-            onClose={() => {
-              setIsAddExerciseSheetOpen(false);
-              setIsEditingExerciseInput(false);
-            }}
-            onAdd={handleAddExercises}
-          />
+          <View style={styles.content}>
+            {!isExerciseEditingMode && (
+              <TourTarget
+                id={BUILD_TOUR_TARGETS.workoutType}
+                style={[styles.tourTarget, styles.workoutTypeTourTarget]}
+              >
+                <View style={styles.workoutTypeSection}>
+                  <ThemedText style={styles.workoutTypeLabel}>WORKOUT TYPE</ThemedText>
 
-          <WorkoutNameSheet
-            visible={isWorkoutNameSheetVisible}
-            initialValue={workoutName}
-            onClose={() => {
-              setIsWorkoutNameSheetVisible(false);
-              setIsEditingExerciseInput(false);
-            }}
-            onSave={(name) => {
-              setWorkoutName(name);
-            }}
-          />
+                  <Switch
+                    options={OPTIONS.map((option) => option.toLocaleUpperCase())}
+                    onChange={(value) => setWorkoutType(value.toLocaleLowerCase() as WorkoutType)}
+                    defaultIndex={getWorkoutType()}
+                  />
+                </View>
+              </TourTarget>
+            )}
 
-          <WorkoutNoteSheet
-            visible={isWorkoutNoteSheetVisible}
-            workoutName={displayWorkoutName}
-            initialValue={workoutNotes}
-            onClose={() => {
-              setIsWorkoutNoteSheetVisible(false);
-              setIsEditingExerciseInput(false);
-            }}
-            onSave={(note) => {
-              setWorkoutNotes(note);
-            }}
-          />
-        </View>
-      </SafeAreaView>
-    </KeyboardAvoidingView>
-    <WorkoutKeyboardToolbar bottomOffset={tabBarHeight} />
+            {hasWorkoutNotes && !isExerciseEditingMode ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.workoutNotePreviewCard}
+                onPress={handleOpenWorkoutNoteSheet}
+              >
+                <View style={styles.workoutNotePreviewIcon}>
+                  <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
+                </View>
+
+                <View style={styles.workoutNotePreviewCopy}>
+                  <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
+                  <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
+                </View>
+              </TouchableOpacity>
+            ) : null}
+
+            <View style={styles.exerciseListContainer}>
+              {exercises.length ? (
+                <DraggableFlatList
+                  ref={listRef}
+                  data={workoutGroups}
+                  onDragEnd={({ data }) => handleDragEnd(data)}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderItem}
+                  contentContainerStyle={[
+                    styles.exerciseListContent,
+                    isExerciseEditingMode && styles.exerciseListContentEditing,
+                  ]}
+                  showsVerticalScrollIndicator={false}
+                  containerStyle={styles.exerciseList}
+                  onContentSizeChange={scrollToPendingTarget}
+                  onScrollOffsetChange={trackScrollOffset}
+                  onScrollToIndexFailed={handleScrollToIndexFailed}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+                  ListFooterComponentStyle={styles.listFooterComponent}
+                  ListFooterComponent={() => {
+                    if (isExerciseEditingMode) return null;
+
+                    return (
+                      <View style={styles.footerActions}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          style={styles.addExerciseButton}
+                          onPress={handleOpenAddExerciseSheet}
+                        >
+                          <Entypo name="plus" size={18} color={Colors.icon} />
+                          <ThemedText style={styles.addExerciseButtonText}>ADD EXERCISE</ThemedText>
+                        </TouchableOpacity>
+
+                        <TourTarget id={BUILD_TOUR_TARGETS.completeBuild} style={styles.tourTarget}>
+                          <ThemedButton
+                            title="COMPLETE BUILD"
+                            fontSize={Typography.size.sm}
+                            onPress={handleCompleteBuild}
+                            disabled={!hasAtLeastOneSet}
+                          />
+                        </TourTarget>
+                      </View>
+                    );
+                  }}
+                />
+              ) : (
+                noExercisesView
+              )}
+            </View>
+
+            {supersetSource && (
+              <CreateSupersetSheet
+                key={supersetSource.id}
+                firstExercise={supersetSource}
+                exercises={exercises}
+                onClose={() => setSupersetSourceId(null)}
+                onCreate={handleCreateSuperset}
+              />
+            )}
+
+            <AddExerciseSheet
+              visible={isAddExerciseSheetOpen}
+              onClose={() => {
+                setIsAddExerciseSheetOpen(false);
+                setIsEditingExerciseInput(false);
+              }}
+              onAdd={handleAddExercises}
+            />
+
+            <WorkoutNameSheet
+              visible={isWorkoutNameSheetVisible}
+              initialValue={workoutName}
+              onClose={() => {
+                setIsWorkoutNameSheetVisible(false);
+                setIsEditingExerciseInput(false);
+              }}
+              onSave={(name) => {
+                setWorkoutName(name);
+              }}
+            />
+
+            <WorkoutNoteSheet
+              visible={isWorkoutNoteSheetVisible}
+              workoutName={displayWorkoutName}
+              initialValue={workoutNotes}
+              onClose={() => {
+                setIsWorkoutNoteSheetVisible(false);
+                setIsEditingExerciseInput(false);
+              }}
+              onSave={(note) => {
+                setWorkoutNotes(note);
+              }}
+            />
+          </View>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+      <WorkoutKeyboardToolbar bottomOffset={tabBarHeight} />
     </View>
   );
 };
