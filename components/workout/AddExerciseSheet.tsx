@@ -24,14 +24,21 @@ import ThemedButton from "../ui/ThemedButton";
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
 const METRICS = ["Weight + Reps", "Reps Only", "Duration", "Distance"];
 
+type ExerciseOption = { name: string; type: ExerciseType; metricType: ExerciseMetricType };
+
+// Names can repeat across sections, so the section type is part of the key.
+const getOptionKey = (option: ExerciseOption) => `${option.type}:${option.name}`;
+
 type Props = {
   visible: boolean;
   onClose: () => void;
-  onSelect: (exercise: Exercise) => void;
+  onAdd: (exercises: Exercise[]) => void;
 };
 
-const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
+const AddExerciseSheet = ({ visible, onClose, onAdd }: Props) => {
   const [query, setQuery] = useState("");
+  // Kept in tap order so exercises are added in the order the user picked them.
+  const [selectedOptions, setSelectedOptions] = useState<ExerciseOption[]>([]);
   const [newExerciseInput, setNewExerciseInput] = useState("");
   const [showAddExerciseView, setShowAddExerciseView] = useState(false);
   const [newExerciseWorkoutType, setNewExerciseWorkoutType] = useState(SECTION_TITLES[0]);
@@ -42,6 +49,7 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
     if (visible) {
       isClosingRef.current = false;
       setQuery("");
+      setSelectedOptions([]);
     }
   }, [visible]);
 
@@ -86,6 +94,7 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
   const handleClose = () => {
     isClosingRef.current = true;
     setQuery("");
+    setSelectedOptions([]);
     setNewExerciseInput("");
     setNewExerciseWorkoutType(SECTION_TITLES[0]);
     setNewExerciseMetric(METRICS[0]);
@@ -93,7 +102,7 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
     onClose();
   };
 
-  const buildExerciseObject = (item: { name: string; type: ExerciseType; metricType: ExerciseMetricType }) => {
+  const buildExerciseObject = (item: ExerciseOption) => {
     const { name, metricType } = item;
     const id = `${uuidv4()}-exercise`;
     let units: ExerciseUnit | null = null;
@@ -113,17 +122,24 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
     return exercise;
   };
 
-  const handleSelect = (
-    item: {
-      name: string;
-      type: ExerciseType;
-      metricType: ExerciseMetricType;
-    },
-    buildFunc: (item: { name: string; type: ExerciseType; metricType: ExerciseMetricType }) => Exercise,
-  ) => {
-    const exercise = buildFunc(item);
+  const selectedKeys = useMemo(() => new Set(selectedOptions.map(getOptionKey)), [selectedOptions]);
+  const selectedCount = selectedOptions.length;
 
-    onSelect(exercise);
+  const handleToggleOption = (option: ExerciseOption) => {
+    const key = getOptionKey(option);
+    setSelectedOptions((prev) =>
+      prev.some((selected) => getOptionKey(selected) === key)
+        ? prev.filter((selected) => getOptionKey(selected) !== key)
+        : [...prev, option],
+    );
+  };
+
+  // Adds every selected exercise (plus an optional custom one) and closes the sheet.
+  const handleAdd = (customOption?: ExerciseOption) => {
+    const options = customOption ? [...selectedOptions, customOption] : selectedOptions;
+    if (options.length === 0) return;
+
+    onAdd(options.map(buildExerciseObject));
     handleClose();
   };
 
@@ -241,17 +257,11 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
                         const trimmedName = newExerciseInput.trim();
                         if (!trimmedName) return;
 
-                        handleSelect(
-                          {
-                            name: trimmedName,
-                            type: newExerciseWorkoutType.toLocaleLowerCase() as ExerciseType,
-                            metricType: getExerciseMetric(newExerciseMetric),
-                          },
-                          buildExerciseObject,
-                        );
-                        setNewExerciseInput("");
-                        setNewExerciseMetric(METRICS[0]);
-                        setNewExerciseWorkoutType(SECTION_TITLES[0]);
+                        handleAdd({
+                          name: trimmedName,
+                          type: newExerciseWorkoutType.toLocaleLowerCase() as ExerciseType,
+                          metricType: getExerciseMetric(newExerciseMetric),
+                        });
                       }}
                     />
                   </View>
@@ -297,12 +307,24 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
                       <ThemedText style={styles.exerciseSectionSubtitle}>{section.title}</ThemedText>
                     </ThemedView>
                   )}
-                  renderItem={({ item }) => (
-                    <TouchableOpacity style={styles.row} onPress={() => handleSelect(item, buildExerciseObject)}>
-                      <ThemedText>{item.name}</ThemedText>
-                      <MaterialIcons name="keyboard-arrow-right" size={24} color={Colors.icon} />
-                    </TouchableOpacity>
-                  )}
+                  renderItem={({ item }) => {
+                    const isSelected = selectedKeys.has(getOptionKey(item));
+                    return (
+                      <TouchableOpacity
+                        style={[styles.row, isSelected && styles.selectedRow]}
+                        onPress={() => handleToggleOption(item)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isSelected }}
+                      >
+                        <ThemedText>{item.name}</ThemedText>
+                        <MaterialIcons
+                          name={isSelected ? "check-circle" : "radio-button-unchecked"}
+                          size={22}
+                          color={isSelected ? Colors.accent.primary : Colors.icon}
+                        />
+                      </TouchableOpacity>
+                    );
+                  }}
                   contentContainerStyle={[
                     {
                       paddingBottom: 24,
@@ -331,6 +353,21 @@ const AddExerciseSheet = ({ visible, onClose, onSelect }: Props) => {
                     </View>
                   )}
                 />
+
+                {selectedCount > 0 && (
+                  <View style={styles.selectionFooter}>
+                    <View style={styles.selectionSummary}>
+                      <ThemedText style={styles.selectedCountText}>{selectedCount} selected</ThemedText>
+                      <TouchableOpacity onPress={() => setSelectedOptions([])} accessibilityRole="button">
+                        <ThemedText style={styles.clearText}>Clear</ThemedText>
+                      </TouchableOpacity>
+                    </View>
+                    <ThemedButton
+                      title={`ADD ${selectedCount} ${selectedCount === 1 ? "EXERCISE" : "EXERCISES"}`}
+                      onPress={() => handleAdd()}
+                    />
+                  </View>
+                )}
               </>
             )}
           </Pressable>
@@ -393,6 +430,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  selectedRow: {
+    borderColor: Colors.accent.primary,
+  },
+  selectionFooter: {
+    gap: 12,
+    paddingTop: 12,
+    paddingBottom: 28,
+    borderTopWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  selectionSummary: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  selectedCountText: {
+    fontFamily: Typography.family.primary.semibold,
+  },
+  clearText: {
+    color: Colors.accent.primary,
+    fontSize: Typography.size.xs,
   },
   exerciseSectionSubtitle: {
     color: Colors.icon,
