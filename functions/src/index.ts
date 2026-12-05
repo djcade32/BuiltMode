@@ -1,3 +1,4 @@
+import { handleDeleteCustomExercise, handleSaveCustomExercise } from "./functions/customExercise.js";
 /**
  * Import function triggers from their respective submodules:
  *
@@ -336,3 +337,15 @@ export { reportFeedPost } from "./functions/reportPost.js";
 export { blockUser, unblockUser, cleanUpBlockedUserFeed } from "./functions/blocking.js";
 
 export { acceptTerms } from "./functions/legal.js";
+
+
+export const saveCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleSaveCustomExercise(request.auth.uid, request.data);
+});
+
+
+export const deleteCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleDeleteCustomExercise(request.auth.uid, request.data);
+});

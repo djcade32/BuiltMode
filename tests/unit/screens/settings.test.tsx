@@ -145,6 +145,12 @@ describe("Settings deload refresh", () => {
     expect(screen.getByText("Allow Notifications: u1")).toBeTruthy();
   });
 
+  test("opens created exercises from Settings", () => {
+    renderSettings();
+    fireEvent.press(screen.getByText("Created Exercises"));
+    expect(mockPush).toHaveBeenLastCalledWith("/(protected)/(tabs)/(profile)/createdExercises");
+  });
+
   test("opens legal documents from Settings", () => {
     renderSettings();
     fireEvent.press(screen.getByText("Terms of Service"));

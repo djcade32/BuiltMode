@@ -1,3 +1,6 @@
+jest.mock("@/hooks/workouts/useCustomExercises", () => ({
+  useCustomExercises: () => ({ exercises: [], isLoading: false, error: null, refetch: jest.fn(), save: jest.fn().mockResolvedValue({}) }),
+}));
 import ActiveWorkout from "@/app/(protected)/activeWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useUserStore } from "@/stores/user-store";
@@ -160,7 +163,7 @@ describe("activeWorkout", () => {
     alert.mockRestore();
   });
 
-  it.each([0, 1, 2])("creates a custom exercise with %i existing exercises while the timer updates", (count) => {
+  it.each([0, 1, 2])("creates a custom exercise with %i existing exercises while the timer updates", async (count) => {
     const draft = makeActiveWorkoutDraft();
     const existing = draft.exercises.slice(0, count).map((exercise) => ({
       ...exercise,
@@ -178,7 +181,8 @@ describe("activeWorkout", () => {
     expect(view.getByRole("button", { name: "CREATE EXERCISE" }) === createButton).toBe(true);
     fireEvent.press(createButton);
     expect(view.getByText("NEW EXERCISE")).toBeTruthy();
-    fireEvent.press(view.getByRole("button", { name: "ADD EXERCISE" }));
+    fireEvent.press(view.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+    await waitFor(() => expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises).toHaveLength(count + 1));
     const state = useWorkoutStore.getState();
     expect(state.activeWorkoutDraft?.exercises).toHaveLength(count + 1);
     expect(state.activeWorkoutDraft?.exercises.slice(0, count)).toEqual(existing);
