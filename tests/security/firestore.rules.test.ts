@@ -247,4 +247,20 @@ test("acceptance is owner-readable before onboarding and cannot be forged", asyn
   await assertFails(dbFor("new-user").doc(path).delete());
   await assertFails(dbFor("new-user").collection("users/new-user/legalAcceptance").get());
 });
+
+test("custom exercise definitions are owner-readable and server-write-only", async () => {
+  const path = "users/alice/customExercises/custom-one";
+  await seed({ [path]: { name: "Custom Carry", type: "conditioning", metricType: "distance" } });
+  await assertSucceeds(dbFor("alice").doc(path).get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/customExercises").get());
+  await assertFails(dbFor("bob").doc(path).get());
+  await assertFails(dbFor("bob").collection("users/alice/customExercises").get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertFails(dbFor("alice").doc(path).update({ name: "Changed" }));
+  await assertFails(dbFor("alice").doc(path).delete());
+  await assertFails(dbFor("alice").doc("users/alice/customExercises/new").set({ name: "New" }));
+  await seed({ "accountDeletions/alice": { uid: "alice" } });
+  await assertFails(dbFor("alice").doc(path).get());
+});
+
 });

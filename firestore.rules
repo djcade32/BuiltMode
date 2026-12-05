@@ -45,6 +45,10 @@ service cloud.firestore {
         allow read: if owns(uid);
       }
 
+      match /customExercises/{exerciseId} {
+        allow read: if owns(uid);
+      }
+
       match /friends/{friendUid} {
         allow read: if owns(uid);
       }
