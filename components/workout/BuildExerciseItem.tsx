@@ -17,7 +17,6 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import { v4 as uuidv4 } from "uuid";
 import { ThemedText } from "../themed-text";
 import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
@@ -63,7 +62,6 @@ type Props = {
   onAddSet: (id: string, set: ExerciseSet) => void;
   onDeleteSet: (exerciseId: string, setId: string) => void;
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
-  onDragLongPress?: () => void;
   onDeleteExercise?: (exercise: Exercise) => void;
   onChangeMetricType?: (exerciseId: string, metricType: ExerciseMetricType) => void;
   onChangeExerciseUnit?: (exerciseId: string, exerciseUnit: ExerciseUnit) => void;
@@ -77,7 +75,6 @@ const BuildExerciseItem = ({
   supersetLabel,
   onCreateSuperset,
   isTourTarget = false,
-  onDragLongPress,
   onDeleteExercise,
   onAddSet,
   onDeleteSet,
@@ -271,14 +268,6 @@ const BuildExerciseItem = ({
   return (
     <>
       <View style={styles.container}>
-        {!exercise.supersetId && (
-          <MaybeTourTarget id={BUILD_TOUR_TARGETS.dragHandle} enabled={isTourTarget} style={styles.dragHandle}>
-            <GesturePressable onLongPress={onDragLongPress}>
-              <MaterialIcons name="drag-handle" size={24} color={Colors.inputBorder} />
-            </GesturePressable>
-          </MaybeTourTarget>
-        )}
-
         <View style={styles.headerContainer}>
           <View style={styles.titleContainer}>
             <View style={styles.exerciseNameRow}>
@@ -449,11 +438,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     borderRadius: Border.radius.md,
     zIndex: 100,
-  },
-
-  dragHandle: {
-    position: "absolute",
-    right: 5,
   },
 
   headerContainer: {

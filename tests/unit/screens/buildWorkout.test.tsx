@@ -11,9 +11,14 @@ import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
 jest.unmock("@/components/workout/BuildExerciseItem");
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
 jest.mock("react-native-gesture-handler", () => ({
   ...jest.requireActual("react-native-gesture-handler"),
   Pressable: jest.requireActual("react-native").Pressable,
+  GestureHandlerRootView: jest.requireActual("react-native").View,
 }));
 jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => () => null);
 jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
@@ -176,14 +181,46 @@ describe("BuildWorkout", () => {
     ));
   });
 
-  it("drags a pair as one item and keeps both members adjacent", () => {
-    setupExercises(true);
+  it.each([false, true])("applies the draft order only on Done (superset: %s)", (grouped) => {
+    const original = setupExercises(grouped);
     const view = render(<BuildWorkout />);
-    expect(mockListProps.data).toHaveLength(2);
+    const builderOrder = () => view.UNSAFE_getAllByType(BuildExerciseItem).map((card) => card.props.exercise);
+    expect(view.queryByRole("button", { name: /^Move / })).toBeNull();
+    fireEvent.press(view.getByText("Reorder Exercises"));
+    expect(mockListProps.data).toHaveLength(grouped ? 2 : 3);
     act(() => mockListProps.onDragEnd({ data: [...mockListProps.data].reverse() }));
+    expect(builderOrder()).toEqual(original);
+    fireEvent.press(view.getByRole("button", { name: "DONE" }));
+    const expected = grouped ? [original[2], original[0], original[1]] : [...original].reverse();
+    expect(builderOrder()).toEqual(expected);
     fireEvent.press(view.getByText("COMPLETE BUILD"));
-    expect(savedExercises().map((exercise) => exercise.id)).toEqual(["Squat", "Press", "Row"]);
-    expect(savedExercises().slice(1).every((exercise) => exercise.supersetId === "pair")).toBe(true);
+    expect(savedExercises()).toEqual(expected);
+    fireEvent.press(view.getByText("Reorder Exercises"));
+    expect(mockListProps.data.flatMap((group: any) => group.exercises)).toEqual(expected);
+  });
+
+  it.each(["Cancel reordering", "Dismiss reorder exercises"])("discards draft changes via %s", (dismissLabel) => {
+    const original = setupExercises(true);
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByText("Reorder Exercises"));
+    act(() => mockListProps.onDragEnd({ data: [...mockListProps.data].reverse() }));
+    fireEvent.press(view.getByLabelText(dismissLabel));
+    expect(view.queryByText("REORDER EXERCISES")).toBeNull();
+    fireEvent.press(view.getByText("Reorder Exercises"));
+    expect(mockListProps.data.flatMap((group: any) => group.exercises)).toEqual(original);
+    fireEvent.press(view.getByRole("button", { name: "DONE" }));
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises()).toEqual(original);
+  });
+
+  it("waits for the drag to finish before allowing Done", () => {
+    setupExercises();
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByText("Reorder Exercises"));
+    act(() => mockListProps.onDragBegin(0));
+    expect(view.getByRole("button", { name: "DONE" }).props.accessibilityState.disabled).toBe(true);
+    act(() => mockListProps.onDragEnd({ data: mockListProps.data }));
+    expect(view.getByRole("button", { name: "DONE" }).props.accessibilityState.disabled).toBe(false);
   });
 
   it("confirms removal of entered round values and retains at least one round", () => {

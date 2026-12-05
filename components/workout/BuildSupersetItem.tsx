@@ -4,7 +4,6 @@ import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { ReactNode } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
-import { Pressable } from "react-native-gesture-handler";
 import { ThemedText } from "../themed-text";
 import DropdownMenu from "../ui/DropdownMenu";
 
@@ -13,7 +12,6 @@ type Props = {
   rounds: number;
   children: ReactNode;
   isTourTarget?: boolean;
-  onDrag: () => void;
   onAddRound: () => void;
   onRemoveRound: () => void;
   onSeparate: () => void;
@@ -25,17 +23,11 @@ export default function BuildSupersetItem({
   rounds,
   children,
   isTourTarget,
-  onDrag,
   onAddRound,
   onRemoveRound,
   onSeparate,
   onDelete,
 }: Props) {
-  const dragHandle = (
-    <Pressable onLongPress={onDrag} accessibilityLabel={`Move Superset ${label}`} accessibilityRole="button">
-      <MaterialIcons name="drag-handle" size={24} color={Colors.accent.primary} />
-    </Pressable>
-  );
   const addRound = (
     <TouchableOpacity onPress={onAddRound} accessibilityRole="button" style={styles.addRound}>
       <ThemedText style={styles.label}>ADD ROUND</ThemedText>
@@ -44,7 +36,6 @@ export default function BuildSupersetItem({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        {isTourTarget ? <TourTarget id={BUILD_TOUR_TARGETS.dragHandle}>{dragHandle}</TourTarget> : dragHandle}
         <View style={styles.title}>
           <ThemedText style={styles.label}>SUPERSET {label}</ThemedText>
           <ThemedText style={styles.subtitle}>
