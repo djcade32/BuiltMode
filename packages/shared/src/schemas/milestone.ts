@@ -1,0 +1,22 @@
+import { z } from "zod";
+
+export const STREAK_MILESTONES = [4, 12, 26, 52] as const;
+export const MILESTONE_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
+export const milestoneRequestSchema = z.object({
+  id: z.string().regex(/^streak_[a-f0-9]{64}_(4|12|26|52)$/),
+}).strict();
+
+// Milliseconds keep this contract identical for Firestore reads and callable responses.
+export const milestoneSchema = z.object({
+  id: milestoneRequestSchema.shape.id,
+  type: z.literal("week_streak_milestone"),
+  threshold: z.union([z.literal(4), z.literal(12), z.literal(26), z.literal(52)]),
+  weekId: z.string(),
+  streakId: z.string(),
+  achievedAt: z.number(),
+  expiresAt: z.number(),
+  dismissedAt: z.number().nullable(),
+  sharedAt: z.number().nullable(),
+  feedItemId: z.string().nullable(),
+});
+export type Milestone = z.infer<typeof milestoneSchema>;

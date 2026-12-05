@@ -263,4 +263,15 @@ test("custom exercise definitions are owner-readable and server-write-only", asy
   await assertFails(dbFor("alice").doc(path).get());
 });
 
+test("milestones are owner-readable and server-written", async () => {
+  await seed({ "users/alice/milestones/achievement": { threshold: 4 } });
+  await assertSucceeds(dbFor("alice").doc("users/alice/milestones/achievement").get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/milestones").get());
+  await assertFails(dbFor("bob").doc("users/alice/milestones/achievement").get());
+  await assertFails(env.unauthenticatedContext().firestore().doc("users/alice/milestones/achievement").get());
+  await assertFails(dbFor("alice").doc("users/alice/milestones/achievement").update({ threshold: 52 }));
+  await assertFails(dbFor("alice").doc("users/alice/milestones/new").set({ threshold: 52 }));
+  await assertFails(dbFor("alice").doc("users/alice/milestones/achievement").delete());
+  await assertFails(dbFor("alice").doc("users/alice/milestoneState/streak").get());
+});
 });

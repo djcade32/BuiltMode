@@ -1,3 +1,4 @@
+import { prepareMilestoneFinalization } from "../functions/milestone.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { UserStats } from "@builtmode/shared/types/user";
 import {
@@ -246,6 +247,9 @@ export async function finalizeWeekAggregate(
 
     const last4WeekAggregates = await getLastFourWeekAggregates(tx, uid, weekId);
     const lastFourWeeksAdherenceRate = getLastFourWeeksAdherenceRate(last4WeekAggregates);
+
+    const recordMilestone = await prepareMilestoneFinalization(tx, weekAggregate, now);
+    recordMilestone();
 
     /**
      * Deload weeks preserve the streak.

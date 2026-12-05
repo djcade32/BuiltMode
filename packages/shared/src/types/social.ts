@@ -36,6 +36,7 @@ export type FeedItem = {
   actorAvatarUrl: string | null;
 
   type: FeedItemType;
+  milestone?: { id: string; threshold: number; achievedAt: number };
 
   visibility: "friends";
 

@@ -349,3 +349,6 @@ export const deleteCustomExercise = onCall(async (request: CallableRequest<unkno
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
   return handleDeleteCustomExercise(request.auth.uid, request.data);
 });
+
+export { shareMilestone, dismissMilestone } from "./functions/milestone.js";
+export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";

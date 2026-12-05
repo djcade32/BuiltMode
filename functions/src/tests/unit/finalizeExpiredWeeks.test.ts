@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import { prepareMilestoneFinalization } from "../../functions/milestone.js";
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "../../lib/firebaseAdmin.js";
 import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
@@ -6,6 +7,7 @@ import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
 jest.mock("../../lib/firebaseAdmin.js", () => ({
   db: { doc: jest.fn(), collection: jest.fn(), runTransaction: jest.fn() },
 }));
+jest.mock("../../functions/milestone.js", () => ({ prepareMilestoneFinalization: jest.fn(async () => jest.fn()) }));
 jest.mock("firebase-functions/v2/scheduler", () => ({ onSchedule: jest.fn() }));
 
 const timestamp = (iso: string) => Timestamp.fromDate(new Date(iso));
@@ -53,6 +55,7 @@ describe("finalizeWeekAggregate", () => {
     expect(await finalizeWeekAggregate(aggregatePath, now)).toEqual({
       status: "finalized", uid: "u1", weekId: "2026-11-23",
     });
+    expect(prepareMilestoneFinalization).toHaveBeenCalledWith(tx, expect.objectContaining({ weekId: "2026-11-23" }), now);
     expect(documents[aggregatePath]).toMatchObject({ modeScore: 70, scoreVersion: 2, streakWeeks: 4 });
     expect(documents["userStats/u1"]).toMatchObject({ modeScore: 70, currentWeekStreak: 4, activity30DayRate: 0 });
     expect(documents["leaderboardEntries/u1"]).toMatchObject({ modeScore: 70, streakWeeks: 4 });

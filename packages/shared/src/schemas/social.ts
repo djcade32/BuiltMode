@@ -55,6 +55,7 @@ export const feedItemSchema = z.object({
   actorAvatarUrl: z.string().nullable(),
 
   type: feedItemTypeSchema,
+  milestone: z.object({ id: z.string(), threshold: z.number().int().positive(), achievedAt: z.number() }).optional(),
   visibility: feedVisibilitySchema,
 
   workoutId: z.string().optional(),
