@@ -1,5 +1,5 @@
 import Settings from "@/app/(protected)/(tabs)/(profile)/settings";
-import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek } from "@/services/user-service";
+import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek, updateMetrics } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
@@ -15,7 +15,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest
 
 jest.mock("@/services/user-service", () => ({
   cancelDeloadWeek: jest.fn(), startDeloadWeek: jest.fn(),
-  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(),
+  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(), updateMetrics: jest.fn(),
 }));
 jest.mock("@/stores/auth-store", () => ({
   useAuthStore: Object.assign(() => ({ signout: jest.fn(), user: null }), { getState: () => ({ reset: jest.fn() }) }),
@@ -38,6 +38,12 @@ jest.mock("@/components/settings/NotificationSetting", () => {
 jest.mock("@/components/settings/ChangeEmailModal", () => () => null);
 jest.mock("@/components/settings/ChangePasswordModal", () => () => null);
 jest.mock("@/components/settings/ChangeWeeklyTargetModal", () => () => null);
+const testMetrics = { gender: "FEMALE", height: 65, weight: 140, bodyFatPercentage: 22, system: "IMPERIAL" };
+jest.mock("@/components/settings/ChangeMetricsModal", () => {
+  const { Button } = require("react-native");
+  return ({ visible, onSave }: any) => visible
+    ? <Button title="Save Test Metrics" onPress={() => onSave(testMetrics)} /> : null;
+});
 jest.mock("@/components/settings/DeleteAccountModal", () => {
   const React = require("react");
   const { Button } = require("react-native");
@@ -222,5 +228,18 @@ describe("Settings deload refresh", () => {
     expect(queryClient.getQueryData(["private-user-data"])).toBeUndefined();
     expect(signOutUser).toHaveBeenCalledTimes(1);
     expect(Alert.alert).toHaveBeenLastCalledWith(status === "completed" ? "Account Deleted" : "Account Deletion Started", expect.any(String));
+  });
+
+  test("saves body metrics and shows the new summary", async () => {
+    (updateMetrics as jest.Mock).mockResolvedValue(testMetrics);
+    renderSettings();
+    expect(screen.getByText("Add your body metrics")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Body Metrics"));
+    await act(async () => { fireEvent.press(screen.getByText("Save Test Metrics")); });
+
+    expect((updateMetrics as jest.Mock).mock.calls[0][0]).toEqual(testMetrics);
+    expect(useUserStore.getState().user?.metrics).toEqual(testMetrics);
+    expect(await screen.findByText(`Female · 5'5" · 140 lbs · 22%`)).toBeTruthy();
   });
 });

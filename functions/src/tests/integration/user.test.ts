@@ -1,5 +1,5 @@
 import type { CreateUserProfileRequest } from "@builtmode/shared/types/user";
-import { handleCreateUserProfile } from "../../functions/user.js";
+import { handleCreateUserProfile, handleUpdateMetrics } from "../../functions/user.js";
 import { db } from "../../lib/firebaseAdmin.js";
 import { clearAuth, clearFirestore } from "../utils/clearEmulators.js";
 
@@ -102,5 +102,46 @@ describe("handleCreateUserProfile", () => {
 
     expect(originalUserSnap.exists).toBe(true);
     expect(duplicateUserSnap.exists).toBe(false);
+  });
+});
+
+describe("handleUpdateMetrics", () => {
+  let uid: string;
+  let input: CreateUserProfileRequest;
+
+  beforeEach(async () => {
+    await clearFirestore();
+    await clearAuth();
+    const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    uid = `test-user-${unique}`;
+    input = {
+      username: `metrics_${unique}`.slice(0, 20),
+      displayName: "Norman",
+      goal: "BUILD MUSCLE",
+      homeTimezone: "America/New_York",
+      weeklyTargetDays: 4,
+    };
+  });
+
+  test("saves gender and metrics to the user doc", async () => {
+    await handleCreateUserProfile(uid, input);
+    const metrics = {
+      gender: "FEMALE" as const,
+      height: 65,
+      weight: 140,
+      bodyFatPercentage: 22,
+      system: "IMPERIAL" as const,
+    };
+
+    await expect(handleUpdateMetrics(uid, metrics)).resolves.toEqual(metrics);
+
+    const userSnap = await db.doc(`users/${uid}`).get();
+    expect(userSnap.data()?.metrics).toEqual(metrics);
+  });
+
+  test("throws if the user profile does not exist", async () => {
+    await expect(
+      handleUpdateMetrics(uid, { gender: "MALE", height: 70, weight: 180, bodyFatPercentage: 15, system: "IMPERIAL" }),
+    ).rejects.toMatchObject({ code: "not-found" });
   });
 });
