@@ -5,6 +5,7 @@ import ThemedButton from "@/components/ui/ThemedButton";
 import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
 import BuildSupersetItem from "@/components/workout/BuildSupersetItem";
+import ReorderExercisesSheet from "@/components/workout/ReorderExercisesSheet";
 import CreateSupersetSheet from "@/components/workout/CreateSupersetSheet";
 import WorkoutKeyboardToolbar, {
   WORKOUT_KEYBOARD_TOOLBAR_SPACE,
@@ -39,8 +40,7 @@ import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import { useBottomTabBarHeight } from "expo-router/js-tabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
-import DraggableFlatList, { RenderItemParams, ScaleDecorator } from "react-native-draggable-flatlist";
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, ListRenderItemInfo, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { v4 as uuidv4 } from "uuid";
@@ -59,7 +59,7 @@ type PendingScrollAction =
 const BuildWorkout = () => {
   const tabBarHeight = useBottomTabBarHeight();
   const router = useRouter();
-  const listRef = useRef<any>(null);
+  const listRef = useRef<FlatList<WorkoutGroup>>(null);
   const queryClient = useQueryClient();
   const exerciseInputBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingScrollActionRef = useRef<PendingScrollAction | null>(null);
@@ -79,6 +79,7 @@ const BuildWorkout = () => {
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
+  const [isReorderSheetVisible, setIsReorderSheetVisible] = useState(false);
   const [isDropdownOpened, setIsDropdownOpened] = useState<boolean>(false);
   const [isEditingExerciseInput, setIsEditingExerciseInput] = useState(false);
 
@@ -90,6 +91,7 @@ const BuildWorkout = () => {
     !supersetSource &&
     !isAddExerciseSheetOpen &&
     !isWorkoutNameSheetVisible &&
+    !isReorderSheetVisible &&
     !isWorkoutNoteSheetVisible;
 
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
@@ -102,6 +104,7 @@ const BuildWorkout = () => {
     !supersetSource &&
     !isAddExerciseSheetOpen &&
     !isWorkoutNameSheetVisible &&
+    !isReorderSheetVisible &&
     !isWorkoutNoteSheetVisible &&
     !isEditingExerciseInput;
 
@@ -216,13 +219,23 @@ const BuildWorkout = () => {
         icon: <FontAwesome5 name="sticky-note" size={14} color={Colors.icon} />,
       },
       {
+        onSelect: () => {
+          Keyboard.dismiss();
+          setIsEditingExerciseInput(false);
+          setIsReorderSheetVisible(true);
+        },
+        text: "Reorder Exercises",
+        icon: <MaterialIcons name="reorder" size={14} color={Colors.icon} />,
+        disabled: workoutGroups.length < 2,
+      },
+      {
         onSelect: handleSaveAsTemplate,
         text: "Save As Template",
         icon: <MaterialIcons name="save" size={14} color={Colors.gray} />,
         disabled: !exercises.length,
       },
     ],
-    [exercises.length, handleSaveAsTemplate, handleOpenWorkoutNoteSheet, hasWorkoutNotes],
+    [exercises.length, workoutGroups.length, handleSaveAsTemplate, handleOpenWorkoutNoteSheet, hasWorkoutNotes],
   );
 
   const scrollToPendingTarget = useCallback(() => {
@@ -269,9 +282,10 @@ const BuildWorkout = () => {
     }, 120);
   }, []);
 
-  const handleDragEnd = (groups: WorkoutGroup[]) => {
+  const handleReorderExercises = (groups: WorkoutGroup[]) => {
     pendingScrollActionRef.current = null;
     setExercises(flattenWorkoutGroups(groups));
+    setIsReorderSheetVisible(false);
   };
 
   const handleDelete = (exercise: Exercise) => {
@@ -517,14 +531,13 @@ const BuildWorkout = () => {
     ]);
   };
 
-  const renderItem = ({ item, drag }: RenderItemParams<WorkoutGroup>) => {
+  const renderItem = ({ item }: ListRenderItemInfo<WorkoutGroup>) => {
     const cards = item.exercises.map((exercise, index) => (
       <BuildExerciseItem
         key={exercise.id}
         exercise={exercise}
         supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
         isTourTarget={exercise.id === firstExerciseId}
-        onDragLongPress={item.kind === "exercise" ? drag : undefined}
         onCreateSuperset={handleOpenSuperset}
         onDeleteExercise={handleDelete}
         onAddSet={handleAddSet}
@@ -538,13 +551,12 @@ const BuildWorkout = () => {
       />
     ));
     return (
-      <ScaleDecorator activeScale={item.kind === "superset" ? 0.95 : 0.75}>
+      <>
         {item.kind === "superset" ? (
           <BuildSupersetItem
             label={item.label}
             rounds={item.exercises[0].sets.length}
             isTourTarget={item.exercises[0].id === firstExerciseId}
-            onDrag={drag}
             onAddRound={() => handleAddRound(item)}
             onRemoveRound={() => handleRemoveRound(item)}
             onSeparate={() => handleSeparate(item.supersetId)}
@@ -555,7 +567,7 @@ const BuildWorkout = () => {
         ) : (
           cards
         )}
-      </ScaleDecorator>
+      </>
     );
   };
 
@@ -676,10 +688,9 @@ const BuildWorkout = () => {
 
             <View style={styles.exerciseListContainer}>
               {exercises.length ? (
-                <DraggableFlatList
+                <FlatList
                   ref={listRef}
                   data={workoutGroups}
-                  onDragEnd={({ data }) => handleDragEnd(data)}
                   keyExtractor={(item) => item.id}
                   renderItem={renderItem}
                   contentContainerStyle={[
@@ -687,9 +698,10 @@ const BuildWorkout = () => {
                     isExerciseEditingMode && styles.exerciseListContentEditing,
                   ]}
                   showsVerticalScrollIndicator={false}
-                  containerStyle={styles.exerciseList}
+                  style={styles.exerciseList}
                   onContentSizeChange={scrollToPendingTarget}
-                  onScrollOffsetChange={trackScrollOffset}
+                  onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
+                  scrollEventThrottle={16}
                   onScrollToIndexFailed={handleScrollToIndexFailed}
                   keyboardShouldPersistTaps="handled"
                   keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
@@ -732,6 +744,14 @@ const BuildWorkout = () => {
                 exercises={exercises}
                 onClose={() => setSupersetSourceId(null)}
                 onCreate={handleCreateSuperset}
+              />
+            )}
+
+            {isReorderSheetVisible && (
+              <ReorderExercisesSheet
+                groups={workoutGroups}
+                onClose={() => setIsReorderSheetVisible(false)}
+                onSave={handleReorderExercises}
               />
             )}
 
