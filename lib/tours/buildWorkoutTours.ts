@@ -10,7 +10,6 @@ export const BUILD_TOUR_TARGETS = {
   exerciseSets: "build-exercise-sets",
   addSet: "build-add-set",
   exerciseMenu: "build-exercise-menu",
-  dragHandle: "build-drag-handle",
   completeBuild: "build-complete-build",
 } as const;
 
@@ -52,7 +51,7 @@ export const buildWorkoutEmptySteps: TourStep[] = [
     id: "header-menu",
     targetId: T.headerMenu,
     title: "More options",
-    description: "Rename the workout, add a workout note, or save it as a template to reuse later.",
+    description: "Rename the workout, add a workout note, reorder exercises, or save it as a template to reuse later.",
     spotlightPadding: 4,
   },
 ];
@@ -80,10 +79,10 @@ export const buildWorkoutExerciseSteps: TourStep[] = [
     spotlightPadding: 6,
   },
   {
-    id: "drag-handle",
-    targetId: T.dragHandle,
+    id: "reorder-exercises",
+    targetId: T.headerMenu,
     title: "Reorder exercises",
-    description: "Press and hold here, then drag. Supersets move together. In the group's menu, Separate Exercises keeps both exercises and their data; Delete Both Exercises removes them from the workout.",
+    description: "Open this menu and choose Reorder Exercises. Drag the names into place, then tap Done to apply. Supersets move together.",
     spotlightPadding: 6,
   },
   {
