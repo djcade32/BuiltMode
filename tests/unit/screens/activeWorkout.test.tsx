@@ -1,7 +1,8 @@
 import ActiveWorkout from "@/app/(protected)/activeWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useUserStore } from "@/stores/user-store";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { v4 as uuidv4 } from "uuid";
 import React from "react";
 import { Alert } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
@@ -15,8 +16,19 @@ const mockReplace = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 const mockEndActivity = jest.fn();
 let mockElapsedSeconds = 420;
+jest.mock("@expo/vector-icons", () => ({
+  MaterialIcons: "MaterialIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
+  FontAwesome5: "FontAwesome5", Ionicons: "Ionicons", Feather: "Feather",
+}));
+// Exercise inputs are outside these progression tests; retain the real card and its completion button.
+jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DurationSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DistanceSetItem", () => () => null);
 
 jest.unmock("@/components/workout/AddExerciseSheet");
+jest.unmock("@/components/workout/CurrentWorkoutCard");
+jest.unmock("@/components/workout/NextExerciseItem");
 jest.unmock("@/components/ui/ThemedButton");
 
 jest.mock("expo-router", () => ({
@@ -55,6 +67,8 @@ describe("activeWorkout", () => {
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();
+    let nextId = 0;
+    jest.mocked(uuidv4).mockImplementation(() => `active-${nextId++}` as any);
     mockEndActivity.mockResolvedValue(undefined);
     mockElapsedSeconds = 420;
     useUserStore.setState({ user: { uid: "user-1" } as any });
@@ -67,7 +81,83 @@ describe("activeWorkout", () => {
       },
       isWorkoutComplete: false,
       currentExerciseIndex: 0,
+      durationSetTimer: null,
     });
+  });
+
+  const setupPair = (grouped: boolean) => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = draft.exercises.map((exercise, index) => ({ ...exercise,
+      ...(grouped ? { supersetId: "pair" } : {}), sets: [{ id: `${index}-1` }, { id: `${index}-2` }],
+    }));
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
+  };
+
+  it("pairs unstarted exercises and shows round progress after both sets complete", () => {
+    setupPair(false);
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    fireEvent.press(view.getByRole("radio", { name: "Pair with Pull Ups" }));
+    fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
+    expect(view.getByText("SUPERSET A")).toBeTruthy();
+    expect(view.getByText("0/2 rounds completed")).toBeTruthy();
+    expect(view.getByText("Superset A · Round 1 of 2")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(view.getByText("0/2 rounds completed")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE ROUND"));
+    expect(view.getByText("1/2 rounds completed")).toBeTruthy();
+    expect(view.getByText("Superset A · Round 2 of 2")).toBeTruthy();
+  });
+
+  it("explains why a timed partner cannot be paired", () => {
+    setupPair(false);
+    useWorkoutStore.setState({ durationSetTimer: { exerciseId: "exercise-2", setId: "1-1", status: "running",
+      startedAtMs: 1, expiresAtMs: Date.now() + 30000, durationSeconds: 30, pausedRemainingSeconds: null } });
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    expect(view.queryByRole("radio", { name: "Pair with Pull Ups" })).toBeNull();
+    expect(view.getByText(/Only ungrouped exercises with no completed sets/)).toBeTruthy();
+    fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].supersetId).toBeUndefined();
+  });
+
+  it("adds paired rounds and preserves progress when separating", () => {
+    setupPair(true);
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(view.getAllByText("ADD ROUND")).toHaveLength(1);
+    fireEvent.press(view.getByText("ADD ROUND"));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises.map((exercise) => exercise.sets.length)).toEqual([3, 3]);
+    fireEvent.press(view.getByText("Separate Exercises"));
+    expect(view.queryByText("SUPERSET A")).toBeNull();
+    expect(useWorkoutStore.getState().workoutProgress?.["exercise-1"].sets).toEqual([{ id: "0-1" }]);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+  });
+
+  it("rechecks round safety if a set completes while removal confirmation is open", () => {
+    setupPair(true);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByText("Remove Last Round"));
+    const confirm = alert.mock.calls[0][2]!.find((button) => button.text === "Remove Round")!;
+    act(() => useWorkoutStore.getState().updateWorkoutProgress({ exerciseId: "exercise-1", sets: [{ id: "0-2" }] }));
+    act(() => confirm.onPress!());
+    expect(alert).toHaveBeenLastCalledWith("Unable to Edit Workout", expect.stringContaining("cannot be removed"));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].sets).toHaveLength(2);
+    alert.mockRestore();
+  });
+
+  it("deletes a whole group only after confirmation and handles an empty workout", () => {
+    setupPair(true);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByText("Delete Both Exercises"));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises).toHaveLength(2);
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete Both")!.onPress!());
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises).toEqual([]);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(useWorkoutStore.getState().isWorkoutComplete).toBe(false);
+    alert.mockRestore();
   });
 
   it.each([0, 1, 2])("creates a custom exercise with %i existing exercises while the timer updates", (count) => {
@@ -102,9 +192,28 @@ describe("activeWorkout", () => {
     expect(getAllByText("Bench Press").length).toBeGreaterThan(0);
   });
 
+  it("alternates the real current card and marks the partner as NEXT", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = draft.exercises.map((exercise, index) => ({
+      ...exercise, supersetId: "pair", sets: [{ id: `${index}-1` }, { id: `${index}-2` }],
+    }));
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
+    const view = render(<ActiveWorkout />);
+    expect(view.getByText("Set 1 of 2")).toBeTruthy();
+    expect(view.getByText("NEXT")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+    expect(view.getByText("Round 1 of 2")).toBeTruthy();
+    expect(view.getByText("NEXT")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE ROUND"));
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(view.getByText("Set 2 of 2")).toBeTruthy();
+  });
+
   it("advances current exercise when current exercise is completed", () => {
+    useWorkoutStore.setState({ workoutProgress: {} });
     const { getByText } = render(<ActiveWorkout />);
-    fireEvent.press(getByText("COMPLETE_CURRENT_EXERCISE"));
+    fireEvent.press(getByText("FINISH EXERCISE"));
 
     expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
   });

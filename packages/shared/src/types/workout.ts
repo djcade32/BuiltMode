@@ -34,6 +34,8 @@ export type ExerciseSet = {
 
 export type Exercise = {
   id: string;
+  /** Two adjacent exercises with the same ID form a superset, in array order. */
+  supersetId?: string;
   name: string;
   metricType: ExerciseMetricType;
   sets: ExerciseSet[];

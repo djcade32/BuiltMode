@@ -58,6 +58,18 @@ const defaultUser = {
 } as const;
 
 describe("workoutComplete", () => {
+  test("preserves superset grouping in the session breakdown", () => {
+    useUserStore.setState({ user: defaultUser as any });
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = draft.exercises.map((exercise) => ({ ...exercise, supersetId: "pair" }));
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, completeWorkoutResponse: makeCompleteWorkoutResponse() as any });
+    const view = render(<WorkoutComplete />);
+    expect(view.getByText("SUPERSET A")).toBeTruthy();
+    expect(view.getByText("1 round")).toBeTruthy();
+    expect(view.getByText("A1")).toBeTruthy();
+    expect(view.getByText("A2")).toBeTruthy();
+    expect(view.getAllByText("1 set")).toHaveLength(2);
+  });
   test("queues a review opportunity only for a saved workout belonging to this user", () => {
     useAppReviewStore.setState({ pending: null, lastQueuedSessionByUid: {} });
     useUserStore.setState({ user: defaultUser as any });

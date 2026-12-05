@@ -1,12 +1,25 @@
+import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
+import { makeExercise } from "../../test-utils/workout-fixtures";
+import { v4 as uuidv4 } from "uuid";
 import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
+jest.unmock("@/components/workout/BuildExerciseItem");
+jest.mock("react-native-gesture-handler", () => ({
+  ...jest.requireActual("react-native-gesture-handler"),
+  Pressable: jest.requireActual("react-native").Pressable,
+}));
+jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DurationSetItem", () => () => null);
+jest.mock("@/components/workout/exerciseSetItems/DistanceSetItem", () => () => null);
+let mockListProps: any;
 const mockPush = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 jest.mock("expo-router/js-tabs", () => ({ useBottomTabBarHeight: () => 70 }));
@@ -41,7 +54,9 @@ jest.mock("react-native-draggable-flatlist", () => {
   const { View } = require("react-native");
 
   const MockDraggableFlatList = React.forwardRef(
-    ({ data = [], renderItem, ListFooterComponent, ListFooterComponentStyle }: any, ref: any) => {
+    (props: any, ref: any) => {
+      mockListProps = props;
+      const { data = [], renderItem, ListFooterComponent, ListFooterComponentStyle } = props;
       React.useImperativeHandle(ref, () => ({
         scrollToEnd: jest.fn(),
         scrollToIndex: jest.fn(),
@@ -63,6 +78,7 @@ jest.mock("react-native-draggable-flatlist", () => {
       );
     },
   );
+  MockDraggableFlatList.displayName = "MockDraggableFlatList";
 
   return {
     __esModule: true,
@@ -81,6 +97,8 @@ describe("BuildWorkout", () => {
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();
+    let nextId = 0;
+    jest.mocked(uuidv4).mockImplementation(() => `generated-${nextId++}` as any);
 
     jest.spyOn(useWorkoutStore.getState(), "saveWorkoutAsTemplate").mockResolvedValue({
       id: "template-123",
@@ -89,6 +107,132 @@ describe("BuildWorkout", () => {
       exercises: [],
       notes: "",
     } as any);
+  });
+
+  const setupExercises = (grouped = false) => {
+    const exercises = ["Press", "Row", "Squat"].map((name, index) => makeExercise({
+      id: name, name, units: "kg", notes: `${name} note`,
+      ...(grouped && index < 2 ? { supersetId: "pair" } : {}),
+      sets: [{ id: `${name}1`, weight: 20, reps: 8 }, { id: `${name}2`, weight: 25, reps: 6 }],
+    }));
+    useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises });
+    return exercises;
+  };
+  const savedExercises = () => useWorkoutStore.getState().initialWorkout!.exercises;
+
+  it("pairs existing exercises, adds a round to both, and preserves data when separated", () => {
+    const original = setupExercises();
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
+    fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
+    expect(view.getByText("SUPERSET A")).toBeTruthy();
+    expect(view.getByText("A1")).toBeTruthy();
+    expect(view.getByText("A2")).toBeTruthy();
+    expect(view.getAllByText("ADD SET")).toHaveLength(1);
+    expect(view.queryByText("Switch Exercise Order")).toBeNull();
+    fireEvent.press(view.getByText("ADD ROUND"));
+    expect(view.getByText("2 exercises · 3 rounds")).toBeTruthy();
+    fireEvent.press(view.getByText("Remove Last Round"));
+    fireEvent.press(view.getByText("Separate Exercises"));
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises()).toEqual(original);
+  });
+
+  it("canceling creation leaves exercise data unchanged", () => {
+    const original = setupExercises();
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
+    fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises()).toEqual(original);
+  });
+
+  it("fills only missing sets after confirmation and moves a nonadjacent partner", () => {
+    const original = setupExercises();
+    original[2] = { ...original[2], sets: original[2].sets.slice(0, 1) };
+    useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises: original });
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    fireEvent.press(view.getByRole("radio", { name: "Pair with Squat" }));
+    fireEvent.press(view.getByText("ADD 1 SET & CREATE SUPERSET"));
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    const result = savedExercises();
+    expect(result.map((exercise) => exercise.id)).toEqual(["Press", "Squat", "Row"]);
+    expect(result[0].sets).toEqual(original[0].sets);
+    expect(result[1].sets).toEqual([original[2].sets[0], { id: expect.any(String) }]);
+    expect(result[1].notes).toBe("Squat note");
+    expect(result[2]).toEqual(original[1]);
+  });
+
+  it("saves grouping in templates and only offers pairing on standalone cards", async () => {
+    const original = setupExercises(true);
+    const view = render(<BuildWorkout />);
+    expect(view.getAllByText("Create Superset")).toHaveLength(1);
+    fireEvent.press(view.getByText("Save As Template"));
+    await waitFor(() => expect(useWorkoutStore.getState().saveWorkoutAsTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ exercises: original }),
+    ));
+  });
+
+  it("drags a pair as one item and keeps both members adjacent", () => {
+    setupExercises(true);
+    const view = render(<BuildWorkout />);
+    expect(mockListProps.data).toHaveLength(2);
+    act(() => mockListProps.onDragEnd({ data: [...mockListProps.data].reverse() }));
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises().map((exercise) => exercise.id)).toEqual(["Squat", "Press", "Row"]);
+    expect(savedExercises().slice(1).every((exercise) => exercise.supersetId === "pair")).toBe(true);
+  });
+
+  it("confirms removal of entered round values and retains at least one round", () => {
+    setupExercises(true);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByText("Remove Last Round"));
+    expect(view.getByText("2 exercises · 2 rounds")).toBeTruthy();
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Remove Round")!.onPress!());
+    expect(view.getByText("2 exercises · 1 round")).toBeTruthy();
+    fireEvent.press(view.getByText("Remove Last Round"));
+    expect(view.getByText("2 exercises · 1 round")).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  it("requires confirmation to delete both and preserves unrelated exercises", () => {
+    const original = setupExercises(true);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByText("Delete Both Exercises"));
+    expect(view.getByText("SUPERSET A")).toBeTruthy();
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete Both")!.onPress!());
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises()).toEqual([original[2]]);
+    alert.mockRestore();
+  });
+
+  it("deleting a member dissolves the group and preserves its partner", () => {
+    const original = setupExercises(true);
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Delete Exercise")[0]);
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    const { supersetId, ...partner } = original[1];
+    expect(savedExercises()).toEqual([partner, original[2]]);
+  });
+
+  it("metric changes retain the paired round count and do not modify its partner", () => {
+    const original = setupExercises(true);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<BuildWorkout />);
+    act(() => view.UNSAFE_getAllByType(BuildExerciseItem)[0].props.onChangeMetricType("Press", "duration"));
+    expect(alert).toHaveBeenCalledWith("Change Metric?", expect.any(String), expect.any(Array));
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Change Metric")!.onPress!());
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises()[0]).toMatchObject({ metricType: "duration", supersetId: "pair" });
+    expect(savedExercises()[0].sets).toHaveLength(2);
+    expect(savedExercises()[0].sets.every((set) => set.weight === undefined)).toBe(true);
+    expect(savedExercises()[1]).toEqual(original[1]);
+    alert.mockRestore();
   });
 
   it("renders empty state initially", () => {

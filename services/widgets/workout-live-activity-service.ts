@@ -1,3 +1,4 @@
+import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import type { WorkoutLiveActivityState } from "@/packages/shared/src";
 import { CompleteCurrentSetPayload, useWorkoutStore } from "@/stores/workout-store";
 import { getWorkoutWidgetLogoUri } from "@/widgets/getWorkoutWidgetLogoUri";
@@ -100,13 +101,8 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
 
   const totalExercises = activeWorkoutDraft.exercises.length;
   const currentExercise = activeWorkoutDraft.exercises[workoutState.currentExerciseIndex];
-  const currentExerciseProgress = currentExercise ? workoutState.workoutProgress?.[currentExercise.id] : undefined;
-  const completedSetIds = new Set((currentExerciseProgress?.sets ?? []).map((completedSet) => completedSet.id));
-  const currentSet = currentExercise?.sets.find((exerciseSet) => !completedSetIds.has(exerciseSet.id));
-  const currentSetIndex =
-    currentExercise && currentSet
-      ? currentExercise.sets.findIndex((exerciseSet) => exerciseSet.id === currentSet.id)
-      : -1;
+  const currentSetIndex = getCurrentSetIndex(currentExercise, workoutState.workoutProgress);
+  const currentSet = currentExercise?.sets[currentSetIndex];
 
   return {
     ...state,
@@ -123,7 +119,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     distanceUnit: currentSet?.distanceUnit,
     currentExerciseId: currentExercise?.id ?? null,
     currentSetId: currentSet?.id ?? null,
-    canCompleteCurrentSet: Boolean(currentExercise && currentSet && currentExerciseProgress?.completed !== true),
+    canCompleteCurrentSet: Boolean(currentExercise && currentSet),
     logoUri,
   };
 };

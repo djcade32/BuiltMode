@@ -1,3 +1,5 @@
+import SupersetSummary from "@/components/workout/SupersetSummary";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
@@ -450,19 +452,23 @@ const WorkoutComplete = () => {
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>SESSION BREAKDOWN</ThemedText>
           <View style={{ gap: 12 }}>
-            {activeWorkoutDraft?.exercises.map((exercise, index) => (
-              <View key={exercise.id} style={styles.exerciseContainer}>
-                <View style={styles.listNumContainer}>
-                  <ThemedText style={styles.listNumText}>{index + 1}</ThemedText>
+            {getWorkoutGroups(activeWorkoutDraft?.exercises ?? []).map((group) => {
+              const rows = group.exercises.map((exercise, index) => (
+                <View key={exercise.id} style={styles.exerciseContainer}>
+                  <View style={styles.listNumContainer}>
+                    <ThemedText style={styles.listNumText}>{group.kind === "superset" ? `${group.label}${index + 1}`
+                      : (activeWorkoutDraft?.exercises.findIndex((item) => item.id === exercise.id) ?? 0) + 1}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
+                    <ThemedText style={styles.exerciseSet}>{`${exercise.sets.length} ${group.kind === "superset" ? "set" : getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}</ThemedText>
+                  </View>
                 </View>
-                <View>
-                  <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
-                  <ThemedText
-                    style={styles.exerciseSet}
-                  >{`${exercise.sets.length} ${getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}</ThemedText>
-                </View>
-              </View>
-            ))}
+              ));
+              return group.kind === "superset"
+                ? <SupersetSummary key={group.id} label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
+                : <View key={group.id}>{rows}</View>;
+            })}
           </View>
         </View>
 

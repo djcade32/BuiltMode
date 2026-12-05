@@ -37,3 +37,24 @@ test("handles missing name and duration and longer workout durations", () => {
   expect(formatWorkoutShareMessage({ exercises: [] })).toContain("\nWorkout\n");
   expect(formatWorkoutShareMessage({ durationSeconds: 3671, exercises: [] })).toContain("1 hr 1 min 11 sec");
 });
+
+test("shares pairs in order with round headings and member set values", () => {
+  const text = format([
+    exercise({ id: "a", supersetId: "pair", notes: "Private note" }),
+    exercise({ id: "b", name: "Pull-ups", supersetId: "pair", metricType: "reps_only", sets: [{ id: "b1", reps: 8 }] }),
+    exercise({ id: "c", name: "Standalone" }),
+    exercise({ id: "d", name: "Plank", supersetId: "second", metricType: "duration", sets: [{ id: "d1", durationSec: 30 }] }),
+    exercise({ id: "e", name: "Row", supersetId: "second" }),
+  ]);
+  expect(text).toContain("Superset A · 1 round\nA1 · Bench Press: 1 set × 10 reps at 135 lbs\nA2 · Pull-ups: 1 set × 8 reps\nStandalone:");
+  expect(text).toContain("Superset B · 1 round\nB1 · Plank: 1 set × 30 sec\nB2 · Row:");
+  expect(text).not.toContain("Private note");
+});
+
+test("paired exercises retain different set details and plural round counts", () => {
+  const text = format([exercise({ supersetId: "pair", sets: [{ id: "1", weight: 10 }, { id: "2", weight: 20 }] }),
+    exercise({ id: "b", name: "Row", supersetId: "pair", sets: [{ id: "3" }, { id: "4" }] })]);
+  expect(text).toContain("Superset A · 2 rounds");
+  expect(text).toContain("A1 · Bench Press:\n  Set 1: 10 lbs\n  Set 2: 20 lbs");
+  expect(text).toContain("A2 · Row:\n  Set 1: details not recorded");
+});
