@@ -1,0 +1,43 @@
+import React from "react";
+import { fireEvent, render } from "@testing-library/react-native";
+import ViewTemplates from "@/app/(protected)/(tabs)/(workout)/viewTemplates";
+import { useWorkoutStore } from "@/stores/workout-store";
+import { useUserStore } from "@/stores/user-store";
+import { makeExercise } from "../../test-utils/workout-fixtures";
+import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
+
+const mockPush = jest.fn();
+let mockTemplates: any[] = [];
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismiss: jest.fn() }) }));
+jest.mock("@/hooks/workouts/useUserTemplatesInfinite", () => ({ useUserTemplatesInfinite: () => ({
+  data: { pages: [{ items: mockTemplates }] }, isLoading: false, error: null,
+  fetchNextPage: jest.fn(), hasNextPage: false, isFetchingNextPage: false,
+}) }));
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+  useMutation: () => ({ mutate: jest.fn(), isPending: false }),
+}));
+jest.mock("@/lib/utils/date", () => ({ formatFirestoreTimestamp: () => "Dec 5" }));
+
+beforeEach(() => {
+  resetWorkoutStore();
+  jest.clearAllMocks();
+  useUserStore.setState({ user: { uid: "u1" } as any });
+});
+
+test("shows superset counts and reopens exercises, notes, and relationships intact", () => {
+  const exercises = ["a", "b"].map((id) => makeExercise({ id, supersetId: "pair", units: "kg", notes: "Keep note" }));
+  mockTemplates = [{ id: "t1", name: "Paired Workout", exercises, workoutType: "strength", notes: "Workout note" }];
+  const view = render(<ViewTemplates />);
+  expect(view.getByText("2 exercises · 1 superset")).toBeTruthy();
+  fireEvent.press(view.getByText("Paired Workout"));
+  expect(useWorkoutStore.getState().initialWorkout).toEqual({ name: "Paired Workout", exercises, workoutType: "strength", notes: "Workout note" });
+  expect(mockPush).toHaveBeenCalledWith("/(protected)/(tabs)/(workout)/buildWorkout");
+});
+
+test("standalone template summaries keep the existing wording", () => {
+  mockTemplates = [{ id: "t1", name: "Regular Workout", workoutType: "strength", exercises: [makeExercise(), makeExercise({ id: "b" })] }];
+  const view = render(<ViewTemplates />);
+  expect(view.getByText("2 exercises")).toBeTruthy();
+  expect(view.queryByText(/superset/)).toBeNull();
+});

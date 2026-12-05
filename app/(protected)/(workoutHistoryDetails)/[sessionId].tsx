@@ -1,3 +1,5 @@
+import SupersetSummary from "@/components/workout/SupersetSummary";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
@@ -362,15 +364,21 @@ const WorkoutHistoryDetails = () => {
       ) : (
         <FlatList
           style={styles.contentList}
-          data={data.exercises}
+          data={getWorkoutGroups(data.exercises)}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderWorkoutOverview}
-          renderItem={(exercise) => (
-            <View style={styles.exerciseItemContainer}>
-              <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise.item} />
-            </View>
-          )}
-          keyExtractor={(exercise) => exercise.id}
+          renderItem={({ item: group }) => {
+            const rows = group.exercises.map((exercise, index) => (
+              <View key={exercise.id} style={styles.exerciseItemContainer}>
+                <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise}
+                  supersetLabel={group.kind === "superset" ? `${group.label}${index + 1}` : undefined} />
+              </View>
+            ));
+            return group.kind === "superset"
+              ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
+              : <View>{rows}</View>;
+          }}
+          keyExtractor={(group) => group.id}
           ItemSeparatorComponent={() => <View style={styles.exerciseSeparator} />}
           contentContainerStyle={styles.listContentContainer}
           ListFooterComponent={renderPostActions}

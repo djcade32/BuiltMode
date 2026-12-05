@@ -1,16 +1,8 @@
+import { getCurrentSetIndex, type WorkoutProgressSnapshot } from "@/lib/utils/workoutProgression";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import type { ActiveWorkoutDraft, WorkoutLiveActivityState } from "@/packages/shared/src";
 
-export type WorkoutProgressSnapshot =
-  | Record<
-      string,
-      {
-        sets: readonly unknown[];
-        completed: boolean;
-      }
-    >
-  | null
-  | undefined;
+export type { WorkoutProgressSnapshot } from "@/lib/utils/workoutProgression";
 
 type CreateWorkoutLiveActivityStateArgs = {
   workout: ActiveWorkoutDraft;
@@ -35,15 +27,10 @@ export const createWorkoutLiveActivityState = ({
 }: CreateWorkoutLiveActivityStateArgs): WorkoutLiveActivityState => {
   const currentExercise = workout.exercises[currentExerciseIndex] ?? null;
 
-  const completedSetCount = currentExercise ? (workoutProgress?.[currentExercise.id]?.sets.length ?? 0) : 0;
-
   const totalSets = currentExercise?.sets.length ?? 0;
-
-  const currentSetIndex = totalSets > 0 ? Math.min(completedSetCount, totalSets - 1) : -1;
-
-  const currentSet = currentExercise && currentSetIndex >= 0 ? currentExercise.sets[currentSetIndex] : undefined;
-
-  const displayedSetNumber = totalSets > 0 ? Math.min(completedSetCount + 1, totalSets) : 0;
+  const currentSetIndex = getCurrentSetIndex(currentExercise ?? undefined, workoutProgress);
+  const currentSet = currentExercise?.sets[currentSetIndex];
+  const displayedSetNumber = currentSetIndex >= 0 ? currentSetIndex + 1 : totalSets;
 
   const safeElapsedSeconds = Math.max(0, Math.floor(elapsedSeconds));
 

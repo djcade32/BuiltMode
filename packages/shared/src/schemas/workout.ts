@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeExerciseUnits } from "../utils/exerciseUnits.js";
+import { getSupersetValidationIssues } from "../utils/supersets.js";
 import { firestoreTimestampSchema } from "./firestore.js";
 import { homeTimezoneSchema } from "./user.js";
 
@@ -63,6 +64,7 @@ export const exerciseSetSchema = z.object({
 export const exerciseSchema = z
   .object({
     id: z.string().min(1),
+    supersetId: z.string().trim().min(1).optional(),
     name: z.string().min(1),
     metricType: exerciseMetricTypeSchema,
     sets: z.array(exerciseSetSchema),
@@ -71,13 +73,19 @@ export const exerciseSchema = z
   })
   .transform(normalizeExerciseUnits);
 
+export const workoutExercisesSchema = z.array(exerciseSchema).superRefine((exercises, ctx) => {
+  for (const issue of getSupersetValidationIssues(exercises)) {
+    ctx.addIssue({ code: "custom", path: [issue.exerciseIndex, "supersetId"], message: issue.message });
+  }
+});
+
 export const activeWorkoutDraftSchema = z.object({
   sessionId: z.string().min(1),
   uid: z.string().min(1),
   name: z.string().trim().max(100).optional(),
   workoutType: workoutTypeSchema.optional(),
   notes: z.string().trim().max(1000).optional(),
-  exercises: z.array(exerciseSchema),
+  exercises: workoutExercisesSchema,
   startedAtMs: z.number().int().nonnegative(),
   status: z.enum(["active", "finishing"]),
   lastEditedAtMs: z.number().int().nonnegative(),
@@ -87,7 +95,7 @@ export const completeWorkoutRequestSchema = z.object({
   sessionId: z.string().min(1),
   workoutType: workoutTypeSchema.optional(),
   notes: z.string().trim().max(1000).optional(),
-  exercises: z.array(exerciseSchema),
+  exercises: workoutExercisesSchema,
   name: z.string().trim().max(100).optional(),
   duration: z.number().int().nonnegative(),
 });

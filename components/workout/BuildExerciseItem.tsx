@@ -1,6 +1,8 @@
 import { Border, Colors, Typography } from "@/constants/theme";
+import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { ReactNode, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -16,8 +18,6 @@ import {
   ViewStyle,
 } from "react-native";
 import { Pressable as GesturePressable } from "react-native-gesture-handler";
-import { TourTarget } from "@wrack/react-native-tour-guide";
-import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { v4 as uuidv4 } from "uuid";
 import { ThemedText } from "../themed-text";
 import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
@@ -56,6 +56,8 @@ const MaybeTourTarget = ({ id, enabled, style, children }: MaybeTourTargetProps)
 
 type Props = {
   exercise: Exercise;
+  supersetLabel?: string;
+  onCreateSuperset?: (exercise: Exercise) => void;
   /** Marks this card's controls as targets for the Build Workout tour. */
   isTourTarget?: boolean;
   onAddSet: (id: string, set: ExerciseSet) => void;
@@ -72,6 +74,8 @@ type Props = {
 
 const BuildExerciseItem = ({
   exercise,
+  supersetLabel,
+  onCreateSuperset,
   isTourTarget = false,
   onDragLongPress,
   onDeleteExercise,
@@ -117,7 +121,7 @@ const BuildExerciseItem = ({
   };
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(() => {
-    const options = [
+    const options: DropdownMenuOption[] = [
       {
         onSelect: openNotesSheet,
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -140,8 +144,15 @@ const BuildExerciseItem = ({
         menuOptionCustomStyles: { optionText: { color: Colors.error } },
       },
     ];
+    if (!exercise.supersetId && onCreateSuperset) {
+      options.splice(options.length - 1, 0, {
+        text: "Create Superset",
+        onSelect: () => onCreateSuperset(exercise),
+        icon: <MaterialIcons name="link" size={14} color={Colors.icon} />,
+      });
+    }
     return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
-  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit]);
+  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit, onCreateSuperset]);
 
   const handleAddSet = () => {
     const setId = `${uuidv4()}-set`;
@@ -191,7 +202,7 @@ const BuildExerciseItem = ({
             set={set}
             exerciseId={id}
             setIndex={setIndex}
-            onDeleteSet={onDeleteSet}
+            onDeleteSet={exercise.supersetId ? undefined : onDeleteSet}
             onEditSet={onEditSet}
             onFocus={onExerciseInputFocus}
             onBlur={onExerciseInputBlur}
@@ -207,7 +218,7 @@ const BuildExerciseItem = ({
             key={set.id}
             set={set}
             setIndex={setIndex}
-            onDeleteSet={onDeleteSet}
+            onDeleteSet={exercise.supersetId ? undefined : onDeleteSet}
             onEditSet={onEditSet}
             exerciseId={id}
             onFocus={onExerciseInputFocus}
@@ -225,7 +236,7 @@ const BuildExerciseItem = ({
             set={set}
             exerciseId={exercise.id}
             setIndex={setIndex}
-            onDeleteSet={onDeleteSet}
+            onDeleteSet={exercise.supersetId ? undefined : onDeleteSet}
             onEditSet={onEditSet}
             onFocus={onExerciseInputFocus}
             onBlur={onExerciseInputBlur}
@@ -241,7 +252,7 @@ const BuildExerciseItem = ({
             key={set.id}
             set={set}
             setIndex={setIndex}
-            onDeleteSet={onDeleteSet}
+            onDeleteSet={exercise.supersetId ? undefined : onDeleteSet}
             onEditSet={onEditSet}
             exerciseId={id}
             onFocus={onExerciseInputFocus}
@@ -260,15 +271,18 @@ const BuildExerciseItem = ({
   return (
     <>
       <View style={styles.container}>
-        <MaybeTourTarget id={BUILD_TOUR_TARGETS.dragHandle} enabled={isTourTarget} style={styles.dragHandle}>
-          <GesturePressable onLongPress={onDragLongPress}>
-            <MaterialIcons name="drag-handle" size={24} color={Colors.inputBorder} />
-          </GesturePressable>
-        </MaybeTourTarget>
+        {!exercise.supersetId && (
+          <MaybeTourTarget id={BUILD_TOUR_TARGETS.dragHandle} enabled={isTourTarget} style={styles.dragHandle}>
+            <GesturePressable onLongPress={onDragLongPress}>
+              <MaterialIcons name="drag-handle" size={24} color={Colors.inputBorder} />
+            </GesturePressable>
+          </MaybeTourTarget>
+        )}
 
         <View style={styles.headerContainer}>
           <View style={styles.titleContainer}>
             <View style={styles.exerciseNameRow}>
+              {supersetLabel && <ThemedText style={{ color: Colors.accent.primary }}>{supersetLabel}</ThemedText>}
               <ThemedText style={styles.name}>{name}</ThemedText>
 
               {hasNotes ? (
@@ -281,7 +295,11 @@ const BuildExerciseItem = ({
             <ThemedText style={styles.metricLabel}>{metricType.replace("_", " ").toUpperCase()}</ThemedText>
           </View>
 
-          <MaybeTourTarget id={BUILD_TOUR_TARGETS.exerciseMenu} enabled={isTourTarget} style={styles.dropdownContainer}>
+          <MaybeTourTarget
+            id={BUILD_TOUR_TARGETS.exerciseMenu}
+            enabled={isTourTarget}
+            style={styles.dropdownContainer}
+          >
             <DropdownMenu
               renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
               options={dropDownOptions}
@@ -302,16 +320,22 @@ const BuildExerciseItem = ({
           </TouchableOpacity>
         ) : null}
 
-        <MaybeTourTarget id={BUILD_TOUR_TARGETS.exerciseSets} enabled={isTourTarget} style={styles.exerciseSetsContainer}>
+        <MaybeTourTarget
+          id={BUILD_TOUR_TARGETS.exerciseSets}
+          enabled={isTourTarget}
+          style={styles.exerciseSetsContainer}
+        >
           {sets.map((set, index) => renderSetItem(set, index))}
         </MaybeTourTarget>
 
-        <MaybeTourTarget id={BUILD_TOUR_TARGETS.addSet} enabled={isTourTarget} style={styles.addSetTourTarget}>
-          <TouchableOpacity style={styles.addSetButtonContainer} onPress={handleAddSet}>
-            <Entypo name="plus" size={14} color={Colors.icon} />
-            <ThemedText style={styles.addSetButtonText}>{setCallToActionText()}</ThemedText>
-          </TouchableOpacity>
-        </MaybeTourTarget>
+        {!exercise.supersetId && (
+          <MaybeTourTarget id={BUILD_TOUR_TARGETS.addSet} enabled={isTourTarget} style={styles.addSetTourTarget}>
+            <TouchableOpacity style={styles.addSetButtonContainer} onPress={handleAddSet}>
+              <Entypo name="plus" size={14} color={Colors.icon} />
+              <ThemedText style={styles.addSetButtonText}>{setCallToActionText()}</ThemedText>
+            </TouchableOpacity>
+          </MaybeTourTarget>
+        )}
       </View>
       <ChangeMetricTypeSheet
         visible={isMetricSheetVisible}

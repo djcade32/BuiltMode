@@ -1,3 +1,6 @@
+import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
+import { createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
+import type { ExerciseMetricType } from "@/packages/shared/src";
 import { isAppUpdateRequired } from "./app-version-store";
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
 import { normalizeExerciseUnits } from "@/packages/shared/src/utils/exerciseUnits";
@@ -51,6 +54,7 @@ const EMPTY_COMPLETE_CURRENT_SET_RESULT: CompleteCurrentSetResult = {
 };
 
 export interface WorkoutState {
+  editActiveWorkout: (workoutId: string, edit: ActiveWorkoutEdit) => string | null;
   duration?: number;
   isLoggingWorkout: boolean;
   initialWorkout: {
@@ -93,6 +97,44 @@ export interface WorkoutState {
   setDurationSetTimer: (timer: PersistedDurationSetTimer | null) => void;
 }
 
+export type ActiveWorkoutEdit =
+  | { kind: "pair"; firstId: string; secondId: string; fillMissingSets: boolean }
+  | { kind: "addRound" | "removeRound" | "separate"; supersetId: string }
+  | { kind: "deleteGroup"; supersetId: string; confirmed?: boolean }
+  | { kind: "deleteExercise"; exerciseId: string; confirmed?: boolean }
+  | { kind: "changeMetric"; exerciseId: string; metricType: ExerciseMetricType };
+
+/** Reconcile all session state in one write, preserving selection by ID when rows move. */
+function reconcileActiveExercises(state: WorkoutState, exercises: Exercise[]): Partial<WorkoutState> {
+  const progress: NonNullable<WorkoutState["workoutProgress"]> = {};
+  for (const exercise of exercises) {
+    const existing = state.workoutProgress?.[exercise.id];
+    if (!existing) continue;
+    const ids = new Set(exercise.sets.map((set) => set.id));
+    const sets = existing.sets.filter((set) => ids.has(set.id));
+    const completedIds = new Set(sets.map((set) => set.id));
+    progress[exercise.id] = { sets, completed: exercise.sets.length > 0 && exercise.sets.every((set) => completedIds.has(set.id)) };
+  }
+  const currentId = state.activeWorkoutDraft?.exercises[state.currentExerciseIndex]?.id;
+  const preservedIndex = exercises.findIndex((exercise) => exercise.id === currentId);
+  const fallback = Math.max(0, Math.min(state.currentExerciseIndex, exercises.length - 1));
+  const currentExerciseIndex = preservedIndex >= 0 ? preservedIndex
+    : (getNextExerciseIndex(exercises, progress, fallback) ?? fallback);
+  const timer = state.durationSetTimer;
+  const keepTimer = timer && exercises.some((exercise) => exercise.id === timer.exerciseId
+    && exercise.sets.some((set) => set.id === timer.setId));
+  if (timer?.notificationId && !keepTimer) {
+    void cancelDurationTimerNotification(timer.notificationId).catch((error) => console.warn("Unable to cancel removed set timer", error));
+  }
+  return {
+    activeWorkoutDraft: { ...state.activeWorkoutDraft!, exercises, lastEditedAtMs: Date.now() },
+    workoutProgress: progress,
+    currentExerciseIndex,
+    isWorkoutComplete: exercises.length > 0 && exercises.every((exercise) => progress[exercise.id]?.completed),
+    durationSetTimer: keepTimer ? timer : null,
+  };
+}
+
 export const useWorkoutStore = create<WorkoutState>()(
   persist(
     (set, get) => ({
@@ -103,6 +145,72 @@ export const useWorkoutStore = create<WorkoutState>()(
       isWorkoutComplete: false,
       currentExerciseIndex: 0,
       durationSetTimer: null,
+
+      editActiveWorkout: (workoutId, edit) => {
+        const state = get();
+        const draft = state.activeWorkoutDraft;
+        if (!draft || draft.sessionId !== workoutId || draft.status !== "active" || state.isLoggingWorkout) {
+          return "This workout is no longer available for editing.";
+        }
+        const hasProgress = (exercise: Exercise) => Boolean(state.workoutProgress?.[exercise.id]?.sets.length
+          || state.workoutProgress?.[exercise.id]?.completed || exercise.sets.some((set) => set.completed));
+        const hasTimer = (exercise: Exercise) => state.durationSetTimer?.exerciseId === exercise.id;
+        const members = "supersetId" in edit ? draft.exercises.filter((exercise) => exercise.supersetId === edit.supersetId) : [];
+        if ("supersetId" in edit && members.length !== 2) return "This superset no longer exists.";
+        const createSetId = () => `${uuidv4()}-set`;
+        let exercises = draft.exercises;
+        try {
+          switch (edit.kind) {
+            case "pair": {
+              const pair = [edit.firstId, edit.secondId].map((id) => exercises.find((exercise) => exercise.id === id));
+              if (pair.some((exercise) => !exercise || exercise.supersetId || hasProgress(exercise) || hasTimer(exercise))) {
+                return "Choose two ungrouped exercises with no completed sets or duration timer.";
+              }
+              exercises = createSuperset(exercises, { firstExerciseId: edit.firstId, secondExerciseId: edit.secondId,
+                supersetId: uuidv4(), ...(edit.fillMissingSets ? { fillMissingSets: { createSetId } } : {}) });
+              break;
+            }
+            case "addRound":
+              exercises = addSupersetRound(exercises, edit.supersetId, createSetId);
+              break;
+            case "removeRound":
+              if (members.some((exercise) => {
+                const last = exercise.sets[exercise.sets.length - 1];
+                return last?.completed || state.workoutProgress?.[exercise.id]?.sets.some((set) => set.id === last?.id)
+                  || (hasTimer(exercise) && state.durationSetTimer?.setId === last?.id);
+              })) return "A round with a completed set or duration timer cannot be removed.";
+              exercises = removeLastSupersetRound(exercises, edit.supersetId);
+              break;
+            case "separate":
+              exercises = separateSuperset(exercises, edit.supersetId);
+              break;
+            case "deleteGroup":
+              if (!edit.confirmed) return "Confirm deletion of both exercises first.";
+              exercises = exercises.filter((exercise) => exercise.supersetId !== edit.supersetId);
+              break;
+            case "deleteExercise": {
+              const exercise = exercises.find((item) => item.id === edit.exerciseId);
+              if (!exercise) return "This exercise no longer exists.";
+              if ((hasProgress(exercise) || hasTimer(exercise)) && !edit.confirmed) return "Confirm deletion of recorded work first.";
+              exercises = removeExerciseWithSuperset(exercises, edit.exerciseId);
+              break;
+            }
+            case "changeMetric": {
+              const exercise = exercises.find((item) => item.id === edit.exerciseId);
+              if (!exercise?.supersetId) return "This exercise is no longer in a superset.";
+              if (hasProgress(exercise) || hasTimer(exercise)) return "A started exercise’s metric cannot be changed while it is in a superset.";
+              exercises = exercises.map((item) => item.id !== exercise.id ? item : { ...item, metricType: edit.metricType,
+                units: edit.metricType === "weight_reps" ? "lbs" : edit.metricType === "distance" ? "mi" : null,
+                sets: item.sets.map(() => ({ id: createSetId() })) });
+              break;
+            }
+          }
+          set(reconcileActiveExercises(state, exercises));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to edit this superset.";
+        }
+      },
 
       startWorkout: ({ name, sessionId, uid, exercises, workoutType, notes }) => {
         // Existing drafts may finish; no new session may start under a required policy.
@@ -134,7 +242,7 @@ export const useWorkoutStore = create<WorkoutState>()(
             startedAtMs: get().activeWorkoutDraft?.startedAtMs ?? Date.now(),
             status: "active",
             lastEditedAtMs: Date.now(),
-            notes: notes ?? undefined,
+            notes: notes === undefined ? get().activeWorkoutDraft?.notes : notes,
           },
         });
       },
@@ -200,8 +308,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
 
         const completedSets = currentExerciseProgress?.sets ?? [];
-        const completedSetIds = new Set(completedSets.map((completedSet) => completedSet.id));
-        const currentSet = currentExercise.sets.find((exerciseSet) => !completedSetIds.has(exerciseSet.id));
+        const currentSet = currentExercise.sets[getCurrentSetIndex(currentExercise, workoutProgress)];
 
         if (!currentSet || currentSet.id !== setId) {
           return EMPTY_COMPLETE_CURRENT_SET_RESULT;
@@ -227,19 +334,9 @@ export const useWorkoutStore = create<WorkoutState>()(
             (exercise) => updatedWorkoutProgress[exercise.id]?.completed === true,
           );
 
-        let nextExerciseIndex = currentExerciseIndex;
-
-        if (completedExercise && !completedWorkout) {
-          for (let offset = 1; offset <= activeWorkoutDraft.exercises.length; offset += 1) {
-            const candidateIndex = (currentExerciseIndex + offset) % activeWorkoutDraft.exercises.length;
-            const candidateExercise = activeWorkoutDraft.exercises[candidateIndex];
-
-            if (updatedWorkoutProgress[candidateExercise.id]?.completed !== true) {
-              nextExerciseIndex = candidateIndex;
-              break;
-            }
-          }
-        }
+        const nextExerciseIndex = completedWorkout ? currentExerciseIndex
+          : (getNextExerciseIndex(activeWorkoutDraft.exercises, updatedWorkoutProgress, currentExerciseIndex)
+            ?? currentExerciseIndex);
 
         const shouldClearDurationSetTimer =
           durationSetTimer?.exerciseId === exerciseId && durationSetTimer.setId === setId;

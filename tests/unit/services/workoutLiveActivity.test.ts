@@ -2,6 +2,7 @@ import { workoutLiveActivityService } from "@/services/widgets/workout-live-acti
 import WorkoutLiveActivity from "@/widgets/WorkoutLiveActivity";
 import { Platform } from "react-native";
 import { waitFor } from "@testing-library/react-native";
+import { createWorkoutLiveActivityState } from "@/services/widgets/createWorkoutLiveActivityState";
 
 let mockWorkoutState: any;
 jest.mock("@/stores/workout-store", () => ({ useWorkoutStore: { getState: () => mockWorkoutState } }));
@@ -29,6 +30,46 @@ test("starts once and skips identical updates", async () => {
   await workoutLiveActivityService.sync(state());
   expect(WorkoutLiveActivity.start).toHaveBeenCalledTimes(1);
   expect(instance.update).not.toHaveBeenCalled();
+});
+
+test("snapshot and native action target agree on the first unfinished set ID", async () => {
+  mockWorkoutState.activeWorkoutDraft.exercises[0].sets = [{ id: "s1", weight: 100 }, { id: "s2", weight: 200 }];
+  mockWorkoutState.workoutProgress = { e1: { sets: [{ id: "s2" }], completed: false } };
+  const snapshot = createWorkoutLiveActivityState({
+    workout: mockWorkoutState.activeWorkoutDraft, workoutProgress: mockWorkoutState.workoutProgress,
+    currentExerciseIndex: 0, elapsedSeconds: 10, nowMs: 11000, isPaused: false,
+  });
+  expect(snapshot).toMatchObject({ setNumber: 1, weight: 100 });
+  await workoutLiveActivityService.sync(snapshot);
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
+    currentExerciseId: "e1", currentSetId: "s1", setNumber: 1, weight: 100, canCompleteCurrentSet: true,
+  }), expect.any(String));
+});
+
+test("superset transitions update the Lock Screen to the selected partner and round", async () => {
+  mockWorkoutState.activeWorkoutDraft.exercises = ["a", "b"].map((id) => ({
+    id, name: id, supersetId: "pair", sets: [{ id: `${id}1` }, { id: `${id}2` }],
+  }));
+  await workoutLiveActivityService.sync(state());
+  mockWorkoutState.workoutProgress = { a: { sets: [{ id: "a1" }], completed: false } };
+  mockWorkoutState.currentExerciseIndex = 1;
+  await workoutLiveActivityService.sync(state(1));
+  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ currentExerciseId: "b", currentSetId: "b1" }));
+  mockWorkoutState.workoutProgress.b = { sets: [{ id: "b1" }], completed: false };
+  mockWorkoutState.currentExerciseIndex = 0;
+  await workoutLiveActivityService.sync(state(2));
+  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ currentExerciseId: "a", currentSetId: "a2", setNumber: 2 }));
+});
+
+test("completed exercises have no actionable set in either Lock Screen projection", async () => {
+  mockWorkoutState.workoutProgress = { e1: { sets: [{ id: "s1" }], completed: true } };
+  const snapshot = createWorkoutLiveActivityState({
+    workout: mockWorkoutState.activeWorkoutDraft, workoutProgress: mockWorkoutState.workoutProgress,
+    currentExerciseIndex: 0, elapsedSeconds: 0, nowMs: 1000, isPaused: false,
+  });
+  expect(snapshot.weight).toBeUndefined();
+  await workoutLiveActivityService.sync(snapshot);
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({ currentSetId: null, canCompleteCurrentSet: false }), expect.any(String));
 });
 test("missing native activity clears the stale reference and recovers once", async () => {
   await workoutLiveActivityService.sync(state());

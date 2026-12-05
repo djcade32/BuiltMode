@@ -1,28 +1,35 @@
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Progressbar from "@/components/ui/Progressbar";
 import ThemedButton from "@/components/ui/ThemedButton";
+import ActiveSupersetGroup from "@/components/workout/ActiveSupersetGroup";
 import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
+import CreateSupersetSheet from "@/components/workout/CreateSupersetSheet";
 import CurrentWorkoutCard from "@/components/workout/CurrentWorkoutCard";
 import ExerciseNoteSheet from "@/components/workout/ExerciseNoteSheet";
 import NextExerciseItem from "@/components/workout/NextExerciseItem";
 import { StopwatchDisplay } from "@/components/workout/StopwatchDisplay";
+import WorkoutKeyboardToolbar, {
+  WORKOUT_KEYBOARD_TOOLBAR_SPACE,
+} from "@/components/workout/WorkoutKeyboardToolbar";
 import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
-import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
 import { ACTIVE_WORKOUT_TOUR_TARGETS, activeWorkoutSteps } from "@/lib/tours/activeWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
-import { TourTarget } from "@wrack/react-native-tour-guide";
-import WorkoutKeyboardToolbar, { WORKOUT_KEYBOARD_TOOLBAR_SPACE } from "@/components/workout/WorkoutKeyboardToolbar";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
+import { getSupersetProgress, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
+import type { ActiveWorkoutEdit } from "@/stores/workout-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -74,10 +81,12 @@ const ActiveWorkout = () => {
     isLoggingWorkout,
     logWorkout,
     updateWorkout,
-    removeExerciseFromWorkoutProgress,
+    editActiveWorkout,
+    durationSetTimer,
     setIsWorkoutComplete,
     updateWorkoutProgress,
   } = useWorkoutStore();
+  const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
   const [isDropdownOpened, setIsDropdownOpened] = useState<boolean>(false);
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
@@ -95,6 +104,7 @@ const ActiveWorkout = () => {
   useFirstVisitTour(TOUR_IDS.activeWorkout, activeWorkoutSteps, {
     enabled:
       Boolean(activeWorkoutDraft?.exercises.length) &&
+      !supersetSourceId &&
       !isAddExerciseSheetOpen &&
       !isNotesSheetVisible &&
       !isWorkoutNoteSheetVisible,
@@ -220,25 +230,59 @@ const ActiveWorkout = () => {
 
   if (!activeWorkoutDraft) return null;
 
-  const handleExerciseCompleted = () => {
-    //TODO: Some of these conditions are not relevant. May need to be refactored
-    const exerciseLeftToComplete = activeWorkoutDraft.exercises.find((e) => {
-      if (workoutProgress && workoutProgress[e.id]) {
-        return workoutProgress[e.id].completed === false;
-      }
-
-      return true;
+  const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
+  const eligibleExercises = activeWorkoutDraft.exercises.filter(
+    (exercise) =>
+      !exercise.supersetId &&
+      !workoutProgress?.[exercise.id]?.sets.length &&
+      !workoutProgress?.[exercise.id]?.completed &&
+      !exercise.sets.some((set) => set.completed) &&
+      durationSetTimer?.exerciseId !== exercise.id,
+  );
+  const supersetSource = eligibleExercises.find((exercise) => exercise.id === supersetSourceId);
+  const currentExercise = activeWorkoutDraft.exercises[currentExerciseIndex];
+  const currentGroup = groups.find((group) =>
+    group.exercises.some((exercise) => exercise.id === currentExercise?.id),
+  );
+  const currentSupersetLabel =
+    currentGroup?.kind === "superset"
+      ? `${currentGroup.label}${currentGroup.exercises.findIndex((exercise) => exercise.id === currentExercise?.id) + 1}`
+      : undefined;
+  const canRemoveRound = (members: Exercise[]) =>
+    members[0].sets.length > 1 &&
+    members.every((exercise) => {
+      const last = exercise.sets[exercise.sets.length - 1];
+      return (
+        !last.completed &&
+        !workoutProgress?.[exercise.id]?.sets.some((set) => set.id === last.id) &&
+        !(durationSetTimer?.exerciseId === exercise.id && durationSetTimer.setId === last.id)
+      );
     });
 
-    const nextExerciseIndex = currentExerciseIndex + 1;
-    if (nextExerciseIndex >= activeWorkoutDraft.exercises.length && !exerciseLeftToComplete) {
-      return;
-    }
+  const upcomingExerciseIndex = getUpcomingExerciseIndex(
+    activeWorkoutDraft.exercises,
+    workoutProgress,
+    currentExerciseIndex,
+  );
 
-    setCurrentExerciseIndex(
-      nextExerciseIndex >= activeWorkoutDraft.exercises.length
-        ? activeWorkoutDraft.exercises.findIndex((e) => e.id === exerciseLeftToComplete?.id)
-        : nextExerciseIndex,
+  const handleRemoveRound = (supersetId: string) => {
+    Alert.alert("Remove Last Round?", "This removes the last set and its values from both exercises.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove Round", style: "destructive", onPress: () => runEdit({ kind: "removeRound", supersetId }) },
+    ]);
+  };
+  const handleDeleteGroup = (supersetId: string) => {
+    Alert.alert(
+      "Delete Both Exercises?",
+      "This removes both exercises, recorded sets, and any associated duration timer.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete Both",
+          style: "destructive",
+          onPress: () => runEdit({ kind: "deleteGroup", supersetId, confirmed: true }),
+        },
+      ],
     );
   };
 
@@ -251,14 +295,19 @@ const ActiveWorkout = () => {
 
       if (response) {
         // Lock-screen cleanup is optional and must not delay a saved workout.
-        void endWorkoutLiveActivity().catch((error) => console.warn("Unable to end Workout Live Activity:", error));
+        void endWorkoutLiveActivity().catch((error) =>
+          console.warn("Unable to end Workout Live Activity:", error),
+        );
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
         router.replace("/(protected)/workoutComplete");
       }
     } catch (error) {
       if (isRunning) start();
-      Alert.alert("Unable to complete workout", error instanceof Error ? error.message : "Your workout is still available. Please try again.");
+      Alert.alert(
+        "Unable to complete workout",
+        error instanceof Error ? error.message : "Your workout is still available. Please try again.",
+      );
     }
   };
 
@@ -279,25 +328,66 @@ const ActiveWorkout = () => {
     setIsWorkoutComplete(false);
   };
 
+  const runEdit = (edit: ActiveWorkoutEdit) => {
+    const error = editActiveWorkout(activeWorkoutDraft.sessionId, edit);
+    if (error) Alert.alert("Unable to Edit Workout", error);
+    return !error;
+  };
+
   const handleDeleteExercise = (exerciseId: string) => {
-    if (!user?.uid || !activeWorkoutDraft) return;
-    removeExerciseFromWorkoutProgress(exerciseId);
-    const updatedExercises = activeWorkoutDraft.exercises.filter((exercise) => exercise.id !== exerciseId);
-
-    updateWorkout({
-      sessionId: activeWorkoutDraft.sessionId,
-      uid: user.uid,
-      exercises: updatedExercises,
-    });
-
-    if (!workoutProgress) return null;
-
-    const isWorkoutComplete = Object.keys(workoutProgress).length === updatedExercises.length;
-    setIsWorkoutComplete(isWorkoutComplete);
+    const exercise = activeWorkoutDraft.exercises.find((item) => item.id === exerciseId);
+    const hasRecordedWork =
+      workoutProgress?.[exerciseId]?.sets.length ||
+      workoutProgress?.[exerciseId]?.completed ||
+      exercise?.sets.some((set) => set.completed) ||
+      durationSetTimer?.exerciseId === exerciseId;
+    if (hasRecordedWork) {
+      Alert.alert(
+        "Delete Exercise?",
+        "This removes the exercise and its recorded sets. Any timer on this exercise will be canceled.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: () => runEdit({ kind: "deleteExercise", exerciseId, confirmed: true }),
+          },
+        ],
+      );
+    } else runEdit({ kind: "deleteExercise", exerciseId });
   };
 
   const handleChangeMetricType = (exerciseId: string, metricType: ExerciseMetricType) => {
     if (!user?.uid || !activeWorkoutDraft) return;
+
+    const exercise = activeWorkoutDraft.exercises.find((item) => item.id === exerciseId);
+    if (exercise?.supersetId) {
+      if (
+        workoutProgress?.[exerciseId]?.sets.length ||
+        workoutProgress?.[exerciseId]?.completed ||
+        exercise.sets.some((set) => set.completed) ||
+        durationSetTimer?.exerciseId === exerciseId
+      ) {
+        Alert.alert(
+          "Metric Unavailable",
+          "A started exercise’s metric cannot be changed while it is in a superset.",
+        );
+        return;
+      }
+      Alert.alert(
+        "Change Metric?",
+        "This clears this exercise’s values while preserving the pair’s round count.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Change Metric",
+            style: "destructive",
+            onPress: () => runEdit({ kind: "changeMetric", exerciseId, metricType }),
+          },
+        ],
+      );
+      return;
+    }
 
     const updatedExercises = activeWorkoutDraft.exercises.map((exercise) => {
       if (exerciseId === exercise.id) {
@@ -393,84 +483,41 @@ const ActiveWorkout = () => {
 
   return (
     <View style={{ flex: 1 }}>
-    <KeyboardAvoidingView
-      style={{
-        flex: 1,
-        backgroundColor: Colors.background.primary,
-        position: "relative",
-      }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      {isDropdownOpened && (
-        <View
-          style={{
-            backgroundColor: Colors.background.primary,
-            opacity: 0.8,
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: 0,
-            right: 0,
-            zIndex: 100,
-          }}
-        />
-      )}
+      <KeyboardAvoidingView
+        style={{
+          flex: 1,
+          backgroundColor: Colors.background.primary,
+          position: "relative",
+        }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {isDropdownOpened && (
+          <View
+            style={{
+              backgroundColor: Colors.background.primary,
+              opacity: 0.8,
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 0,
+              right: 0,
+              zIndex: 100,
+            }}
+          />
+        )}
 
-      <ThemedView style={styles.container}>
-        <View
-          style={{
-            paddingHorizontal: 24,
-            gap: 12,
-            paddingBottom: 15,
-            borderBottomWidth: 1,
-            borderBottomColor: Colors.cardBorder,
-          }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <View style={{ gap: 3 }}>
-              <ThemedText
-                style={{
-                  fontFamily: Typography.family.secondary.regular,
-                  fontSize: 10,
-                  letterSpacing: 1,
-                  color: Colors.icon,
-                }}
-              >
-                ACTIVE WORKOUT
-              </ThemedText>
-              <ThemedText style={{ fontFamily: Typography.family.primary.bold, fontSize: 14 }}>
-                {displayWorkoutName}
-              </ThemedText>
-            </View>
-
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.timer} style={styles.tourTarget}>
-                <View style={styles.timeContainer}>
-                  <Animated.View
-                    style={[
-                      { height: 6, width: 6, borderRadius: 3, backgroundColor: Colors.accent.primary },
-                      animatedStyle,
-                    ]}
-                  />
-                  <StopwatchDisplay hours={hours} minutes={minutes} seconds={seconds} />
-                </View>
-              </TourTarget>
-              <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.headerMenu} style={styles.tourTarget}>
-                <DropdownMenu
-                  onClose={() => setIsDropdownOpened((prev) => !prev)}
-                  renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
-                  options={dropDownOptions}
-                  menuOptionsCustomStyles={{
-                    optionsContainer: { width: 125 },
-                  }}
-                  menuTriggerStyle={styles.iconContainer}
-                />
-              </TourTarget>
-            </View>
-          </View>
-          {activeWorkoutDraft.exercises.length ? (
-            <View style={{ gap: 5 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <ThemedView style={styles.container}>
+          <View
+            style={{
+              paddingHorizontal: 24,
+              gap: 12,
+              paddingBottom: 15,
+              borderBottomWidth: 1,
+              borderBottomColor: Colors.cardBorder,
+            }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <View style={{ gap: 3 }}>
                 <ThemedText
                   style={{
                     fontFamily: Typography.family.secondary.regular,
@@ -479,241 +526,329 @@ const ActiveWorkout = () => {
                     color: Colors.icon,
                   }}
                 >
-                  PROGRESS
+                  ACTIVE WORKOUT
                 </ThemedText>
-                <ThemedText
-                  style={{
-                    fontFamily: Typography.family.secondary.semibold,
-                    fontSize: 10,
-                    color: Colors.accent.primary,
-                  }}
-                >
-                  {completedExercises} / {activeWorkoutDraft.exercises.length} Exercises
+                <ThemedText style={{ fontFamily: Typography.family.primary.bold, fontSize: 14 }}>
+                  {displayWorkoutName}
                 </ThemedText>
               </View>
 
-              <View>
-                <Progressbar percentage={(completedExercises / activeWorkoutDraft.exercises.length) * 100} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.timer} style={styles.tourTarget}>
+                  <View style={styles.timeContainer}>
+                    <Animated.View
+                      style={[
+                        { height: 6, width: 6, borderRadius: 3, backgroundColor: Colors.accent.primary },
+                        animatedStyle,
+                      ]}
+                    />
+                    <StopwatchDisplay hours={hours} minutes={minutes} seconds={seconds} />
+                  </View>
+                </TourTarget>
+                <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.headerMenu} style={styles.tourTarget}>
+                  <DropdownMenu
+                    onClose={() => setIsDropdownOpened((prev) => !prev)}
+                    renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+                    options={dropDownOptions}
+                    menuOptionsCustomStyles={{
+                      optionsContainer: { width: 125 },
+                    }}
+                    menuTriggerStyle={styles.iconContainer}
+                  />
+                </TourTarget>
               </View>
             </View>
-          ) : null}
-        </View>
-        <ScrollView showsVerticalScrollIndicator={false} ref={scrollViewRef}
-          contentContainerStyle={{ paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE }}
-          keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-          onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
-          scrollEventThrottle={16}>
-          <View style={styles.exercisesContainer}>
-            {workoutNotes ? (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.workoutNotePreviewCard}
-                onPress={() => setIsWorkoutNoteSheetVisible(true)}
-              >
-                <View style={styles.workoutNotePreviewIcon}>
-                  <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
-                </View>
-
-                <View style={styles.workoutNotePreviewCopy}>
-                  <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
-                  <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
-                </View>
-              </TouchableOpacity>
-            ) : null}
-
-            {activeWorkoutDraft.exercises[currentExerciseIndex] && (
-              <CurrentWorkoutCard
-                exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
-                index={currentExerciseIndex + 1}
-                onExerciseComplete={handleExerciseCompleted}
-                setIsNotesSheetVisible={setIsNotesSheetVisible}
-                onDeleteExercise={handleDeleteExercise}
-                onChangeExerciseUnit={handleChangeExerciseUnit}
-                onChangeMetricType={handleChangeMetricType}
-                scrollToTop={() => scrollViewRef.current?.scrollTo({ y: 0, animated: true })}
-              />
-            )}
-
             {activeWorkoutDraft.exercises.length ? (
-              <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.allExercises} style={styles.allExercisesTourTarget}>
+              <View style={{ gap: 5 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <ThemedText
+                    style={{
+                      fontFamily: Typography.family.secondary.regular,
+                      fontSize: 10,
+                      letterSpacing: 1,
+                      color: Colors.icon,
+                    }}
+                  >
+                    PROGRESS
+                  </ThemedText>
+                  <ThemedText
+                    style={{
+                      fontFamily: Typography.family.secondary.semibold,
+                      fontSize: 10,
+                      color: Colors.accent.primary,
+                    }}
+                  >
+                    {completedExercises} / {activeWorkoutDraft.exercises.length} Exercises
+                  </ThemedText>
+                </View>
+
+                <View>
+                  <Progressbar percentage={(completedExercises / activeWorkoutDraft.exercises.length) * 100} />
+                </View>
+              </View>
+            ) : null}
+          </View>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            ref={scrollViewRef}
+            contentContainerStyle={{ paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
+            scrollEventThrottle={16}
+          >
+            <View style={styles.exercisesContainer}>
+              {workoutNotes ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={styles.workoutNotePreviewCard}
+                  onPress={() => setIsWorkoutNoteSheetVisible(true)}
+                >
+                  <View style={styles.workoutNotePreviewIcon}>
+                    <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
+                  </View>
+
+                  <View style={styles.workoutNotePreviewCopy}>
+                    <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
+                    <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
+                  </View>
+                </TouchableOpacity>
+              ) : null}
+
+              {activeWorkoutDraft.exercises[currentExerciseIndex] && (
+                <CurrentWorkoutCard
+                  exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
+                  index={currentExerciseIndex + 1}
+                  supersetLabel={currentSupersetLabel}
+                  onCreateSuperset={
+                    eligibleExercises.some((exercise) => exercise.id === currentExercise?.id)
+                      ? () => setSupersetSourceId(currentExercise.id)
+                      : undefined
+                  }
+                  onAddRound={
+                    currentExercise?.supersetId
+                      ? () => runEdit({ kind: "addRound", supersetId: currentExercise.supersetId! })
+                      : undefined
+                  }
+                  setIsNotesSheetVisible={setIsNotesSheetVisible}
+                  onDeleteExercise={handleDeleteExercise}
+                  onChangeExerciseUnit={handleChangeExerciseUnit}
+                  onChangeMetricType={handleChangeMetricType}
+                  scrollToTop={() => scrollViewRef.current?.scrollTo({ y: 0, animated: true })}
+                />
+              )}
+
+              {activeWorkoutDraft.exercises.length ? (
+                <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.allExercises} style={styles.allExercisesTourTarget}>
+                  <View
+                    style={{
+                      backgroundColor: Colors.background.secondary,
+                      borderWidth: 2,
+                      borderColor: Colors.inputBorder,
+                      borderRadius: 16,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        paddingHorizontal: 20,
+                        paddingVertical: 16,
+                        borderBottomColor: Colors.inputBorder,
+                        borderBottomWidth: 1,
+                      }}
+                    >
+                      <ThemedText
+                        style={{
+                          fontFamily: Typography.family.secondary.regular,
+                          fontSize: 12,
+                          color: Colors.icon,
+                          letterSpacing: 1,
+                        }}
+                      >
+                        ALL EXERCISES
+                      </ThemedText>
+
+                      <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.addExercise} style={styles.tourTarget}>
+                        <TouchableOpacity
+                          style={{ flexDirection: "row", gap: 3, alignItems: "center" }}
+                          hitSlop={15}
+                          onPress={handleOpenAddExerciseSheet}
+                        >
+                          <Entypo name="plus" size={12} color={Colors.accent.primary} />
+                          <ThemedText
+                            style={{
+                              fontFamily: Typography.family.secondary.regular,
+                              fontSize: 12,
+                              color: Colors.accent.primary,
+                              letterSpacing: 1,
+                            }}
+                          >
+                            EXERCISE
+                          </ThemedText>
+                        </TouchableOpacity>
+                      </TourTarget>
+                    </View>
+                    <View>
+                      {groups.map((group) => {
+                        const rows = group.exercises.map((exercise, memberIndex) => {
+                          const index = activeWorkoutDraft.exercises.findIndex((item) => item.id === exercise.id);
+                          return (
+                            <NextExerciseItem
+                              key={exercise.id}
+                              exercise={exercise}
+                              supersetLabel={
+                                group.kind === "superset" ? `${group.label}${memberIndex + 1}` : undefined
+                              }
+                              onCreateSuperset={
+                                eligibleExercises.some((item) => item.id === exercise.id)
+                                  ? () => setSupersetSourceId(exercise.id)
+                                  : undefined
+                              }
+                              setsCompleted={workoutProgress?.[exercise.id]?.sets.length ?? 0}
+                              onDeleteExercise={handleDeleteExercise}
+                              index={index + 1}
+                              isNext={index === upcomingExerciseIndex && index !== currentExerciseIndex}
+                              isActive={currentExerciseIndex === index}
+                              isCompleted={!!workoutProgress?.[exercise.id]?.completed}
+                              onPress={() => setCurrentExerciseIndex(index)}
+                              isLastExercise={
+                                group.kind === "superset"
+                                  ? false
+                                  : exercise.id === groups[groups.length - 1].exercises[0].id
+                              }
+                            />
+                          );
+                        });
+                        if (group.kind === "exercise") return <View key={group.id}>{rows}</View>;
+                        const progress = getSupersetProgress(group.exercises, workoutProgress);
+                        return (
+                          <ActiveSupersetGroup
+                            key={group.id}
+                            label={group.label}
+                            {...progress}
+                            canRemoveRound={canRemoveRound(group.exercises)}
+                            onRemoveRound={() => handleRemoveRound(group.supersetId)}
+                            onSeparate={() => runEdit({ kind: "separate", supersetId: group.supersetId })}
+                            onDelete={() => handleDeleteGroup(group.supersetId)}
+                          >
+                            {rows}
+                          </ActiveSupersetGroup>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </TourTarget>
+              ) : (
                 <View
                   style={{
-                    backgroundColor: Colors.background.secondary,
-                    borderWidth: 2,
-                    borderColor: Colors.inputBorder,
                     borderRadius: 16,
-                    overflow: "hidden",
+                    borderColor: Colors.accent.primary,
+                    alignItems: "center",
+                    paddingVertical: 16,
+                    paddingHorizontal: 24,
+                    gap: 15,
                   }}
                 >
                   <View
                     style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingHorizontal: 20,
-                      paddingVertical: 16,
-                      borderBottomColor: Colors.inputBorder,
-                      borderBottomWidth: 1,
+                      width: 48,
+                      height: 48,
+                      borderRadius: 24,
+                      backgroundColor: Colors.background.secondary,
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                   >
+                    <FontAwesome5 name="dumbbell" size={18} color={Colors.accent.primary} />
+                  </View>
+                  <View style={{ gap: 5 }}>
                     <ThemedText
-                      style={{
-                        fontFamily: Typography.family.secondary.regular,
-                        fontSize: 12,
-                        color: Colors.icon,
-                        letterSpacing: 1,
-                      }}
+                      style={{ fontFamily: Typography.family.primary.bold, fontSize: 20, textAlign: "center" }}
                     >
-                      ALL EXERCISES
+                      No exercises yet.
                     </ThemedText>
-
-                    <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.addExercise} style={styles.tourTarget}>
-                      <TouchableOpacity
-                        style={{ flexDirection: "row", gap: 3, alignItems: "center" }}
-                        hitSlop={15}
-                        onPress={handleOpenAddExerciseSheet}
-                      >
-                        <Entypo name="plus" size={12} color={Colors.accent.primary} />
-                        <ThemedText
-                          style={{
-                            fontFamily: Typography.family.secondary.regular,
-                            fontSize: 12,
-                            color: Colors.accent.primary,
-                            letterSpacing: 1,
-                          }}
-                        >
-                          EXERCISE
-                        </ThemedText>
-                      </TouchableOpacity>
-                    </TourTarget>
+                    <ThemedText style={{ color: Colors.icon, fontSize: 12, textAlign: "center" }}>
+                      Add exercises as you go
+                    </ThemedText>
                   </View>
-                  <View>
-                    {activeWorkoutDraft.exercises.map((exercise) => {
-                      const index = activeWorkoutDraft.exercises.findIndex((e) => e.id === exercise.id);
 
-                      const isCompleted = !!(
-                        workoutProgress &&
-                        workoutProgress[exercise.id] &&
-                        workoutProgress[exercise.id].completed
-                      );
-
-                      const setsCompleted =
-                        workoutProgress && workoutProgress[exercise.id]
-                          ? workoutProgress[exercise.id].sets.length
-                          : 0;
-
-                      return (
-                        <NextExerciseItem
-                          key={exercise.id}
-                          exercise={exercise}
-                          setsCompleted={setsCompleted}
-                          onDeleteExercise={handleDeleteExercise}
-                          index={index + 1}
-                          isNext={index - 1 === currentExerciseIndex}
-                          isActive={currentExerciseIndex === index}
-                          isCompleted={isCompleted}
-                          onPress={() => setCurrentExerciseIndex(index)}
-                          isLastExercise={index === activeWorkoutDraft.exercises.length - 1}
-                        />
-                      );
-                    })}
-                  </View>
-                </View>
-              </TourTarget>
-            ) : (
-              <View
-                style={{
-                  borderRadius: 16,
-                  borderColor: Colors.accent.primary,
-                  alignItems: "center",
-                  paddingVertical: 16,
-                  paddingHorizontal: 24,
-                  gap: 15,
-                }}
-              >
-                <View
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 24,
-                    backgroundColor: Colors.background.secondary,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <FontAwesome5 name="dumbbell" size={18} color={Colors.accent.primary} />
-                </View>
-                <View style={{ gap: 5 }}>
-                  <ThemedText
-                    style={{ fontFamily: Typography.family.primary.bold, fontSize: 20, textAlign: "center" }}
+                  <TouchableOpacity
+                    style={{
+                      flexDirection: "row",
+                      gap: 5,
+                      borderColor: Colors.accent.primary,
+                      borderWidth: 1,
+                      borderRadius: Border.radius.md,
+                      paddingVertical: 12,
+                      width: "100%",
+                      justifyContent: "center",
+                      alignItems: "center",
+                    }}
+                    onPress={handleOpenAddExerciseSheet}
                   >
-                    No exercises yet.
-                  </ThemedText>
-                  <ThemedText style={{ color: Colors.icon, fontSize: 12, textAlign: "center" }}>
-                    Add exercises as you go
-                  </ThemedText>
+                    <Entypo name="plus" size={12} color={Colors.accent.primary} />
+                    <ThemedText style={{ color: Colors.accent.primary, fontSize: 12 }}>Add Exercise</ThemedText>
+                  </TouchableOpacity>
                 </View>
+              )}
 
-                <TouchableOpacity
-                  style={{
-                    flexDirection: "row",
-                    gap: 5,
-                    borderColor: Colors.accent.primary,
-                    borderWidth: 1,
-                    borderRadius: Border.radius.md,
-                    paddingVertical: 12,
-                    width: "100%",
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                  onPress={handleOpenAddExerciseSheet}
-                >
-                  <Entypo name="plus" size={12} color={Colors.accent.primary} />
-                  <ThemedText style={{ color: Colors.accent.primary, fontSize: 12 }}>Add Exercise</ThemedText>
-                </TouchableOpacity>
+              <View style={styles.footerContainer}>
+                <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeWorkout} style={styles.tourTarget}>
+                  <ThemedButton
+                    testID="complete-workout-button"
+                    title="COMPLETE WORKOUT"
+                    onPress={handleCompleteWorkout}
+                    disabled={!isWorkoutComplete || isLoggingWorkout}
+                    isLoading={isLoggingWorkout}
+                  />
+                </TourTarget>
               </View>
-            )}
-
-            <View style={styles.footerContainer}>
-              <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeWorkout} style={styles.tourTarget}>
-                <ThemedButton
-                  testID="complete-workout-button"
-                  title="COMPLETE WORKOUT"
-                  onPress={handleCompleteWorkout}
-                  disabled={!isWorkoutComplete || isLoggingWorkout}
-                  isLoading={isLoggingWorkout}
-                />
-              </TourTarget>
             </View>
-          </View>
-        </ScrollView>
-      </ThemedView>
+          </ScrollView>
+        </ThemedView>
 
-      {activeWorkoutDraft.exercises[currentExerciseIndex] && (
-        <ExerciseNoteSheet
-          visible={isNotesSheetVisible}
-          name={activeWorkoutDraft.exercises[currentExerciseIndex].name}
-          initialValue={activeWorkoutDraft.exercises[currentExerciseIndex].notes}
-          onClose={() => setIsNotesSheetVisible(false)}
-          onSave={(note) => handleChangeExerciseNotes(note, activeWorkoutDraft.exercises[currentExerciseIndex].id)}
+        {supersetSource && (
+          <CreateSupersetSheet
+            firstExercise={supersetSource}
+            exercises={eligibleExercises}
+            emptyMessage="Only ungrouped exercises with no completed sets or duration timer can be paired. Add another exercise outside this picker if needed."
+            onClose={() => setSupersetSourceId(null)}
+            onCreate={(partnerId, fillMissingSets) => {
+              if (runEdit({ kind: "pair", firstId: supersetSource.id, secondId: partnerId, fillMissingSets }))
+                setSupersetSourceId(null);
+            }}
+          />
+        )}
+        {activeWorkoutDraft.exercises[currentExerciseIndex] && (
+          <ExerciseNoteSheet
+            visible={isNotesSheetVisible}
+            name={activeWorkoutDraft.exercises[currentExerciseIndex].name}
+            initialValue={activeWorkoutDraft.exercises[currentExerciseIndex].notes}
+            onClose={() => setIsNotesSheetVisible(false)}
+            onSave={(note) =>
+              handleChangeExerciseNotes(note, activeWorkoutDraft.exercises[currentExerciseIndex].id)
+            }
+          />
+        )}
+
+        <AddExerciseSheet
+          visible={isAddExerciseSheetOpen}
+          onClose={() => {
+            setIsAddExerciseSheetOpen(false);
+          }}
+          onAdd={handleAddExercises}
         />
-      )}
-
-      <AddExerciseSheet
-        visible={isAddExerciseSheetOpen}
-        onClose={() => {
-          setIsAddExerciseSheetOpen(false);
-        }}
-        onAdd={handleAddExercises}
-      />
-      <WorkoutNoteSheet
-        visible={isWorkoutNoteSheetVisible}
-        workoutName={displayWorkoutName}
-        initialValue={workoutNotes}
-        onClose={() => setIsWorkoutNoteSheetVisible(false)}
-        onSave={handleChangeWorkoutNotes}
-      />
-    </KeyboardAvoidingView>
-    <WorkoutKeyboardToolbar />
+        <WorkoutNoteSheet
+          visible={isWorkoutNoteSheetVisible}
+          workoutName={displayWorkoutName}
+          initialValue={workoutNotes}
+          onClose={() => setIsWorkoutNoteSheetVisible(false)}
+          onSave={handleChangeWorkoutNotes}
+        />
+      </KeyboardAvoidingView>
+      <WorkoutKeyboardToolbar />
     </View>
   );
 };

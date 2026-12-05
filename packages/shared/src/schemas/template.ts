@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { exerciseSchema, workoutTypeSchema } from "./workout.js";
+import { workoutExercisesSchema, workoutTypeSchema } from "./workout.js";
 
 export const saveAsTemplateRequestSchema = z.object({
   overwriteTemplateId: z.string().trim().min(1).max(1500).regex(/^[^/]+$/).optional(),
   id: z.string().min(1),
   workoutType: workoutTypeSchema.optional(),
   notes: z.string().trim().max(1000).optional(),
-  exercises: z.array(exerciseSchema),
+  exercises: workoutExercisesSchema,
   name: z.string().trim().max(100),
 });
 
@@ -14,7 +14,7 @@ export const saveAsTemplateResponseSchema = z.object({
   id: z.string().min(1),
   workoutType: workoutTypeSchema.optional(),
   notes: z.string().trim().max(1000).optional(),
-  exercises: z.array(exerciseSchema),
+  exercises: workoutExercisesSchema,
   name: z.string().trim().max(100),
 });
 
