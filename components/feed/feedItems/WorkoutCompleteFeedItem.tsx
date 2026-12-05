@@ -91,13 +91,37 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
   // Render directly so parent updates preserve the summary’s native text views.
   const renderWorkoutSummary = (overlay = false) => (
     <View style={overlay ? styles.overlayWorkoutContent : styles.workoutContent}>
-      <ThemedText
-        style={overlay ? styles.overlayWorkoutName : styles.workoutName}
-        numberOfLines={2}
-        ellipsizeMode="tail"
-      >
-        {workoutName}
-      </ThemedText>
+      <View style={styles.workoutTitleRow}>
+        <ThemedText
+          style={[overlay ? styles.overlayWorkoutName : styles.workoutName, styles.workoutTitleText]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {workoutName}
+        </ThemedText>
+        {(targetMet || isPractice) && (
+          <View
+            style={[
+              styles.targetMetContainer,
+              {
+                backgroundColor: isPractice ? "#4a6c8c3a" : "#c6a34a38",
+                borderColor: isPractice ? Colors.accent.secondary : Colors.accent.primary,
+              },
+            ]}
+          >
+            <ThemedText
+              style={[
+                styles.targetMetText,
+                {
+                  color: isPractice ? Colors.accent.secondary : Colors.accent.primary,
+                },
+              ]}
+            >
+              {isPractice ? "PRACTICE WEEK" : "TARGET MET"}
+            </ThemedText>
+          </View>
+        )}
+      </View>
 
       <View style={styles.workoutStats}>
         <View style={[styles.workoutStatContainer, overlay && styles.overlayWorkoutStatContainer]}>
@@ -188,29 +212,6 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
                   {resolvedActorDisplayName}
                 </ThemedText>
               </TouchableOpacity>
-
-              {(targetMet || isPractice) && (
-                <View
-                  style={[
-                    styles.targetMetContainer,
-                    {
-                      backgroundColor: isPractice ? "#4a6c8c3a" : "#c6a34a38",
-                      borderColor: isPractice ? Colors.accent.secondary : Colors.accent.primary,
-                    },
-                  ]}
-                >
-                  <ThemedText
-                    style={[
-                      styles.targetMetText,
-                      {
-                        color: isPractice ? Colors.accent.secondary : Colors.accent.primary,
-                      },
-                    ]}
-                  >
-                    {isPractice ? "PRACTICE WEEK" : "TARGET MET"}
-                  </ThemedText>
-                </View>
-              )}
             </View>
 
             <View style={styles.metaRow}>
@@ -425,6 +426,7 @@ const styles = StyleSheet.create({
   },
 
   targetMetContainer: {
+    flexShrink: 0,
     paddingVertical: 2,
     paddingHorizontal: 8,
     borderRadius: 9999,
@@ -468,6 +470,17 @@ const styles = StyleSheet.create({
     right: 7,
     bottom: 14,
     zIndex: 2,
+  },
+
+  workoutTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  workoutTitleText: {
+    flex: 1,
+    minWidth: 0,
   },
 
   workoutName: {
