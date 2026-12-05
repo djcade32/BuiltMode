@@ -5,6 +5,16 @@ export type WorkoutProgressSnapshot = Record<string, {
   completed: boolean;
 }> | null | undefined;
 
+export function getSupersetProgress(exercises: readonly Exercise[], progress: WorkoutProgressSnapshot) {
+  const totalRounds = exercises[0]?.sets.length ?? 0;
+  if (exercises.length !== 2) return { totalRounds: 0, completedRounds: 0 };
+  const completed = exercises.map((exercise) => new Set((progress?.[exercise.id]?.sets ?? []).flatMap((set) =>
+    set !== null && typeof set === "object" && "id" in set && typeof set.id === "string" ? [set.id] : [])));
+  const completedRounds = exercises[0].sets.filter((set, index) => completed[0].has(set.id)
+    && completed[1].has(exercises[1].sets[index]?.id)).length;
+  return { totalRounds, completedRounds };
+}
+
 /** Set IDs, rather than counts, keep selection correct after edits or restored progress. */
 export function getCurrentSetIndex(exercise: Exercise | undefined, progress: WorkoutProgressSnapshot): number {
   if (!exercise || progress?.[exercise.id]?.completed) return -1;

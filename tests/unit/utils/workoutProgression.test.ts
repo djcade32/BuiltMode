@@ -1,10 +1,19 @@
-import { getCurrentSetIndex, getNextExerciseIndex, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
+import { getCurrentSetIndex, getNextExerciseIndex, getUpcomingExerciseIndex, getSupersetProgress } from "@/lib/utils/workoutProgression";
 import { makeExercise } from "../../test-utils/workout-fixtures";
 
 const exercises = ["a", "b", "c"].map((id, index) => makeExercise({
   id, supersetId: index < 2 ? "pair" : undefined,
   sets: [{ id: `${id}1` }, { id: `${id}2` }],
 }));
+
+test("counts only corresponding completed sets as rounds, including out-of-order progress", () => {
+  expect(getSupersetProgress(exercises.slice(0, 2), {
+    a: { sets: [{ id: "a1" }], completed: false }, b: { sets: [{ id: "b2" }], completed: false },
+  })).toEqual({ totalRounds: 2, completedRounds: 0 });
+  expect(getSupersetProgress(exercises.slice(0, 2), {
+    a: { sets: [{ id: "a2" }, { id: "obsolete" }], completed: false }, b: { sets: [{ id: "b2" }], completed: false },
+  })).toEqual({ totalRounds: 2, completedRounds: 1 });
+});
 
 test("selects sets by ID even with out-of-order or obsolete progress", () => {
   expect(getCurrentSetIndex(exercises[0], { a: { sets: [{ id: "a2" }, { id: "deleted" }], completed: false } })).toBe(0);

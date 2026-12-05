@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from "uuid";
 import { mmkvStorage } from "@/stores/mmkv-storage-wrapper";
 import { cancelDurationTimerNotification } from "@/services/notification-service";
 import { useAppVersionStore } from "@/stores/app-version-store";
@@ -296,4 +297,120 @@ test("required update prevents a new session but allows the existing workout to 
   useWorkoutStore.getState().startWorkout({ name: "New", sessionId: "new", uid: "u1", exercises: [], workoutType: "strength" });
   expect(useWorkoutStore.getState().activeWorkoutDraft).toBeNull();
   useAppVersionStore.setState({ policies: {} });
+});
+
+
+describe("active superset editing", () => {
+  const timer = { exerciseId: "a", setId: "a2", status: "paused" as const, startedAtMs: null,
+    expiresAtMs: null, durationSeconds: 30, pausedRemainingSeconds: 20, notificationId: "timer-note" };
+  const edit = (action: Parameters<ReturnType<typeof useWorkoutStore.getState>["editActiveWorkout"]>[1]) =>
+    useWorkoutStore.getState().editActiveWorkout("session-1", action);
+  const pair = () => edit({ kind: "pair", firstId: "a", secondId: "b", fillMissingSets: false });
+  const groupId = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises.find((exercise) => exercise.id === "a")!.supersetId!;
+  beforeEach(() => {
+    resetWorkoutStore();
+    jest.clearAllMocks();
+    let nextId = 0;
+    jest.mocked(uuidv4).mockImplementation(() => `edit-${nextId++}` as any);
+    useWorkoutStore.setState({ durationSetTimer: null, activeWorkoutDraft: { ...makeActiveWorkoutDraft(), notes: "Keep workout note",
+      exercises: ["a", "c", "b"].map((id) => ({ ...makeExercises()[0], id, notes: `Note ${id}`,
+        sets: [{ id: `${id}1`, weight: 10 }, { id: `${id}2`, weight: 20 }] })) } });
+  });
+
+  test("pairing preserves selected identity, notes, and unrelated progress", () => {
+    useWorkoutStore.setState({ currentExerciseIndex: 2, workoutProgress: { c: { sets: [{ id: "c1" }], completed: false } } });
+    expect(pair()).toBeNull();
+    const state = useWorkoutStore.getState();
+    expect(state.activeWorkoutDraft?.exercises.map((exercise) => exercise.id)).toEqual(["a", "b", "c"]);
+    expect(state.currentExerciseIndex).toBe(1);
+    expect(state.activeWorkoutDraft?.notes).toBe("Keep workout note");
+    expect(state.workoutProgress?.c.sets).toEqual([{ id: "c1" }]);
+  });
+
+  test.each(["progress", "timer"])("rejects pairing when a member gains %s before confirmation", (restriction) => {
+    if (restriction === "progress") useWorkoutStore.setState({ workoutProgress: { b: { sets: [{ id: "b1" }], completed: false } } });
+    else useWorkoutStore.setState({ durationSetTimer: { ...timer, exerciseId: "b", setId: "b1" } });
+    const before = useWorkoutStore.getState();
+    expect(pair()).toMatch(/no completed sets or duration timer/);
+    expect(useWorkoutStore.getState()).toBe(before);
+  });
+
+  test("adding rounds reopens completed members and removing unused rounds recomputes completion", () => {
+    pair();
+    const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+    useWorkoutStore.setState({ isWorkoutComplete: true,
+      workoutProgress: Object.fromEntries(draft.exercises.map((exercise) => [exercise.id, { sets: exercise.sets, completed: true }])) });
+    expect(edit({ kind: "addRound", supersetId: groupId() })).toBeNull();
+    expect(useWorkoutStore.getState().isWorkoutComplete).toBe(false);
+    expect(useWorkoutStore.getState().workoutProgress?.a.completed).toBe(false);
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].sets).toHaveLength(3);
+    expect(edit({ kind: "removeRound", supersetId: groupId() })).toBeNull();
+    expect(useWorkoutStore.getState().isWorkoutComplete).toBe(true);
+  });
+
+  test.each(["progress", "timer"])("last-round removal protects %s", (restriction) => {
+    pair();
+    if (restriction === "progress") useWorkoutStore.setState({ workoutProgress: { b: { sets: [{ id: "b2" }], completed: false } } });
+    else useWorkoutStore.setState({ durationSetTimer: timer });
+    const before = useWorkoutStore.getState();
+    expect(edit({ kind: "removeRound", supersetId: groupId() })).toMatch(/cannot be removed/);
+    expect(useWorkoutStore.getState()).toBe(before);
+  });
+
+  test("separating retains progress and an attached timer", () => {
+    pair();
+    useWorkoutStore.setState({ durationSetTimer: timer, workoutProgress: { a: { sets: [{ id: "a1", weight: 10 }], completed: false } } });
+    expect(edit({ kind: "separate", supersetId: groupId() })).toBeNull();
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises.every((exercise) => !exercise.supersetId)).toBe(true);
+    expect(useWorkoutStore.getState().workoutProgress?.a.sets).toEqual([{ id: "a1", weight: 10 }]);
+    expect(useWorkoutStore.getState().durationSetTimer).toEqual(timer);
+    expect(cancelDurationTimerNotification).not.toHaveBeenCalled();
+  });
+
+  test("deleting a member requires confirmation and preserves the surviving partner", () => {
+    pair();
+    useWorkoutStore.setState({ currentExerciseIndex: 1, durationSetTimer: timer,
+      workoutProgress: { a: { sets: [{ id: "a1" }], completed: false }, b: { sets: [{ id: "b1" }], completed: false } } });
+    expect(edit({ kind: "deleteExercise", exerciseId: "a" })).toMatch(/Confirm/);
+    expect(edit({ kind: "deleteExercise", exerciseId: "a", confirmed: true })).toBeNull();
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0]).toMatchObject({ id: "b", notes: "Note b" });
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].supersetId).toBeUndefined();
+    expect(useWorkoutStore.getState().workoutProgress?.b.sets).toEqual([{ id: "b1" }]);
+    expect(useWorkoutStore.getState().workoutProgress?.a).toBeUndefined();
+    expect(useWorkoutStore.getState().durationSetTimer).toBeNull();
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("timer-note");
+  });
+
+  test("group deletion retains unrelated timers and keeps selection valid", () => {
+    pair();
+    useWorkoutStore.setState({ durationSetTimer: { ...timer, exerciseId: "c", setId: "c1" } });
+    const id = groupId();
+    expect(edit({ kind: "deleteGroup", supersetId: id })).toMatch(/Confirm/);
+    expect(edit({ kind: "deleteGroup", supersetId: id, confirmed: true })).toBeNull();
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises.map((exercise) => exercise.id)).toEqual(["c"]);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
+    expect(useWorkoutStore.getState().durationSetTimer?.exerciseId).toBe("c");
+    expect(cancelDurationTimerNotification).not.toHaveBeenCalled();
+  });
+
+  test("metric changes preserve round count and reject recorded progress or timers", () => {
+    pair();
+    expect(edit({ kind: "changeMetric", exerciseId: "a", metricType: "duration" })).toBeNull();
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].sets).toHaveLength(2);
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[1].sets[0].weight).toBe(10);
+    useWorkoutStore.setState({ workoutProgress: { a: { sets: [useWorkoutStore.getState().activeWorkoutDraft!.exercises[0].sets[0]], completed: false } } });
+    expect(edit({ kind: "changeMetric", exerciseId: "a", metricType: "distance" })).toMatch(/cannot be changed/);
+    useWorkoutStore.setState({ durationSetTimer: { ...timer, exerciseId: "b", setId: "b1" } });
+    expect(edit({ kind: "changeMetric", exerciseId: "b", metricType: "distance" })).toMatch(/cannot be changed/);
+  });
+
+  test("rejects stale sessions, finishing sessions, and edits during saving", () => {
+    const action = { kind: "pair" as const, firstId: "a", secondId: "b", fillMissingSets: false };
+    expect(useWorkoutStore.getState().editActiveWorkout("old-session", action)).toMatch(/no longer/);
+    useWorkoutStore.setState({ isLoggingWorkout: true });
+    expect(edit(action)).toMatch(/no longer/);
+    useWorkoutStore.setState({ isLoggingWorkout: false, activeWorkoutDraft: { ...useWorkoutStore.getState().activeWorkoutDraft!, status: "finishing" } });
+    expect(edit(action)).toMatch(/no longer/);
+  });
 });

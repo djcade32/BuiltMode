@@ -8,6 +8,8 @@ import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
 
 type Props = {
   index: number;
+  supersetLabel?: string;
+  onCreateSuperset?: () => void;
   exercise: Exercise;
   setsCompleted: number;
   onDeleteExercise: (exerciseId: string) => void;
@@ -20,6 +22,8 @@ type Props = {
 
 const NextExerciseItem = ({
   index,
+  supersetLabel,
+  onCreateSuperset,
   exercise,
   setsCompleted,
   onDeleteExercise,
@@ -54,6 +58,7 @@ const NextExerciseItem = ({
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
+      ...(!exercise.supersetId && onCreateSuperset ? [{ text: "Create Superset", onSelect: onCreateSuperset }] : []),
       {
         onSelect: () => onDeleteExercise(exercise.id),
         text: "Delete Exercise",
@@ -61,7 +66,7 @@ const NextExerciseItem = ({
         menuOptionCustomStyles: { optionText: { color: Colors.error } },
       },
     ],
-    [exercise, onDeleteExercise],
+    [exercise, onDeleteExercise, onCreateSuperset],
   );
   return (
     <TouchableOpacity
@@ -87,7 +92,7 @@ const NextExerciseItem = ({
         <ThemedText
           style={{ ...styles.listNumText, color: isActive ? Colors.background.secondary : Colors.text.primary }}
         >
-          {index}
+          {supersetLabel ?? index}
         </ThemedText>
       </View>
       <View style={{ flex: 1 }}>

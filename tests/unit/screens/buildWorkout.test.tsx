@@ -125,7 +125,7 @@ describe("BuildWorkout", () => {
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
     fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
-    fireEvent.press(view.getByText("CREATE SUPERSET"));
+    fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
     expect(view.getByText("SUPERSET A")).toBeTruthy();
     expect(view.getByText("A1")).toBeTruthy();
     expect(view.getByText("A2")).toBeTruthy();
@@ -144,7 +144,7 @@ describe("BuildWorkout", () => {
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
     fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
-    fireEvent.press(view.getByText("Cancel"));
+    fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
     fireEvent.press(view.getByText("COMPLETE BUILD"));
     expect(savedExercises()).toEqual(original);
   });
