@@ -9,9 +9,10 @@ import { StyleSheet, View } from "react-native";
 type Props = {
   exercise: Exercise;
   showNotes: boolean;
+  supersetLabel?: string;
 };
 
-const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props) => {
+const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel }: Props) => {
   const { name, metricType, notes, units } = exercise;
 
   const SetItem = ({ set, order, type }: { set: ExerciseSet; order: number; type: ExerciseMetricType }) => {
@@ -21,13 +22,14 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props)
     if (type === "reps_only") {
       return (
         <View style={styles.exerciseSetContainer}>
-          <ThemedText style={styles.setText}>Round {order}</ThemedText>
+          <ThemedText style={styles.setText}>{supersetLabel ? "Set" : "Round"} {order}</ThemedText>
           <ThemedText style={styles.setWeightText}>{formatNumber(set.reps, " reps")}</ThemedText>
         </View>
       );
     } else if (type === "distance") {
       return (
         <View>
+          {supersetLabel && <ThemedText style={styles.setText}>Set {order}</ThemedText>}
           {set.durationSec !== undefined && (
             <View style={styles.exerciseSetContainer}>
               <ThemedText style={styles.setText}>Duration</ThemedText>
@@ -57,7 +59,7 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props)
     } else if (type === "duration" || type === "time") {
       return (
         <View style={styles.exerciseSetContainer}>
-          <ThemedText style={styles.setText}>Duration</ThemedText>
+          <ThemedText style={styles.setText}>{supersetLabel ? `Set ${order}` : "Duration"}</ThemedText>
           <ThemedText style={styles.setWeightText}>
             {set.durationSec === undefined ? "—" : formatTimeInput(set.durationSec)}
           </ThemedText>
@@ -66,7 +68,7 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props)
     } else if (type === "calories") {
       return (
         <View style={styles.exerciseSetContainer}>
-          <ThemedText style={styles.setText}>Calories</ThemedText>
+          <ThemedText style={styles.setText}>{supersetLabel ? `Set ${order}` : "Calories"}</ThemedText>
           <ThemedText style={styles.setWeightText}>{formatNumber(set.calories, " cal")}</ThemedText>
         </View>
       );
@@ -83,7 +85,8 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false }: Props)
             },
           ]}
         />
-        <ThemedText style={styles.exerciseName}>{name.toLocaleUpperCase()}</ThemedText>
+        {supersetLabel && <ThemedText style={{ color: Colors.accent.primary }}>{supersetLabel}</ThemedText>}
+        <ThemedText style={[styles.exerciseName, { flexShrink: 1 }]}>{name.toLocaleUpperCase()}</ThemedText>
       </View>
 
       <View style={styles.exercisesSetsContainer}>

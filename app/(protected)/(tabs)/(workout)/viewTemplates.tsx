@@ -1,3 +1,4 @@
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Input from "@/components/ui/Input";
@@ -32,6 +33,7 @@ type TemplateItemProps = {
 
 const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
   const { name, exercises, workoutType, completedAt } = template;
+  const supersetCount = getWorkoutGroups(exercises).filter((group) => group.kind === "superset").length;
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
       {
@@ -57,7 +59,7 @@ const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
       </View>
       <ThemedText
         style={[styles.templateItemNumOfExercises, { marginBottom: 5, color: Colors.gray }]}
-      >{`${exercises.length} exercises`}</ThemedText>
+      >{`${exercises.length} exercises${supersetCount ? ` · ${supersetCount} superset${supersetCount === 1 ? "" : "s"}` : ""}`}</ThemedText>
       <ThemedText style={styles.templateItemNumOfExercises}>
         {firstLetterToUpperCase(workoutType ?? "other")}
       </ThemedText>

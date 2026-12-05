@@ -1,3 +1,4 @@
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import type { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src/types/workout";
 import { firstLetterToUpperCase } from "./string";
 
@@ -78,14 +79,23 @@ export function formatWorkoutShareMessage({
 }): string {
   const title = name?.trim() || "Workout";
   const heading = recorded(durationSeconds) ? `${title} — ${formatDuration(durationSeconds)}` : title;
-  const details = exercises.map((exercise) => {
+  const formatExercise = (exercise: Exercise, label?: string) => {
+    const name = label ? `${label} · ${exercise.name}` : exercise.name;
     const sets = exercise.sets.map((set) => formatSet(exercise, set));
-    const setText = formatSetText(exercise.metricType);
-    if (!sets.length) return `${exercise.name}: no ${setText}s recorded`;
+    const setText = label ? "set" : formatSetText(exercise.metricType);
+    if (!sets.length) return `${name}: no ${setText}s recorded`;
     if (sets[0] && sets.every((set) => set === sets[0])) {
-      return `${exercise.name}: ${sets.length} ${setText}${sets.length === 1 ? "" : "s"} × ${sets[0]}`;
+      return `${name}: ${sets.length} ${setText}${sets.length === 1 ? "" : "s"} × ${sets[0]}`;
     }
-    return `${exercise.name}:\n${sets.map((set, index) => `  ${firstLetterToUpperCase(setText)} ${index + 1}: ${set || "details not recorded"}`).join("\n")}`;
+    return `${name}:\n${sets.map((set, index) => `  ${firstLetterToUpperCase(setText)} ${index + 1}: ${set || "details not recorded"}`).join("\n")}`;
+  };
+  const details = getWorkoutGroups(exercises).flatMap((group) => {
+    if (group.kind === "exercise") return [formatExercise(group.exercises[0])];
+    const rounds = group.exercises[0].sets.length;
+    return [
+      `Superset ${group.label} · ${rounds} ${rounds === 1 ? "round" : "rounds"}`,
+      ...group.exercises.map((exercise, index) => formatExercise(exercise, `${group.label}${index + 1}`)),
+    ];
   });
   return [
     "Check out this workout I just completed! 💪",

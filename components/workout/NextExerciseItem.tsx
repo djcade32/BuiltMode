@@ -1,7 +1,7 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Exercise } from "@/packages/shared/src";
 import { Feather, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import React, { useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ThemedText } from "../themed-text";
 import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
@@ -58,7 +58,15 @@ const NextExerciseItem = ({
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
-      ...(!exercise.supersetId && onCreateSuperset ? [{ text: "Create Superset", onSelect: onCreateSuperset }] : []),
+      ...(!exercise.supersetId && onCreateSuperset
+        ? [
+            {
+              text: "Create Superset",
+              onSelect: onCreateSuperset,
+              icon: <MaterialIcons name="link" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: () => onDeleteExercise(exercise.id),
         text: "Delete Exercise",

@@ -1,7 +1,7 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import { Border, Colors } from "@/constants/theme";
+import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Colors, Border } from "@/constants/theme";
 import { ThemedText } from "../themed-text";
 import DropdownMenu from "../ui/DropdownMenu";
 
@@ -16,29 +16,64 @@ type Props = {
   onDelete: () => void;
 };
 
-export default function ActiveSupersetGroup({ label, totalRounds, completedRounds, canRemoveRound,
-  children, onRemoveRound, onSeparate, onDelete }: Props) {
-  return <View style={styles.container}>
-    <View style={styles.header}>
-      <View style={{ flex: 1 }}>
-        <View style={styles.titleRow}>
-          <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
-          <ThemedText style={{ color: Colors.accent.primary }}>SUPERSET {label}</ThemedText>
+export default function ActiveSupersetGroup({
+  label,
+  totalRounds,
+  completedRounds,
+  canRemoveRound,
+  children,
+  onRemoveRound,
+  onSeparate,
+  onDelete,
+}: Props) {
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <View style={styles.titleRow}>
+            <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
+            <ThemedText style={{ color: Colors.accent.primary }}>SUPERSET {label}</ThemedText>
+          </View>
+          <ThemedText style={styles.progress}>
+            {completedRounds}/{totalRounds} rounds completed
+          </ThemedText>
         </View>
-        <ThemedText style={styles.progress}>{completedRounds}/{totalRounds} rounds completed</ThemedText>
+        <DropdownMenu
+          options={[
+            {
+              text: "Remove Last Round",
+              onSelect: onRemoveRound,
+              disabled: !canRemoveRound,
+              icon: <MaterialIcons name="remove" size={14} color={Colors.icon} />,
+            },
+            {
+              text: "Separate Exercises",
+              onSelect: onSeparate,
+              icon: <MaterialIcons name="link-off" size={14} color={Colors.gray} />,
+            },
+            {
+              text: "Delete Both Exercises",
+              onSelect: onDelete,
+              icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
+              menuOptionCustomStyles: { optionText: { color: Colors.error } },
+            },
+          ]}
+          menuOptionsCustomStyles={{ optionsContainer: { width: 210 } }}
+        />
       </View>
-      <DropdownMenu options={[
-        { text: "Remove Last Round", onSelect: onRemoveRound, disabled: !canRemoveRound },
-        { text: "Separate Exercises", onSelect: onSeparate },
-        { text: "Delete Both Exercises", onSelect: onDelete, menuOptionCustomStyles: { optionText: { color: Colors.error } } },
-      ]} menuOptionsCustomStyles={{ optionsContainer: { width: 210 } }} />
+      {children}
     </View>
-    {children}
-  </View>;
+  );
 }
 
 const styles = StyleSheet.create({
-  container: { borderWidth: 1, borderColor: "rgba(198, 163, 74, 0.4)", borderRadius: Border.radius.md, marginVertical: 8, overflow: "hidden" },
+  container: {
+    borderWidth: 1,
+    borderColor: "rgba(198, 163, 74, 0.4)",
+    borderRadius: Border.radius.md,
+    marginVertical: 8,
+    overflow: "hidden",
+  },
   header: { flexDirection: "row", alignItems: "center", padding: 12 },
   progress: { color: Colors.icon, fontSize: 12, marginTop: 4 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },

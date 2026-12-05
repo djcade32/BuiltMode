@@ -1,3 +1,5 @@
+import SupersetSummary from "@/components/workout/SupersetSummary";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
@@ -10,7 +12,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { v4 as uuidv4 } from "uuid";
 
-const ExerciseListRow = ({ exercise, index }: { exercise: Exercise; index: number }) => {
+const ExerciseListRow = ({ exercise, index, label }: { exercise: Exercise; index: number; label?: string }) => {
   const setText = (metricType: ExerciseMetricType) => {
     switch (metricType) {
       case "weight_reps":
@@ -37,12 +39,12 @@ const ExerciseListRow = ({ exercise, index }: { exercise: Exercise; index: numbe
   return (
     <View key={exercise.id} style={styles.exerciseListRowContainer}>
       <View style={styles.listNumberContainer}>
-        <ThemedText style={styles.listNumberText}>{index}</ThemedText>
+        <ThemedText style={styles.listNumberText}>{label ?? index}</ThemedText>
       </View>
       <ThemedText style={styles.listExerciseName}>{exercise.name}</ThemedText>
       <ThemedText
         style={styles.listSetText}
-      >{`${setValue} ${setText(exercise.metricType)}${setValue > 1 ? "s" : ""}`}</ThemedText>
+      >{`${setValue} ${label ? "set" : setText(exercise.metricType)}${setValue > 1 ? "s" : ""}`}</ThemedText>
     </View>
   );
 };
@@ -93,9 +95,14 @@ const Ready = () => {
             <View style={styles.exercisesContainer}>
               <ThemedText style={styles.exerciseListTitle}>EXERCISE LIST</ThemedText>
               <View style={{ gap: 12, paddingTop: 15 }}>
-                {initialWorkout.exercises.map((exercise, index) => (
-                  <ExerciseListRow key={exercise.id} exercise={exercise} index={index + 1} />
-                ))}
+                {getWorkoutGroups(initialWorkout.exercises).map((group) => {
+                  const rows = group.exercises.map((exercise, index) => <ExerciseListRow key={exercise.id} exercise={exercise}
+                    index={initialWorkout.exercises.findIndex((item) => item.id === exercise.id) + 1}
+                    label={group.kind === "superset" ? `${group.label}${index + 1}` : undefined} />);
+                  return group.kind === "superset"
+                    ? <SupersetSummary key={group.id} label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
+                    : <View key={group.id}>{rows}</View>;
+                })}
               </View>
             </View>
           </View>
