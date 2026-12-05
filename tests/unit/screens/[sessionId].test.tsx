@@ -10,7 +10,10 @@ const mockInvalidateQueries = jest.fn();
 const mockSaveWorkoutAsTemplate = jest.fn();
 const mockSetInitialWorkout = jest.fn();
 const mockToastShow = jest.fn();
-const mockMutateAsync = jest.fn();
+const mockToggleRespect = jest.fn();
+jest.mock("@/hooks/social/useRespectFeedPost", () => ({
+  useRespectFeedPost: () => ({ toggleRespect: mockToggleRespect, isPending: false }),
+}));
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -25,10 +28,6 @@ jest.mock("expo-router", () => ({
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     invalidateQueries: mockInvalidateQueries,
-  }),
-  useMutation: ({ onSuccess, onError }: any) => ({
-    mutateAsync: mockMutateAsync,
-    isPending: false,
   }),
 }));
 

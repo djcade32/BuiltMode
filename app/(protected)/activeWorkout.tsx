@@ -11,6 +11,7 @@ import { StopwatchDisplay } from "@/components/workout/StopwatchDisplay";
 import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
+import WorkoutKeyboardToolbar, { WORKOUT_KEYBOARD_TOOLBAR_SPACE } from "@/components/workout/WorkoutKeyboardToolbar";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
@@ -372,6 +373,7 @@ const ActiveWorkout = () => {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <KeyboardAvoidingView
       style={{
         flex: 1,
@@ -473,7 +475,9 @@ const ActiveWorkout = () => {
             </View>
           ) : null}
         </View>
-        <ScrollView showsVerticalScrollIndicator={false} ref={scrollViewRef}>
+        <ScrollView showsVerticalScrollIndicator={false} ref={scrollViewRef}
+          contentContainerStyle={{ paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE }}
+          keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={styles.exercisesContainer}>
             {workoutNotes ? (
               <TouchableOpacity
@@ -678,6 +682,8 @@ const ActiveWorkout = () => {
         onSave={handleChangeWorkoutNotes}
       />
     </KeyboardAvoidingView>
+    <WorkoutKeyboardToolbar />
+    </View>
   );
 };
 

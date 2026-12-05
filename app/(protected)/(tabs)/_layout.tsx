@@ -25,6 +25,8 @@ export default function TabLayout() {
         tabBarInactiveTintColor: Colors.icon,
         headerShown: false,
         tabBarButton: HapticTab,
+        // Tab labels sit in a fixed-height bar, so keep them at their designed size.
+        tabBarAllowFontScaling: false,
         tabBarStyle: {
           paddingTop: 7,
           backgroundColor: Colors.background.secondary,

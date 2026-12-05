@@ -1,4 +1,3 @@
-import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
@@ -6,16 +5,18 @@ import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
+import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useQuery } from "@/hooks/useQuery";
+import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
-import { getFeedItemRespectInfo, respectFeedPost } from "@/services/social-service";
+import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -55,20 +56,7 @@ const WorkoutHistoryDetails = () => {
     return `workout_${data.uid}_${sessionId}`;
   }, [sessionId, data]);
 
-  const { mutateAsync: respectFeedItemAction, isPending: isPendingRespectFeedItemAction } = useMutation({
-    mutationFn: respectFeedPost,
-    onError: (error) => {
-      console.error(error.message);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["feed-items-respected-info", feedItemId],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["feed-item-respect-users", feedItemId],
-      });
-    },
-  });
+  const { toggleRespect, isPending: isPendingRespectFeedItemAction } = useRespectFeedPost(feedItemId, user?.uid);
 
   const { data: respectedInfo } = useQuery({
     queryKey: ["feed-items-respected-info", feedItemId],
@@ -190,11 +178,7 @@ const WorkoutHistoryDetails = () => {
       return;
     }
 
-    const result = await respectFeedItemAction({ feedItemId });
-
-    if (!result.success) {
-      return Alert.alert("Respect failed", "We couldn't add or remove respect. Please try again.");
-    }
+    await toggleRespect();
   };
 
   const renderPostActions = () => {
@@ -218,7 +202,7 @@ const WorkoutHistoryDetails = () => {
           onPress={() => handleRespectPress(respectedInfo.respectCount)}
           disabled={
             !feedItemId ||
-            (!isPostOwner && isPendingRespectFeedItemAction) ||
+            (!isPostOwner && (!user?.uid || isPendingRespectFeedItemAction)) ||
             (isPostOwner && !respectedInfo.respectCount)
           }
           accessibilityRole="button"
@@ -230,7 +214,11 @@ const WorkoutHistoryDetails = () => {
                 : "Respect this post"
           }
         >
-          <FontAwesome6 name="hand-fist" size={14} color={Colors.accent.primary} />
+          <FontAwesome6
+            name="hand-fist"
+            size={14}
+            color={respectedInfo.isRespected ? Colors.accent.primary : Colors.icon}
+          />
           <ThemedText style={{ fontFamily: Typography.family.primary.semibold, fontSize: 14 }}>Respect</ThemedText>
           <ThemedText
             style={{ fontFamily: Typography.family.secondary.semibold, fontSize: 14, color: Colors.icon }}
@@ -296,7 +284,7 @@ const WorkoutHistoryDetails = () => {
           </View>
         ) : null}
 
-        {data.notes && (
+        {data.notes && isPostOwner && (
           <View style={styles.notesOuterContainer}>
             <View style={styles.notesContainer}>
               <View style={styles.notesHeaderContainer}>
@@ -328,7 +316,6 @@ const WorkoutHistoryDetails = () => {
   };
 
   const isPostOwner = user?.uid === data?.uid;
-
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {isDropdownOpened && (
@@ -380,7 +367,7 @@ const WorkoutHistoryDetails = () => {
           ListHeaderComponent={renderWorkoutOverview}
           renderItem={(exercise) => (
             <View style={styles.exerciseItemContainer}>
-              <WorkoutHistoryExerciseBreakdown exercise={exercise.item} />
+              <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise.item} />
             </View>
           )}
           keyExtractor={(exercise) => exercise.id}

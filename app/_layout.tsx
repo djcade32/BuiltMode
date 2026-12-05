@@ -7,6 +7,7 @@ import { Stack } from "expo-router";
 import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import Toast, { BaseToastProps } from "react-native-toast-message";
 
 import {
@@ -146,6 +147,7 @@ export default function RootLayout() {
     return null;
   }
   return (
+    <KeyboardProvider preload={false}>
     <ThemeProvider value={DarkTheme}>
       <QueryClientProvider client={queryClient}>
         <ThemedView
@@ -165,5 +167,6 @@ export default function RootLayout() {
         <StatusBar style="light" />
       </QueryClientProvider>
     </ThemeProvider>
+    </KeyboardProvider>
   );
 }
