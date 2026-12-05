@@ -350,5 +350,5 @@ export const deleteCustomExercise = onCall(async (request: CallableRequest<unkno
   return handleDeleteCustomExercise(request.auth.uid, request.data);
 });
 
-export { shareMilestone, dismissMilestone } from "./functions/milestone.js";
+export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";
 export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";

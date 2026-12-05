@@ -60,7 +60,12 @@ function Announcement({ uid, displayName, username, avatarUrl }: {
             You met your training target across {milestone.threshold} qualifying weeks. Deload weeks preserve your
             streak.
           </ThemedText>
-          <Pressable
+          {milestone.sharedAt ? (
+            <View style={styles.shareRow}>
+              <Feather name="check-circle" size={16} color={Colors.accent.primary} />
+              <ThemedText style={styles.share}>SHARED WITH FRIENDS</ThemedText>
+            </View>
+          ) : <Pressable
             accessibilityRole="button"
             disabled={isPending}
             style={styles.shareRow}
@@ -72,7 +77,7 @@ function Announcement({ uid, displayName, username, avatarUrl }: {
           >
             <Feather name="upload" size={16} color={Colors.accent.primary} />
             <ThemedText style={styles.share}>SHARE MILESTONE</ThemedText>
-          </Pressable>
+          </Pressable>}
         </View>
       )}
       {preview && (

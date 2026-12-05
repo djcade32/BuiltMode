@@ -49,7 +49,7 @@ export function useMilestones(uid: string) {
             : {
                 ...item,
                 ...(action === "share"
-                  ? { sharedAt: Date.now(), feedItemId: result.feedItemId }
+                  ? { sharedAt: Date.now(), feedItemId: result.feedItemId, sharedVia: result.sharedVia ?? "manual" }
                   : { dismissedAt: Date.now() }),
               },
         ),
@@ -63,7 +63,7 @@ export function useMilestones(uid: string) {
     }
   };
   const milestone = query.data
-    ?.filter((item) => !item.dismissedAt && !item.sharedAt && item.expiresAt > now)
+    ?.filter((item) => !item.dismissedAt && (!item.sharedAt || item.sharedVia === "automatic") && item.expiresAt > now)
     .sort((a, b) => b.achievedAt - a.achievedAt)[0];
   return { milestone, isPending, act };
 }

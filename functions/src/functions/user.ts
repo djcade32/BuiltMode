@@ -139,6 +139,10 @@ export async function handleCreateUserProfile(
       avatarUpdatedAt: now,
     };
 
+    tx.create(db.doc(`users/${uid}/milestoneSettings/sharing`), {
+      enabled: user.automaticallyShareMilestones === true,
+      enabledAt: user.automaticallyShareMilestones === true ? now.toMillis() : null,
+    });
     createUser(tx, userDoc);
     createUsernameIndex(tx, usernameLower, uid, now);
     createInitialEntry(tx, leaderboardEntry);

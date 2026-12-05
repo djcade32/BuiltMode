@@ -39,7 +39,7 @@ test("shows explanation without requesting permission and permits skipping once"
   fireEvent.press(screen.getByText("Not now"));
   fireEvent.press(screen.getByText("Not now"));
   expect(mockNextScreen).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/modeScore");
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/milestoneSharing");
   expect(useAppleHealthPreferencesStore.getState().enabledByUid).toEqual({});
 });
 
@@ -107,7 +107,7 @@ test.each(["account change", "unmount"])("%s during a request cannot save consen
 test("Android redirects without advancing an extra step or requesting access", () => {
   jest.replaceProperty(Platform, "OS", "android");
   render(<AppleHealth />);
-  expect(mockRedirect).toHaveBeenCalledWith({ href: "/(protected)/(onboarding)/modeScore" });
+  expect(mockRedirect).toHaveBeenCalledWith({ href: "/(protected)/(onboarding)/milestoneSharing" });
   expect(mockNextScreen).not.toHaveBeenCalled();
   expect(requestAppleHealthWorkoutAuthorization).not.toHaveBeenCalled();
 });

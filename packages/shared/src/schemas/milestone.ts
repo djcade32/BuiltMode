@@ -17,6 +17,14 @@ export const milestoneSchema = z.object({
   expiresAt: z.number(),
   dismissedAt: z.number().nullable(),
   sharedAt: z.number().nullable(),
+  sharedVia: z.enum(["manual", "automatic"]).nullable().optional(),
   feedItemId: z.string().nullable(),
 });
 export type Milestone = z.infer<typeof milestoneSchema>;
+
+export const milestoneSharingPreferenceSchema = z.object({
+  enabled: z.boolean(),
+  enabledAt: z.number().nullable(),
+});
+export const updateMilestoneSharingRequestSchema = z.object({ enabled: z.boolean() }).strict();
+export type MilestoneSharingPreference = z.infer<typeof milestoneSharingPreferenceSchema>;

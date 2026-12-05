@@ -133,3 +133,21 @@ test("feed milestone supports optimistic respect, rollback and list without repo
   fireEvent.press(screen.getByLabelText("View 2 respects"));
   expect(screen.getByText("Respect list")).toBeTruthy();
 });
+
+test("automatically shared milestones stay visible until dismissed without offering another share", async () => {
+  const automatic = { ...milestone, sharedAt: Date.now(), sharedVia: "automatic" as const, feedItemId: "post" };
+  jest.mocked(getMilestones).mockResolvedValue([automatic]);
+  show();
+  expect(await screen.findByText("SHARED WITH FRIENDS")).toBeTruthy();
+  expect(screen.queryByText("SHARE MILESTONE")).toBeNull();
+  expect(screen.getByLabelText("Dismiss milestone")).toBeTruthy();
+  jest.mocked(getMilestones).mockResolvedValue([{ ...automatic, dismissedAt: Date.now() }]);
+  fireEvent.press(screen.getByLabelText("Dismiss milestone"));
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+});
+test("automatically shared announcements still expire", async () => {
+  jest.mocked(getMilestones).mockResolvedValue([{ ...milestone, sharedAt: 1, sharedVia: "automatic", expiresAt: Date.now() - 1 }]);
+  show();
+  await waitFor(() => expect(client.getQueryData(["milestones", "alice"])).toBeDefined());
+  expect(screen.queryByText("MILESTONE REACHED")).toBeNull();
+});

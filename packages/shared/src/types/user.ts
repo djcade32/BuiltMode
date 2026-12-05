@@ -92,6 +92,7 @@ export type UserMonthAggregate = {
 };
 
 export type CreateUserProfileRequest = {
+  automaticallyShareMilestones?: boolean;
   username: string;
   goal: Goal;
   metrics?: Metrics;

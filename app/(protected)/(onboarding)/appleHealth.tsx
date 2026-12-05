@@ -32,7 +32,7 @@ export default function AppleHealth() {
     if (!isCurrentAccount() || continued.current) return;
     continued.current = true;
     nextScreen();
-    router.replace("/(protected)/(onboarding)/modeScore");
+    router.replace("/(protected)/(onboarding)/milestoneSharing");
   };
 
   const handleConnect = async () => {
@@ -66,7 +66,7 @@ export default function AppleHealth() {
     }
   };
 
-  if (Platform.OS !== "ios") return <Redirect href="/(protected)/(onboarding)/modeScore" />;
+  if (Platform.OS !== "ios") return <Redirect href="/(protected)/(onboarding)/milestoneSharing" />;
 
   return (
     <OnboardingView>

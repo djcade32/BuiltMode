@@ -31,6 +31,10 @@ jest.mock("@/components/settings/AppleHealthSetting", () => {
   const { Text } = require("react-native");
   return ({ uid }: { uid: string }) => <Text>{`Apple Health: ${uid}`}</Text>;
 });
+jest.mock("@/components/settings/MilestoneSharingSetting", () => {
+  const { Text } = require("react-native");
+  return ({ uid }: { uid: string }) => <Text>{`Automatically Share Milestones: ${uid}`}</Text>;
+});
 jest.mock("@/components/settings/NotificationSetting", () => {
   const { Text } = require("react-native");
   return ({ uid }: { uid: string }) => <Text>{`Allow Notifications: ${uid}`}</Text>;
@@ -82,6 +86,11 @@ describe("Settings deload refresh", () => {
       <Settings />
     </QueryClientProvider>,
   );
+
+  test("shows milestone sharing for the signed-in account", () => {
+    renderSettings();
+    expect(screen.getByText("Automatically Share Milestones: u1")).toBeTruthy();
+  });
 
   const confirm = async (label: string) => {
     const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];

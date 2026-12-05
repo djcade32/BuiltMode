@@ -23,7 +23,7 @@ export default function Notifications() {
     nextScreen();
     router.replace(Platform.OS === "ios"
       ? "/(protected)/(onboarding)/appleHealth"
-      : "/(protected)/(onboarding)/modeScore");
+      : "/(protected)/(onboarding)/milestoneSharing");
   };
 
   const openSettings = async () => {

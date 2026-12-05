@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "../../lib/firebaseAdmin.js";
-import { handleMilestoneAction, prepareMilestoneFinalization } from "../../functions/milestone.js";
+import { handleMilestoneAction, handleUpdateMilestoneSharing, prepareMilestoneFinalization } from "../../functions/milestone.js";
 import { deliverMilestone } from "../../triggers/deliverMilestonePost.js";
 import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
 import { UserWeekAggregate } from "../../types/workout.js";
@@ -145,4 +145,81 @@ test("the real finalizer commits the milestone atomically without changing strea
   expect((await db.doc(`userStats/${uid}`).get()).get("currentWeekStreak")).toBe(4);
   await finalizeWeekAggregate(path, now);
   expect((await events()).size).toBe(1);
+});
+
+const sharingRef = () => db.doc(`users/${uid}/milestoneSettings/sharing`);
+const posts = () => db.collection("feedItems").where("actorUid", "==", uid).get();
+
+test("default-off milestones remain private and the preference only affects its owner", async () => {
+  await handleUpdateMilestoneSharing(friend, { enabled: true });
+  await earn();
+  expect((await posts()).empty).toBe(true);
+  expect((await events()).docs[0].get("sharedAt")).toBeNull();
+});
+test("automatic sharing publishes once and uses the existing friends delivery", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - 1 });
+  const id = await earn();
+  const event = (await events()).docs[0].data();
+  expect(event.sharedVia).toBe("automatic");
+  expect(event.dismissedAt).toBeNull();
+  expect((await db.doc(`userFeeds/${uid}/items/${event.feedItemId}`).get()).exists).toBe(true);
+  await deliverMilestone(event.feedItemId);
+  expect((await db.doc(`userFeeds/${friend}/items/${event.feedItemId}`).get()).exists).toBe(true);
+  await record(week(4));
+  await Promise.all([handleMilestoneAction(uid, { id }, "share"), handleMilestoneAction(uid, { id }, "share")]);
+  expect((await posts()).size).toBe(1);
+  expect((await events()).docs[0].get("sharedVia")).toBe("automatic");
+});
+test("opting in after a week ended does not auto-share it when finalization is delayed", async () => {
+  await handleUpdateMilestoneSharing(uid, { enabled: true });
+  await earn();
+  expect((await posts()).empty).toBe(true);
+});
+test("enabling does not publish existing milestones, which remain manually shareable", async () => {
+  const id = await earn();
+  await handleUpdateMilestoneSharing(uid, { enabled: true });
+  expect((await posts()).empty).toBe(true);
+  await handleMilestoneAction(uid, { id }, "share");
+  expect((await events()).docs[0].get("sharedVia")).toBe("manual");
+});
+test("disabling preserves published posts and stops subsequent automatic publication", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - 1 });
+  await earn();
+  await handleUpdateMilestoneSharing(uid, { enabled: false });
+  for (let i = 5; i <= 12; i++) await record(week(i), Timestamp.fromMillis(end + (i - 4) * weekMs + 1000));
+  expect((await posts()).size).toBe(1);
+  const twelve = (await events()).docs.find((doc) => doc.get("threshold") === 12)!;
+  expect(twelve.get("sharedAt")).toBeNull();
+});
+test("re-enabling starts a new opt-in window; repeated enables preserve that boundary", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - 1 });
+  await handleUpdateMilestoneSharing(uid, { enabled: false });
+  const first = await handleUpdateMilestoneSharing(uid, { enabled: true });
+  expect(first.enabledAt).toBeGreaterThan(end);
+  expect(await handleUpdateMilestoneSharing(uid, { enabled: true })).toEqual(first);
+  await earn();
+  expect((await posts()).empty).toBe(true);
+});
+test("automatically shared announcements can be dismissed without deleting their post", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - 1 });
+  const id = await earn();
+  await handleMilestoneAction(uid, { id }, "dismiss");
+  expect((await events()).docs[0].get("dismissedAt")).not.toBeNull();
+  expect((await posts()).size).toBe(1);
+});
+test("preference updates require authentication and strict input; timestamps cannot be forged", async () => {
+  await expect(handleUpdateMilestoneSharing(undefined, { enabled: true })).rejects.toMatchObject({ code: "unauthenticated" });
+  for (const input of [{ enabled: "true" }, { enabled: true, enabledAt: 0 }, { enabled: true, uid: friend }, {}]) {
+    await expect(handleUpdateMilestoneSharing(uid, input)).rejects.toMatchObject({ code: "invalid-argument" });
+  }
+  await expect(handleUpdateMilestoneSharing("missing-user", { enabled: true })).rejects.toMatchObject({ code: "not-found" });
+  await db.doc(`accountDeletions/${uid}`).set({ uid });
+  await expect(handleUpdateMilestoneSharing(uid, { enabled: true })).rejects.toMatchObject({ code: "failed-precondition" });
+});
+test("a disabled preference wins when it commits before week finalization", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - 1 });
+  for (let i = 1; i <= 3; i++) await record(week(i));
+  await handleUpdateMilestoneSharing(uid, { enabled: false });
+  await record(week(4));
+  expect((await posts()).empty).toBe(true);
 });

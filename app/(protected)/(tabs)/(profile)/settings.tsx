@@ -1,3 +1,4 @@
+import MilestoneSharingSetting from "@/components/settings/MilestoneSharingSetting";
 import { nativeApplicationVersion } from "expo-application";
 import { getUpdateStatus, parseVersionPolicy } from "@/lib/app-version";
 import { getVersionPlatform, useAppVersionStore } from "@/stores/app-version-store";
@@ -463,6 +464,8 @@ const Settings = () => {
               preIcon={{ familyIcon: FontAwesome6, name: "dumbbell" }}
               onPress={() => router.push("/(protected)/(tabs)/(profile)/createdExercises")}
             />
+            <View style={styles.separator} />
+            <MilestoneSharingSetting uid={uid} />
             <View style={styles.separator} />
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />

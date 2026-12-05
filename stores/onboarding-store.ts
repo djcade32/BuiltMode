@@ -20,6 +20,9 @@ type OnboardingStore = {
   weeklyStandard: WeeklyTargetDays | undefined;
   avatarUrl: string | null | undefined;
   homeTimezone: string | undefined;
+  automaticallyShareMilestones: boolean;
+  milestoneSharingUid: string | undefined;
+  setAutomaticallyShareMilestones: (enabled: boolean) => void;
   numOfScreens: number;
   currentScreen: number;
   isCreatingUser: boolean;
@@ -42,7 +45,9 @@ const getInitialValues = () => ({
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: Platform.OS === "ios" ? 10 : 9,
+  automaticallyShareMilestones: false,
+  milestoneSharingUid: undefined,
+  numOfScreens: Platform.OS === "ios" ? 11 : 10,
   currentScreen: 1,
   isCreatingUser: false,
 });
@@ -64,6 +69,9 @@ export const useOnboardingStore = create<OnboardingStore>()(
         set({
           currentScreen: get().currentScreen - 1,
         });
+      },
+      setAutomaticallyShareMilestones: (enabled: boolean) => {
+        set({ automaticallyShareMilestones: enabled, milestoneSharingUid: useAuthStore.getState().user?.uid });
       },
       setUsername: (username: string) => {
         set({
@@ -100,8 +108,9 @@ export const useOnboardingStore = create<OnboardingStore>()(
           set({
             isCreatingUser: true,
           });
-          const { avatarUrl, username, goal, metrics, weeklyStandard, homeTimezone, resetState } = get();
+          const { avatarUrl, username, goal, metrics, weeklyStandard, homeTimezone, automaticallyShareMilestones, milestoneSharingUid, resetState } = get();
           if (!username || !goal || !weeklyStandard || !homeTimezone) return;
+          const accountUid = useAuthStore.getState().user?.uid;
           const displayName = useAuthStore.getState().user?.name;
           if (!displayName) {
             console.warn("No display name available for user profile");
@@ -120,6 +129,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
             }
           }
 
+          if (!accountUid || useAuthStore.getState().user?.uid !== accountUid) return;
           const user: CreateUserProfileRequest = {
             username,
             ...(convertedUrl && { avatarUrl: convertedUrl }),
@@ -128,9 +138,11 @@ export const useOnboardingStore = create<OnboardingStore>()(
             ...(metrics && { metrics }),
             weeklyTargetDays: weeklyStandard,
             homeTimezone,
+            automaticallyShareMilestones: milestoneSharingUid === accountUid && automaticallyShareMilestones,
           };
 
           const response = await createUserProfile(user);
+          if (useAuthStore.getState().user?.uid !== accountUid) return;
           console.log("createdUser: ", user);
           resetState();
           return response;
