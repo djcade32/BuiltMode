@@ -1,5 +1,5 @@
 import { db, functions } from "@/lib/firebase";
-import { customExerciseSchema, saveCustomExerciseRequestSchema, CustomExercise, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
+import { deleteCustomExerciseRequestSchema, DeleteCustomExerciseRequest, customExerciseSchema, saveCustomExerciseRequestSchema, CustomExercise, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
 import { collection, getDocs } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 
@@ -16,4 +16,12 @@ export async function saveCustomExercise(input: SaveCustomExerciseRequest): Prom
   const payload = saveCustomExerciseRequestSchema.parse(input);
   const save = httpsCallable<SaveCustomExerciseRequest, CustomExercise>(functions, "saveCustomExercise");
   return customExerciseSchema.parse((await save(payload)).data);
+}
+
+
+export async function deleteCustomExercise(id: string): Promise<void> {
+  const payload = deleteCustomExerciseRequestSchema.parse({ id });
+  const remove = httpsCallable<DeleteCustomExerciseRequest, { success: boolean }>(functions, "deleteCustomExercise");
+  const result = await remove(payload);
+  if (!result.data.success) throw new Error("Unable to delete saved exercise.");
 }

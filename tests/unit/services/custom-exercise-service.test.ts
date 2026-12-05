@@ -1,4 +1,4 @@
-import { getCustomExercises, saveCustomExercise } from '@/services/custom-exercise-service';
+import { deleteCustomExercise, getCustomExercises, saveCustomExercise } from '@/services/custom-exercise-service';
 import { collection, getDocs } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
@@ -33,4 +33,24 @@ test('surfaces failed reads and writes rather than pretending they succeeded', a
   jest.mocked(httpsCallable).mockReturnValue(jest.fn().mockRejectedValue(new Error('Save failed')) as any);
   await expect(saveCustomExercise(definition)).rejects.toThrow('Save failed');
   await expect(getCustomExercises('')).rejects.toThrow('Sign in');
+});
+
+
+test('deletion sends only a validated ID to the authenticated callable', async () => {
+  const remove = jest.fn().mockResolvedValue({ data: { success: true } });
+  jest.mocked(httpsCallable).mockReturnValue(remove as any);
+  await deleteCustomExercise('a'.repeat(64));
+  expect(httpsCallable).toHaveBeenCalledWith({}, 'deleteCustomExercise');
+  expect(remove).toHaveBeenCalledWith({ id: 'a'.repeat(64) });
+});
+test('deletion rejects invalid IDs before contacting the server', async () => {
+  await expect(deleteCustomExercise('../other')).rejects.toThrow();
+  await expect(deleteCustomExercise('')).rejects.toThrow();
+  expect(httpsCallable).not.toHaveBeenCalled();
+});
+test('deletion surfaces failed responses and network failures', async () => {
+  jest.mocked(httpsCallable).mockReturnValue(jest.fn().mockResolvedValue({ data: { success: false } }) as any);
+  await expect(deleteCustomExercise('a'.repeat(64))).rejects.toThrow('Unable to delete');
+  jest.mocked(httpsCallable).mockReturnValue(jest.fn().mockRejectedValue(new Error('Offline')) as any);
+  await expect(deleteCustomExercise('a'.repeat(64))).rejects.toThrow('Offline');
 });

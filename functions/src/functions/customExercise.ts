@@ -1,4 +1,4 @@
-import { customExerciseSchema, saveCustomExerciseRequestSchema, CustomExercise } from "@builtmode/shared/schemas/custom-exercise";
+import { deleteCustomExerciseRequestSchema, customExerciseSchema, saveCustomExerciseRequestSchema, CustomExercise } from "@builtmode/shared/schemas/custom-exercise";
 import { createHash } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
@@ -24,5 +24,21 @@ export async function handleSaveCustomExercise(uid: string, input: unknown): Pro
     const saved = { ...exercise, id };
     tx.create(ref, { ...saved, createdAt: Timestamp.now() });
     return saved;
+  });
+}
+
+
+export async function handleDeleteCustomExercise(uid: string, input: unknown): Promise<{ success: true }> {
+  if (!uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  const parsed = deleteCustomExerciseRequestSchema.safeParse(input);
+  if (!parsed.success) throw new HttpsError("invalid-argument", "Invalid saved exercise ID.");
+  return db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const user = await tx.get(db.doc(`users/${uid}`));
+    if (!user.exists) throw new HttpsError("not-found", "User not found.");
+    // The authenticated UID supplies the path; callers cannot choose another owner.
+    // Deleting a missing definition succeeds, so retrying after a lost response is safe.
+    tx.delete(db.doc(`users/${uid}/customExercises/${parsed.data.id}`));
+    return { success: true as const };
   });
 }

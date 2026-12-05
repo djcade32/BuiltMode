@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { handleSaveCustomExercise } from "../../functions/customExercise.js";
+import { handleDeleteCustomExercise, handleSaveCustomExercise } from "../../functions/customExercise.js";
 import { db } from "../../lib/firebaseAdmin.js";
 
 // These tests must never target production.
@@ -56,4 +56,37 @@ test("the existing recursive user deletion also removes saved definitions", asyn
   await handleSaveCustomExercise(uid, input);
   await db.recursiveDelete(db.doc(`users/${uid}`));
   expect((await db.collection(`users/${uid}/customExercises`).get()).empty).toBe(true);
+});
+
+
+test("deleting a definition is idempotent and leaves workouts and templates untouched", async () => {
+  const saved = await handleSaveCustomExercise(uid, input);
+  const workoutRef = db.doc("workouts/custom-exercise-delete-test");
+  const templateRef = db.doc("templates/custom-exercise-delete-test");
+  const historical = { uid, exercises: [{ id: "workout-exercise", name: saved.name, sets: [{ reps: 10 }] }] };
+  try {
+    await workoutRef.set(historical);
+    await templateRef.set(historical);
+    await expect(handleDeleteCustomExercise(uid, { id: saved.id })).resolves.toEqual({ success: true });
+    await expect(handleDeleteCustomExercise(uid, { id: saved.id })).resolves.toEqual({ success: true });
+    expect((await db.doc(`users/${uid}/customExercises/${saved.id}`).get()).exists).toBe(false);
+    expect((await workoutRef.get()).data()).toEqual(historical);
+    expect((await templateRef.get()).data()).toEqual(historical);
+  } finally { await workoutRef.delete(); await templateRef.delete(); }
+});
+test("one owner cannot delete another owner's definition even with its ID", async () => {
+  const saved = await handleSaveCustomExercise(uid, input);
+  await db.doc(`users/${other}`).set({ uid: other });
+  await handleDeleteCustomExercise(other, { id: saved.id });
+  expect((await db.doc(`users/${uid}/customExercises/${saved.id}`).get()).exists).toBe(true);
+  await expect(handleDeleteCustomExercise(other, { id: saved.id, uid })).rejects.toMatchObject({ code: "invalid-argument" });
+});
+test("deletion requires a valid payload and an active authenticated account", async () => {
+  const saved = await handleSaveCustomExercise(uid, input);
+  await expect(handleDeleteCustomExercise("", { id: saved.id })).rejects.toMatchObject({ code: "unauthenticated" });
+  await expect(handleDeleteCustomExercise(other, { id: saved.id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(handleDeleteCustomExercise(uid, { id: "../other" })).rejects.toMatchObject({ code: "invalid-argument" });
+  await db.doc(`accountDeletions/${uid}`).set({ uid });
+  await expect(handleDeleteCustomExercise(uid, { id: saved.id })).rejects.toMatchObject({ code: "failed-precondition" });
+  expect((await db.doc(`users/${uid}/customExercises/${saved.id}`).get()).exists).toBe(true);
 });

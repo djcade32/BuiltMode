@@ -457,6 +457,13 @@ const Settings = () => {
                 <View style={styles.separator} />
               </>
             ) : null}
+            <SettingsRow
+              title="Created Exercises"
+              subtitle="Manage your saved exercises"
+              preIcon={{ familyIcon: FontAwesome6, name: "dumbbell" }}
+              onPress={() => router.push("/(protected)/(tabs)/(profile)/createdExercises")}
+            />
+            <View style={styles.separator} />
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />
             {Platform.OS === "ios" ? (
