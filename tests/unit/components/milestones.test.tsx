@@ -151,3 +151,33 @@ test("automatically shared announcements still expire", async () => {
   await waitFor(() => expect(client.getQueryData(["milestones", "alice"])).toBeDefined());
   expect(screen.queryByText("MILESTONE REACHED")).toBeNull();
 });
+
+const activityMilestone: Milestone = {
+  id: "activity_days_50", type: "activity_days_milestone", threshold: 50,
+  weekId: "2026-11-30", achievedAt: Date.now() - 1000, expiresAt: Date.now() + 86400000,
+  dismissedAt: null, sharedAt: null, feedItemId: null,
+};
+test("activity-day announcement and preview use activity copy and existing sharing controls", async () => {
+  jest.mocked(getMilestones).mockResolvedValue([activityMilestone]);
+  show();
+  expect(await screen.findByText("50 days of showing up.")).toBeTruthy();
+  expect(screen.getByText("You completed workouts on 50 different days. Every day of effort counts.")).toBeTruthy();
+  fireEvent.press(screen.getByText("SHARE MILESTONE"));
+  expect(screen.getByText("50 active days")).toBeTruthy();
+  expect(screen.getByText("MILESTONE")).toBeTruthy();
+  expect(screen.getByTestId("milestone-avatar")).toBeTruthy();
+  expect(screen.queryByText("50-week streak")).toBeNull();
+});
+test("activity feed post renders active days, not a weekly streak", async () => {
+  jest.mocked(getFeedItemRespectInfo).mockResolvedValue({ respectCount: 0, isRespected: false } as any);
+  show(<MilestoneFeedItem feedItem={{
+    feedItemId: "activity-post", type: "activity_days_milestone", actorUid: "alice",
+    actorUsername: "alice", actorDisplayName: "Alice", actorAvatarUrl: null,
+    milestone: { id: "activity_days_50", threshold: 50, achievedAt: Date.now() },
+    createdAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
+  } as any} />);
+  expect(screen.getByText("50 active days")).toBeTruthy();
+  expect(screen.getByText("50 days of showing up.")).toBeTruthy();
+  expect(screen.queryByText("50-week streak")).toBeNull();
+  await waitFor(() => expect(getFeedItemRespectInfo).toHaveBeenCalled());
+});

@@ -40,6 +40,7 @@ export const feedItemTypeSchema = z.enum([
   "workout_completed",
   "weekly_target_met",
   "week_streak_milestone",
+  "activity_days_milestone",
   "mode_score_milestone",
   "deload_declared",
 ]);

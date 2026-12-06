@@ -1,3 +1,4 @@
+import { prepareActivityDayMilestone } from "./milestone.js";
 import { FeedItem } from "@builtmode/shared/types/social";
 import { UserMonthAggregate, UserStats } from "@builtmode/shared/types/user";
 import {
@@ -313,6 +314,8 @@ export async function handleCompleteWorkout(
       updatedAt: now,
     };
 
+    const writeActivityMilestone = await prepareActivityDayMilestone(tx, uid, sessionId, weekId, monthId, localDateKey, now);
+    writeActivityMilestone();
     createCompleteWorkout(tx, workoutDoc);
     createDayMarker(tx, dayMarkerDoc);
     createUserWeekAggregate(tx, uid, weekId, userWeekAggregateDoc);

@@ -1,18 +1,16 @@
 import { z } from "zod";
 
 export const STREAK_MILESTONES = [4, 12, 26, 52] as const;
+export const ACTIVITY_DAY_MILESTONES = [10, 25, 50, 100, 250, 500, 1000] as const;
 export const MILESTONE_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
 export const milestoneRequestSchema = z.object({
-  id: z.string().regex(/^streak_[a-f0-9]{64}_(4|12|26|52)$/),
+  id: z.string().regex(/^(streak_[a-f0-9]{64}_(4|12|26|52)|activity_days_(10|25|50|100|250|500|1000))$/),
 }).strict();
 
 // Milliseconds keep this contract identical for Firestore reads and callable responses.
-export const milestoneSchema = z.object({
+const milestoneBaseSchema = z.object({
   id: milestoneRequestSchema.shape.id,
-  type: z.literal("week_streak_milestone"),
-  threshold: z.union([z.literal(4), z.literal(12), z.literal(26), z.literal(52)]),
   weekId: z.string(),
-  streakId: z.string(),
   achievedAt: z.number(),
   expiresAt: z.number(),
   dismissedAt: z.number().nullable(),
@@ -20,6 +18,17 @@ export const milestoneSchema = z.object({
   sharedVia: z.enum(["manual", "automatic"]).nullable().optional(),
   feedItemId: z.string().nullable(),
 });
+export const milestoneSchema = z.discriminatedUnion("type", [
+  milestoneBaseSchema.extend({
+    type: z.literal("week_streak_milestone"),
+    threshold: z.union([z.literal(4), z.literal(12), z.literal(26), z.literal(52)]),
+    streakId: z.string(),
+  }),
+  milestoneBaseSchema.extend({
+    type: z.literal("activity_days_milestone"),
+    threshold: z.union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(250), z.literal(500), z.literal(1000)]),
+  }),
+]);
 export type Milestone = z.infer<typeof milestoneSchema>;
 
 export const milestoneSharingPreferenceSchema = z.object({

@@ -6,7 +6,7 @@ import { isBlockedBetween } from "../functions/blocking.js";
 export async function deliverMilestone(feedItemId: string) {
   const ref = db.doc(`feedItems/${feedItemId}`);
   const post = await ref.get();
-  if (!post.exists || post.get("type") !== "week_streak_milestone") return;
+  if (!post.exists || !["week_streak_milestone", "activity_days_milestone"].includes(post.get("type"))) return;
   const uid = post.get("actorUid") as string;
   const friends = await db.collection(`users/${uid}/friends`).get();
   for (const friend of friends.docs) {
@@ -28,5 +28,5 @@ export async function deliverMilestone(feedItemId: string) {
 export const deliverMilestonePost = onDocumentCreated({
   document: "feedItems/{feedItemId}", region: "us-central1", retry: true,
 }, async (event) => {
-  if (event.data?.get("type") === "week_streak_milestone") await deliverMilestone(event.params.feedItemId);
+  if (["week_streak_milestone", "activity_days_milestone"].includes(event.data?.get("type"))) await deliverMilestone(event.params.feedItemId);
 });

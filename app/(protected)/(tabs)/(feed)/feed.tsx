@@ -159,6 +159,7 @@ export default function Feed() {
       case "workout_completed":
         return <WorkoutCompleteFeedItem feedItem={item} />;
 
+      case "activity_days_milestone":
       case "week_streak_milestone":
         return <MilestoneFeedItem feedItem={item} />;
 

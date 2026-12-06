@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "../../lib/firebaseAdmin.js";
-import { handleMilestoneAction, handleUpdateMilestoneSharing, prepareMilestoneFinalization } from "../../functions/milestone.js";
+import { prepareActivityDayMilestone, handleMilestoneAction, handleUpdateMilestoneSharing, prepareMilestoneFinalization } from "../../functions/milestone.js";
 import { deliverMilestone } from "../../triggers/deliverMilestonePost.js";
 import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
 import { UserWeekAggregate } from "../../types/workout.js";
@@ -39,7 +39,7 @@ async function clean() {
     await db.doc(`leaderboardEntries/${id}`).delete();
     await db.doc(`accountDeletions/${id}`).delete();
   }
-  for (const name of ["userWeekAggregates", "feedItems"]) {
+  for (const name of ["userWeekAggregates", "userMonthAggregates", "workouts", "feedItems"]) {
     const docs = await db.collection(name).where(name === "feedItems" ? "actorUid" : "uid", "==", uid).get();
     for (const doc of docs.docs) await db.recursiveDelete(doc.ref);
   }
@@ -222,4 +222,79 @@ test("a disabled preference wins when it commits before week finalization", asyn
   await handleUpdateMilestoneSharing(uid, { enabled: false });
   await record(week(4));
   expect((await posts()).empty).toBe(true);
+});
+
+async function activeDay(date: string, sessionId = `activity-${date}`, clock = Timestamp.now()) {
+  const monthId = date.slice(0, 7);
+  await db.runTransaction(async (tx) => {
+    const write = await prepareActivityDayMilestone(tx, uid, sessionId, "activity-week", monthId, date, clock);
+    write();
+    tx.set(db.doc(`userMonthAggregates/${uid}_${monthId}`), {
+      uid, workoutCountByDate: { [date]: 1 },
+    }, { merge: true });
+    tx.set(db.doc(`workouts/${sessionId}`), { uid });
+  });
+}
+async function seedActivity(count: number) {
+  const dates: Record<string, number> = {};
+  for (let i = 0; i < count; i++) dates[new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)] = 2;
+  await db.doc(`userMonthAggregates/${uid}_history`).set({ uid, workoutCountByDate: dates });
+}
+test.each([10, 25, 50, 100, 250, 500, 1000])("earns %i lifetime days without issuing historical thresholds", async (threshold) => {
+  await seedActivity(threshold - 1);
+  await activeDay("2026-12-06");
+  expect((await events()).docs.map((doc) => doc.get("threshold"))).toEqual([threshold]);
+  expect((await db.doc(`users/${uid}/milestoneState/activityDays`).get()).get("count")).toBe(threshold);
+});
+test("same-day concurrent workouts and session retries do not duplicate activity or awards", async () => {
+  await seedActivity(9);
+  await Promise.all([activeDay("2026-12-06", "activity-one"), activeDay("2026-12-06", "activity-two")]);
+  await activeDay("2026-12-07", "activity-one");
+  expect((await events()).size).toBe(1);
+  expect((await db.doc(`users/${uid}/milestoneState/activityDays`).get()).get("count")).toBe(10);
+});
+test("historical duplicates count once and an already-active date earns nothing", async () => {
+  await seedActivity(9);
+  await db.doc(`userMonthAggregates/${uid}_duplicate`).set({ uid, workoutCountByDate: { "2020-01-01": 5 } });
+  await activeDay("2020-01-01");
+  expect((await events()).empty).toBe(true);
+  expect((await db.doc(`users/${uid}/milestoneState/activityDays`).get()).get("count")).toBe(9);
+});
+test("historical progress above thresholds produces no backlog", async () => {
+  await seedActivity(73);
+  await activeDay("2026-12-06");
+  expect((await events()).empty).toBe(true);
+});
+test.each([false, true])("activity milestones support manual/automatic sharing (automatic=%s)", async (automatic) => {
+  await seedActivity(9);
+  if (automatic) await handleUpdateMilestoneSharing(uid, { enabled: true });
+  await activeDay("2026-12-06");
+  const event = (await events()).docs[0];
+  const first = await handleMilestoneAction(uid, { id: event.id }, "share");
+  const second = await handleMilestoneAction(uid, { id: event.id }, "share");
+  expect(second.feedItemId).toBe(first.feedItemId);
+  const post = await db.doc(`feedItems/${first.feedItemId}`).get();
+  expect(post.get("type")).toBe("activity_days_milestone");
+  expect(post.get("currentWeekStreak")).toBeNull();
+  expect((await event.ref.get()).get("sharedVia")).toBe(automatic ? "automatic" : "manual");
+  await deliverMilestone(first.feedItemId!);
+  expect((await db.doc(`userFeeds/${friend}/items/${first.feedItemId}`).get()).exists).toBe(true);
+});
+
+test("activity progress survives month changes and inactivity without repeating an award", async () => {
+  await seedActivity(9);
+  await activeDay("2026-11-30");
+  await activeDay("2026-12-01");
+  await activeDay("2027-03-01");
+  expect((await db.doc(`users/${uid}/milestoneState/activityDays`).get()).get("count")).toBe(12);
+  expect((await events()).docs.map((doc) => doc.id)).toEqual(["activity_days_10"]);
+});
+test("activity posts are not delivered to a blocked friend", async () => {
+  await seedActivity(9);
+  await handleUpdateMilestoneSharing(uid, { enabled: true });
+  await activeDay("2026-12-06");
+  const postId = (await events()).docs[0].get("feedItemId");
+  await db.doc(`users/${friend}/blockedUsers/${uid}`).set({ uid });
+  await deliverMilestone(postId);
+  expect((await db.doc(`userFeeds/${friend}/items/${postId}`).get()).exists).toBe(false);
 });

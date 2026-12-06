@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MILESTONE_NOTICE_MS, STREAK_MILESTONES, Milestone, milestoneRequestSchema, milestoneSchema, milestoneSharingPreferenceSchema, updateMilestoneSharingRequestSchema } from "@builtmode/shared/schemas/milestone";
+import { ACTIVITY_DAY_MILESTONES, MILESTONE_NOTICE_MS, STREAK_MILESTONES, Milestone, milestoneRequestSchema, milestoneSchema, milestoneSharingPreferenceSchema, updateMilestoneSharingRequestSchema } from "@builtmode/shared/schemas/milestone";
 import { FeedItem } from "@builtmode/shared/schemas/social";
 import { DocumentData, Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -75,6 +75,60 @@ export async function prepareMilestoneFinalization(tx: Transaction, week: UserWe
   };
 }
 
+/** Prepare before workout writes so counting, earning and publishing commit together. */
+export async function prepareActivityDayMilestone(
+  tx: Transaction, uid: string, sessionId: string, weekId: string,
+  monthId: string, localDateKey: string, now: Timestamp,
+) {
+  // A retry of an already-saved workout cannot earn another activity day.
+  if ((await tx.get(db.doc(`workouts/${sessionId}`))).exists) return () => {};
+  const stateRef = db.doc(`users/${uid}/milestoneState/activityDays`);
+  const state = await tx.get(stateRef);
+  let count: number;
+  let alreadyActive: boolean;
+  if (!state.exists) {
+    // Monthly date maps preserve the dates recorded at completion, across timezone changes.
+    // Use dates rather than summed workout/day totals to deduplicate historical activity.
+    const history = await tx.get(db.collection("userMonthAggregates").where("uid", "==", uid));
+    const dates = new Set<string>();
+    for (const month of history.docs) {
+      for (const [date, workouts] of Object.entries(month.get("workoutCountByDate") ?? {})) {
+        if (typeof workouts === "number" && workouts > 0) dates.add(date);
+      }
+    }
+    count = dates.size;
+    alreadyActive = dates.has(localDateKey);
+  } else {
+    count = state.get("count");
+    const month = await tx.get(db.doc(`userMonthAggregates/${uid}_${monthId}`));
+    alreadyActive = (month.get("workoutCountByDate")?.[localDateKey] ?? 0) > 0;
+  }
+  const next = count + (alreadyActive ? 0 : 1);
+  const threshold = !alreadyActive ? ACTIVITY_DAY_MILESTONES.find((value) => value === next) : undefined;
+  const id = threshold ? `activity_days_${threshold}` : null;
+  const eventRef = id ? db.doc(`users/${uid}/milestones/${id}`) : null;
+  const existing = eventRef ? await tx.get(eventRef) : null;
+  const shouldCreate = eventRef && threshold && !existing?.exists;
+  const preferenceSnap = shouldCreate ? await tx.get(db.doc(`users/${uid}/milestoneSettings/sharing`)) : null;
+  const preference = milestoneSharingPreferenceSchema.safeParse(preferenceSnap?.data());
+  const automaticallyShare = preference.success && preference.data.enabled &&
+    preference.data.enabledAt !== null && preference.data.enabledAt <= now.toMillis();
+  const profile = automaticallyShare ? await tx.get(db.doc(`users/${uid}`)) : null;
+  return () => {
+    tx.set(stateRef, { count: next });
+    if (shouldCreate && eventRef && id && threshold) {
+      const milestone: Milestone = {
+        id, type: "activity_days_milestone", threshold, weekId,
+        achievedAt: now.toMillis(), expiresAt: now.toMillis() + MILESTONE_NOTICE_MS,
+        dismissedAt: null, sharedAt: null, sharedVia: null, feedItemId: null,
+      };
+      const publication = profile?.exists
+        ? publishMilestone(tx, uid, profile.data()!, milestone, "automatic", now) : {};
+      tx.create(eventRef, { ...milestone, ...publication });
+    }
+  };
+}
+
 export async function handleMilestoneAction(uid: string | undefined, input: unknown, action: "share" | "dismiss") {
   if (!uid) throw new HttpsError("unauthenticated", "Sign in to continue.");
   const parsed = milestoneRequestSchema.safeParse(input);
@@ -114,12 +168,12 @@ function publishMilestone(
   const feedItemId = `milestone_${hash(`${uid}:${milestone.id}`)}`;
   const post: FeedItem = {
     feedItemId, actorUid: uid, actorUsername: profile.username, actorDisplayName: profile.displayName,
-    actorAvatarUrl: profile.avatarUrl ?? null, type: "week_streak_milestone", visibility: "friends",
+    actorAvatarUrl: profile.avatarUrl ?? null, type: milestone.type, visibility: "friends",
     milestone: { id: milestone.id, threshold: milestone.threshold, achievedAt: milestone.achievedAt },
     workoutType: null, workoutName: null, durationSeconds: null, exerciseCount: null, totalSets: null,
     isPracticeWeek: false, completedAt: Timestamp.fromMillis(milestone.achievedAt), weekId: milestone.weekId,
     localDateKey: null, modeScore: null, weeklyTargetDays: null, weeklyProgress: null,
-    currentWeekStreak: milestone.threshold, caption: null, photoUrl: null, respectCount: 0,
+    currentWeekStreak: milestone.type === "week_streak_milestone" ? milestone.threshold : null, caption: null, photoUrl: null, respectCount: 0,
     createdAt: now, updatedAt: now,
   };
   tx.create(db.doc(`feedItems/${feedItemId}`), post);

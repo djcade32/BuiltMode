@@ -59,6 +59,7 @@ export default function ShareMilestoneSheet({
               username={username}
               timeLabel="Just now"
               threshold={milestone.threshold}
+              milestoneType={milestone.type}
             />
             <View style={styles.privacyNote}>
               <Feather name="lock" size={12} color={Colors.icon} />

@@ -33,6 +33,7 @@ export default function MilestoneFeedItem({ feedItem }: { feedItem: FeedItem }) 
         avatarUrl={profile?.avatarUrl ?? feedItem.actorAvatarUrl}
         timeLabel={formatFirestoreTimestamp(feedItem.createdAt)}
         threshold={threshold}
+        milestoneType={feedItem.type === "activity_days_milestone" ? "activity_days_milestone" : "week_streak_milestone"}
         respectCount={count}
         isRespected={data?.isRespected}
         respectDisabled={isPending || !data}
