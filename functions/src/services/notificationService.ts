@@ -4,7 +4,7 @@ import { isAccountDeleting } from "./accountDeletionGuard.js";
 
 const db = getFirestore();
 
-type NotificationType = "friend_request" | "accepted_friend_request" | "official_week_started";
+type NotificationType = "friend_request" | "accepted_friend_request" | "official_week_started" | "milestone_achieved";
 
 type SendPushNotificationInput = {
   recipientUid: string;
@@ -12,6 +12,8 @@ type SendPushNotificationInput = {
   body: string;
   type: NotificationType;
   data?: Record<string, string>;
+  excludeTokens?: string[];
+  logId?: string;
 };
 
 type PushTokenDoc = {
@@ -25,123 +27,67 @@ type PushTokenDoc = {
 
 const MAX_TOKENS_PER_MULTICAST = 500;
 
+export type PushDeliveryResult = {
+  status: "sent" | "partial" | "failed" | "skipped_no_tokens" | "account_deleted";
+  completedTokens: string[];
+  retryable: boolean;
+  successCount: number;
+  failureCount: number;
+};
+
 export async function sendPushNotificationToUser({
-  recipientUid,
-  title,
-  body,
-  type,
-  data = {},
-}: SendPushNotificationInput): Promise<void> {
-  if (await isAccountDeleting(recipientUid)) return;
-  const tokenSnapshot = await db
-    .collection(`users/${recipientUid}/pushTokens`)
-    .where("enabled", "==", true)
-    .get();
-
-  if (tokenSnapshot.empty) {
-    await createNotificationLog({
-      recipientUid,
-      title,
-      body,
-      type,
-      data,
-      status: "skipped_no_tokens",
-    });
-
-    return;
-  }
-
-  const tokens = tokenSnapshot.docs
-    .map((doc) => {
-      const tokenDoc = doc.data() as PushTokenDoc;
-      return tokenDoc.token;
-    })
-    .filter(Boolean);
-
-  if (tokens.length === 0) {
-    await createNotificationLog({
-      recipientUid,
-      title,
-      body,
-      type,
-      data,
-      status: "skipped_no_tokens",
-    });
-
-    return;
-  }
-
-  const chunks = chunkArray(tokens, MAX_TOKENS_PER_MULTICAST);
-
-  for (const tokenChunk of chunks) {
-    const response = await getMessaging().sendEachForMulticast({
-      tokens: tokenChunk,
-      notification: {
-        title,
-        body,
-      },
-      data: {
-        type,
-        recipientUid,
-        ...data,
-      },
-      apns: {
-        payload: {
-          aps: {
-            sound: "default",
-          },
-        },
-      },
-      android: {
-        priority: "high",
-        notification: {
-          sound: "default",
-        },
-      },
-    });
-
-    const invalidTokens: string[] = [];
-
-    response.responses.forEach((sendResponse, index) => {
-      if (sendResponse.success) {
-        return;
-      } else {
-        console.log("Push token failed", {
-          token: tokenChunk[index],
-          code: sendResponse.error?.code,
-          message: sendResponse.error?.message,
-        });
+  recipientUid, title, body, type, data = {}, excludeTokens = [], logId,
+}: SendPushNotificationInput): Promise<PushDeliveryResult> {
+  const result: PushDeliveryResult = {
+    status: "skipped_no_tokens", completedTokens: [], retryable: false, successCount: 0, failureCount: 0,
+  };
+  if (await isAccountDeleting(recipientUid)) return { ...result, status: "account_deleted" };
+  const snapshot = await db.collection(`users/${recipientUid}/pushTokens`).where("enabled", "==", true).get();
+  const excluded = new Set(excludeTokens);
+  const tokens = [...new Set(snapshot.docs.map((doc) => (doc.data() as PushTokenDoc).token))]
+    .filter((token) => token && !excluded.has(token));
+  for (const tokenChunk of chunkArray(tokens, MAX_TOKENS_PER_MULTICAST)) {
+    try {
+      const response = await getMessaging().sendEachForMulticast({
+        tokens: tokenChunk, notification: { title, body }, data: { ...data, type, recipientUid },
+        apns: { payload: { aps: { sound: "default" } } },
+        android: { priority: "high", notification: { sound: "default" } },
+      });
+      const invalidTokens: string[] = [];
+      response.responses.forEach((delivery, index) => {
+        const token = tokenChunk[index];
+        if (delivery.success) {
+          result.completedTokens.push(token);
+          result.successCount++;
+        } else {
+          result.failureCount++;
+          const code = delivery.error?.code;
+          if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+            invalidTokens.push(token);
+            result.completedTokens.push(token);
+          } else result.retryable = true;
+          console.warn("Push delivery failed", { code });
+        }
+      });
+      // Token cleanup must not cause successfully delivered notifications to be retried.
+      if (invalidTokens.length) {
+        try { await disableInvalidTokens(recipientUid, invalidTokens); }
+        catch (error) { console.warn("Push token cleanup failed", error); }
       }
-
-      const token = tokenChunk[index];
-      const errorCode = sendResponse.error?.code;
-
-      if (
-        errorCode === "messaging/registration-token-not-registered" ||
-        errorCode === "messaging/invalid-registration-token"
-      ) {
-        invalidTokens.push(token);
-      }
-    });
-
-    if (invalidTokens.length > 0) {
-      await disableInvalidTokens(recipientUid, invalidTokens);
+    } catch (error) {
+      result.failureCount += tokenChunk.length;
+      result.retryable = true;
+      console.warn("Push request failed", error);
     }
-    console.log("Push send result", {
-      successCount: response.successCount,
-      failureCount: response.failureCount,
-    });
-    await createNotificationLog({
-      recipientUid,
-      title,
-      body,
-      type,
-      data,
-      status: "sent",
-      successCount: response.successCount,
-      failureCount: response.failureCount,
-    });
   }
+  result.status = !tokens.length ? "skipped_no_tokens"
+    : result.failureCount ? (result.successCount ? "partial" : "failed") : "sent";
+  // Logging is independent of delivery; a log failure must not duplicate a successful push.
+  try {
+    await createNotificationLog({ recipientUid, title, body, type, data, logId,
+      status: result.status, successCount: result.successCount, failureCount: result.failureCount });
+  } catch (error) { console.warn("Notification log failed", error); }
+  return result;
 }
 
 async function disableInvalidTokens(uid: string, invalidTokens: string[]): Promise<void> {
@@ -169,7 +115,8 @@ async function createNotificationLog(input: {
   body: string;
   type: NotificationType;
   data: Record<string, string>;
-  status: "sent" | "skipped_no_tokens";
+  status: "sent" | "partial" | "failed" | "skipped_no_tokens";
+  logId?: string;
   successCount?: number;
   failureCount?: number;
 }): Promise<void> {
@@ -178,7 +125,11 @@ async function createNotificationLog(input: {
     for (const uid of relatedUids) {
       if (uid && await isAccountDeleting(uid, tx)) return;
     }
-    tx.create(db.collection(`users/${input.recipientUid}/notifications`).doc(), {
+    const ref = input.logId
+      ? db.doc(`users/${input.recipientUid}/notifications/${input.logId}`)
+      : db.collection(`users/${input.recipientUid}/notifications`).doc();
+    const existing = input.logId ? await tx.get(ref) : null;
+    tx.set(ref, {
       title: input.title,
       body: input.body,
       type: input.type,
@@ -186,8 +137,8 @@ async function createNotificationLog(input: {
       status: input.status,
       successCount: input.successCount ?? 0,
       failureCount: input.failureCount ?? 0,
-      readAt: null,
-      createdAt: FieldValue.serverTimestamp(),
+      readAt: existing?.get("readAt") ?? null,
+      createdAt: existing?.get("createdAt") ?? FieldValue.serverTimestamp(),
     });
   });
 }

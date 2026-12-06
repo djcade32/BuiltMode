@@ -311,7 +311,7 @@ export async function finalizeWeekAggregate(
 
         const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
           uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
-          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now, earnedVia: "week_finalization",
         });
         recordMilestone();
         recordScoreMilestone();
@@ -363,7 +363,7 @@ export async function finalizeWeekAggregate(
 
         const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
           uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
-          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now, earnedVia: "week_finalization",
         });
         recordMilestone();
         recordScoreMilestone();
@@ -424,7 +424,7 @@ export async function finalizeWeekAggregate(
 
     const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
       uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
-      scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+      scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now, earnedVia: "week_finalization",
     });
     recordMilestone();
     recordScoreMilestone();

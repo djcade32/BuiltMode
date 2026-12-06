@@ -373,3 +373,5 @@ export const deleteCustomExercise = onCall(async (request: CallableRequest<unkno
 
 export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";
 export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";
+
+export { notifyMilestoneAchieved } from "./triggers/notifyMilestoneAchieved.js";

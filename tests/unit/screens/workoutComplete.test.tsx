@@ -1,6 +1,7 @@
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
 import WorkoutComplete from "@/app/(protected)/workoutComplete";
+import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import { useQuery } from "@/hooks/useQuery";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
@@ -39,6 +40,8 @@ jest.mock("expo-router", () => ({
 jest.mock("@/hooks/useQuery", () => ({
   useQuery: jest.fn(),
 }));
+
+jest.mock("@/components/workout/WorkoutMilestoneAnnouncements", () => jest.fn(() => null));
 
 jest.mock("@/services/workout-service", () => ({
   publishCompletedWorkoutToFeed: jest.fn(),
@@ -79,6 +82,10 @@ describe("workoutComplete", () => {
       ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "active",
     } as any });
     const view = render(<WorkoutComplete />);
+    expect((WorkoutMilestoneAnnouncements as jest.Mock).mock.calls[0][0]).toEqual({
+      uid: defaultUser.uid,
+      sessionId: response.sessionId,
+    });
     expect(useAppReviewStore.getState().pending).toBeNull();
     act(() => useWorkoutStore.setState({ activeWorkoutDraft: {
       ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "finishing",

@@ -60,6 +60,8 @@ test.each([false, true])("completion counts practice and deload activity (deload
   await complete("activity-completion-two");
   const event = await db.doc(`users/${uid}/milestones/activity_days_10`).get();
   expect(event.exists).toBe(true);
+  expect(event.get("workoutSessionId")).toBe("activity-completion-one");
+  expect(event.get("earnedVia")).toBe("workout");
   expect(event.get("type")).toBe("activity_days_milestone");
   expect(event.get("sharedAt")).toBeNull();
   expect((await db.doc(`users/${uid}/milestoneState/activityDays`).get()).get("count")).toBe(10);

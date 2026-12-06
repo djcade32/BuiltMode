@@ -88,12 +88,12 @@ test("sharing failure keeps the preview and allows retry", async () => {
 test("dismissal removes the card only after the server succeeds", async () => {
   jest.mocked(updateMilestone).mockRejectedValueOnce(new Error("offline"));
   show(); await screen.findByText("MILESTONE REACHED");
-  fireEvent.press(screen.getByLabelText("Dismiss milestone"));
+  await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Unable to dismiss", expect.any(String)));
   expect(screen.getByText("MILESTONE REACHED")).toBeTruthy();
   jest.mocked(getMilestones).mockResolvedValue([{ ...milestone, dismissedAt: Date.now() }]);
   await waitFor(() => expect(screen.getByLabelText("Dismiss milestone")).toBeEnabled());
-  fireEvent.press(screen.getByLabelText("Dismiss milestone"));
+  await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
   await waitFor(() => expect(updateMilestone).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
 });
@@ -144,7 +144,7 @@ test("automatically shared milestones stay visible until dismissed without offer
   expect(screen.queryByText("SHARE MILESTONE")).toBeNull();
   expect(screen.getByLabelText("Dismiss milestone")).toBeTruthy();
   jest.mocked(getMilestones).mockResolvedValue([{ ...automatic, dismissedAt: Date.now() }]);
-  fireEvent.press(screen.getByLabelText("Dismiss milestone"));
+  await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
   await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
 });
 test("automatically shared announcements still expire", async () => {

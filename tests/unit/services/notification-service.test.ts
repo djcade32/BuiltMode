@@ -1,3 +1,6 @@
+import { usePendingMilestoneNotificationStore } from "@/stores/pending-milestone-notification-store";
+import { subscribeToNotificationOpens, handleInitialNotification } from "@/services/notification-service";
+import { onNotificationOpenedApp, getInitialNotification } from "@react-native-firebase/messaging";
 import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
 import Toast from "react-native-toast-message";
 import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification } from "@/services/notification-service";
@@ -16,6 +19,8 @@ jest.mock("@react-native-firebase/messaging", () => ({
   registerDeviceForRemoteMessages: jest.fn(),
   onTokenRefresh: jest.fn(),
   onMessage: jest.fn(),
+  onNotificationOpenedApp: jest.fn(),
+  getInitialNotification: jest.fn(),
 }));
 jest.mock("expo-notifications", () => ({
   cancelAllScheduledNotificationsAsync: jest.fn(),
@@ -194,4 +199,23 @@ test("an account switch during token lookup cannot save another account's prefer
   await expect(requestNotificationPermission()).rejects.toThrow("account changed");
   expect(mockRegister).not.toHaveBeenCalled();
   expect(useNotificationPreferencesStore.getState().enabledByUid).toEqual({});
+});
+
+test.each(["open", "cold"])("milestone %s queues history navigation for the correct account", async (kind) => {
+  usePendingMilestoneNotificationStore.setState({ pending: null, handled: [], isHydrated: true });
+  const notification = { data: { type: "milestone_achieved", recipientUid: "alice", milestoneId: "mode_score_90" } };
+  if (kind === "cold") {
+    jest.mocked(getInitialNotification).mockResolvedValue(notification as any);
+    await handleInitialNotification();
+  } else {
+    subscribeToNotificationOpens();
+    (onNotificationOpenedApp as jest.Mock).mock.calls[0][1](notification);
+  }
+  expect(usePendingMilestoneNotificationStore.getState().pending).toMatchObject({ uid: "alice", milestoneId: "mode_score_90" });
+});
+test("a milestone notification for a different account is ignored", () => {
+  usePendingMilestoneNotificationStore.setState({ pending: null, handled: [], isHydrated: true });
+  subscribeToNotificationOpens();
+  (onNotificationOpenedApp as jest.Mock).mock.calls[0][1]({ data: { type: "milestone_achieved", recipientUid: "bob", milestoneId: "mode_score_90" } });
+  expect(usePendingMilestoneNotificationStore.getState().pending).toBeNull();
 });
