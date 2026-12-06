@@ -80,7 +80,10 @@ test('repeated confirmation sends one request and leaves item visible until succ
   await waitFor(() => expect(deleteCustomExercise).toHaveBeenCalledTimes(1));
   expect(screen.getByText('Custom Carry')).toBeTruthy();
   expect(screen.getByLabelText('Delete Custom Carry, Distance').props.accessibilityState.disabled).toBe(true);
-  await act(async () => finish());
+  await act(async () => {
+    finish();
+    await new Promise(resolve => setTimeout(resolve, 50));
+  });
   await waitFor(() => expect(client.getQueryData(['custom-exercises', 'owner'])).toEqual([]));
   await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
 });
