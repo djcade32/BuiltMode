@@ -6,6 +6,10 @@ import React from "react";
 
 import HomeScreen from "@/app/(protected)/(tabs)/index";
 
+jest.mock("@/components/home/MilestoneAnnouncement", () => function MockMilestone() {
+  const { Text } = require("react-native");
+  return <Text>Milestone announcement</Text>;
+});
 const mockPush = jest.fn();
 const mockSetInitialWorkout = jest.fn();
 const mockRefetchActivity = jest.fn().mockResolvedValue(undefined);

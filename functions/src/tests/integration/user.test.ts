@@ -1,7 +1,13 @@
+/// <reference types="jest" />
 import type { CreateUserProfileRequest } from "@builtmode/shared/types/user";
 import { handleCreateUserProfile, handleUpdateMetrics } from "../../functions/user.js";
 import { db } from "../../lib/firebaseAdmin.js";
+import { createUserProfileRequestSchema } from "@builtmode/shared/schemas/user";
 import { clearAuth, clearFirestore } from "../utils/clearEmulators.js";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.GCLOUD_PROJECT?.startsWith("demo-")) {
+  throw new Error("User tests require a demo project and Firestore emulator.");
+}
 
 describe("handleCreateUserProfile", () => {
   let uid: string;
@@ -11,8 +17,6 @@ describe("handleCreateUserProfile", () => {
   let input: CreateUserProfileRequest;
 
   beforeEach(async () => {
-    await clearFirestore();
-    await clearAuth();
     const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     uid = `test-user-${unique}`;
@@ -33,6 +37,32 @@ describe("handleCreateUserProfile", () => {
       homeTimezone: "America/New_York",
       weeklyTargetDays: 4,
     };
+  });
+
+  afterEach(async () => {
+    for (const id of [uid, uid2]) {
+      await db.recursiveDelete(db.doc(`users/${id}`));
+      for (const collection of ["publicProfiles", "userStats", "leaderboardEntries"]) {
+        await db.doc(`${collection}/${id}`).delete();
+      }
+    }
+    await db.doc(`usernames/${usernameLower}`).delete();
+  });
+  test.each([undefined, false, true])("creates the sharing preference atomically for opt-in %s", async (choice) => {
+    const before = Date.now();
+    await handleCreateUserProfile(uid, { ...input, automaticallyShareMilestones: choice });
+    const preference = (await db.doc(`users/${uid}/milestoneSettings/sharing`).get()).data()!;
+    expect(preference.enabled).toBe(choice === true);
+    if (choice === true) {
+      expect(preference.enabledAt).toBeGreaterThanOrEqual(before);
+      expect(preference.enabledAt).toBeLessThanOrEqual(Date.now());
+    } else expect(preference.enabledAt).toBeNull();
+  });
+
+  test("profile creation validation accepts an omitted preference and rejects invalid opt-in values", () => {
+    const valid = { ...input, username: "valid_user" };
+    expect(createUserProfileRequestSchema.safeParse(valid).success).toBe(true);
+    expect(createUserProfileRequestSchema.safeParse({ ...valid, automaticallyShareMilestones: "true" }).success).toBe(false);
   });
 
   test("creates user doc, username index, and leaderboard entry", async () => {
@@ -76,10 +106,11 @@ describe("handleCreateUserProfile", () => {
   test("throws if user profile already exists", async () => {
     await handleCreateUserProfile(uid, input);
 
-    await expect(handleCreateUserProfile(uid, input)).rejects.toMatchObject({
+    await expect(handleCreateUserProfile(uid, { ...input, automaticallyShareMilestones: true })).rejects.toMatchObject({
       code: "already-exists",
       message: "Profile already exists.",
     });
+    expect((await db.doc(`users/${uid}/milestoneSettings/sharing`).get()).get("enabled")).toBe(false);
 
     const [userSnap, leaderboardSnap, usernameSnap] = await Promise.all([
       db.doc(`users/${uid}`).get(),
@@ -102,6 +133,7 @@ describe("handleCreateUserProfile", () => {
 
     expect(originalUserSnap.exists).toBe(true);
     expect(duplicateUserSnap.exists).toBe(false);
+    expect((await db.doc(`users/${uid}/milestoneSettings/sharing`).get()).exists).toBe(false);
   });
 });
 
@@ -145,3 +177,5 @@ describe("handleUpdateMetrics", () => {
     ).rejects.toMatchObject({ code: "not-found" });
   });
 });
+
+afterAll(async () => { await db.terminate(); });

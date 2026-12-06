@@ -1,3 +1,4 @@
+import MilestoneFeedItem from "@/components/feed/feedItems/MilestoneFeedItem";
 import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutCompleteFeedItem";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
@@ -157,6 +158,11 @@ export default function Feed() {
     switch (item.type) {
       case "workout_completed":
         return <WorkoutCompleteFeedItem feedItem={item} />;
+
+      case "mode_score_milestone":
+      case "activity_days_milestone":
+      case "week_streak_milestone":
+        return <MilestoneFeedItem feedItem={item} />;
 
       default:
         return null;

@@ -1,3 +1,4 @@
+import MilestoneAnnouncement from "@/components/home/MilestoneAnnouncement";
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import ModeScoreWidget from "@/components/home/ModeScoreWidget";
@@ -48,6 +49,7 @@ export default function HomeScreen() {
     setRefreshing(true);
     Promise.allSettled([
       refetch(), refetchCurrentWeek(),
+      queryClient.refetchQueries({ queryKey: ["milestones", uid], type: "active" }),
       queryClient.refetchQueries({ queryKey: ["workout-activity", uid], type: "active" }),
     ]).finally(() => setRefreshing(false));
   }, [refetch, refetchCurrentWeek, queryClient, uid]);
@@ -179,6 +181,7 @@ export default function HomeScreen() {
 
         {/* WIDGETS */}
         <View style={styles.widgetsContainer}>
+          <MilestoneAnnouncement />
           {currentWeek?.isDeloadWeek && (
             <View style={styles.deloadReminder}>
               <DeloadWeekBadge />

@@ -263,4 +263,26 @@ test("custom exercise definitions are owner-readable and server-write-only", asy
   await assertFails(dbFor("alice").doc(path).get());
 });
 
+test("milestones are owner-readable and server-written", async () => {
+  await seed({ "users/alice/milestones/achievement": { threshold: 4 } });
+  await assertSucceeds(dbFor("alice").doc("users/alice/milestones/achievement").get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/milestones").get());
+  await assertFails(dbFor("bob").doc("users/alice/milestones/achievement").get());
+  await assertFails(env.unauthenticatedContext().firestore().doc("users/alice/milestones/achievement").get());
+  await assertFails(dbFor("alice").doc("users/alice/milestones/achievement").update({ threshold: 52 }));
+  await assertFails(dbFor("alice").doc("users/alice/milestones/new").set({ threshold: 52 }));
+  await assertFails(dbFor("alice").doc("users/alice/milestones/achievement").delete());
+  await assertFails(dbFor("alice").doc("users/alice/milestoneState/streak").get());
+});
+test("only the owner can read the milestone sharing preference and clients cannot write it", async () => {
+  const path = "users/alice/milestoneSettings/sharing";
+  await seed({ [path]: { enabled: true, enabledAt: 123 } });
+  await assertSucceeds(dbFor("alice").doc(path).get());
+  await assertFails(dbFor("bob").doc(path).get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertFails(dbFor("alice").doc(path).set({ enabled: true, enabledAt: 0 }));
+  await assertFails(dbFor("alice").doc(path).delete());
+  await assertFails(dbFor("alice").collection("users/alice/milestoneSettings").get());
+  await assertFails(dbFor("alice").doc("users/alice/milestoneSettings/other").get());
+});
 });

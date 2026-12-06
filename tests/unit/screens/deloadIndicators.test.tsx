@@ -18,6 +18,7 @@ jest.mock("@/hooks/workouts/useUserWorkoutsInfinite", () => ({
   useUserWorkoutsInfinite: () => ({ data: { pages: [] }, isLoading: false }),
 }));
 jest.mock("@/services/user-service", () => ({}));
+jest.mock("@/components/home/MilestoneAnnouncement", () => () => null);
 jest.mock("@/components/home/ModeScoreWidget", () => () => null);
 jest.mock("@/components/home/PerformanceSnapshotWidget", () => () => null);
 jest.mock("@/components/home/RecentFriendActivityWidget", () => () => null);

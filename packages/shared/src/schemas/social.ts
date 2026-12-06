@@ -40,6 +40,7 @@ export const feedItemTypeSchema = z.enum([
   "workout_completed",
   "weekly_target_met",
   "week_streak_milestone",
+  "activity_days_milestone",
   "mode_score_milestone",
   "deload_declared",
 ]);
@@ -55,6 +56,7 @@ export const feedItemSchema = z.object({
   actorAvatarUrl: z.string().nullable(),
 
   type: feedItemTypeSchema,
+  milestone: z.object({ id: z.string(), threshold: z.number().int().positive(), achievedAt: z.number() }).optional(),
   visibility: feedVisibilitySchema,
 
   workoutId: z.string().optional(),

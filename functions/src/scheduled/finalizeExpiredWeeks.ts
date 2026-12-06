@@ -1,3 +1,4 @@
+import { prepareMilestoneFinalization, prepareModeScoreMilestone } from "../functions/milestone.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { UserStats } from "@builtmode/shared/types/user";
 import {
@@ -247,6 +248,8 @@ export async function finalizeWeekAggregate(
     const last4WeekAggregates = await getLastFourWeekAggregates(tx, uid, weekId);
     const lastFourWeeksAdherenceRate = getLastFourWeeksAdherenceRate(last4WeekAggregates);
 
+    const recordMilestone = await prepareMilestoneFinalization(tx, weekAggregate, now);
+
     /**
      * Deload weeks preserve the streak.
      * No increment.
@@ -254,6 +257,7 @@ export async function finalizeWeekAggregate(
      * Just mark the week as closed and keep leaderboard state aligned.
      */
     if (weekAggregate.isDeloadWeek) {
+      recordMilestone();
       const currentWeekStreak = userStats.currentWeekStreak ?? 0;
       const currentModeScore = userStats.modeScore ?? weekAggregate.modeScore ?? 0;
 
@@ -305,6 +309,12 @@ export async function finalizeWeekAggregate(
           completedWorkoutsThisWeek: activeDaysThisWeek,
         });
 
+        const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
+          uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
+          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+        });
+        recordMilestone();
+        recordScoreMilestone();
         tx.update(aggregateRef, {
           metTargetThisWeek: true,
           targetMetAt: weekAggregate.targetMetAt ?? now,
@@ -351,6 +361,12 @@ export async function finalizeWeekAggregate(
           completedWorkoutsThisWeek: activeDaysThisWeek,
         });
 
+        const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
+          uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
+          scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+        });
+        recordMilestone();
+        recordScoreMilestone();
         tx.update(aggregateRef, {
           metTargetThisWeek: true,
           finalizedAt: FieldValue.serverTimestamp(),
@@ -406,6 +422,12 @@ export async function finalizeWeekAggregate(
       completedWorkoutsThisWeek: activeDaysThisWeek,
     });
 
+    const recordScoreMilestone = await prepareModeScoreMilestone(tx, {
+      uid, weekId, score: calculatedStats.modeScore, previousScore: userStats.modeScore ?? 0,
+      scoreVersion: MODE_SCORE_VERSION, achievedAt: weekAggregate.weekEndAt.toMillis(), now,
+    });
+    recordMilestone();
+    recordScoreMilestone();
     tx.update(aggregateRef, {
       metTargetThisWeek: false,
       modeScore: calculatedStats.modeScore,

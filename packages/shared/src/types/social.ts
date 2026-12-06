@@ -24,6 +24,7 @@ export type FeedItemType =
   | "workout_completed"
   | "weekly_target_met"
   | "week_streak_milestone"
+  | "activity_days_milestone"
   | "mode_score_milestone"
   | "deload_declared";
 
@@ -36,6 +37,7 @@ export type FeedItem = {
   actorAvatarUrl: string | null;
 
   type: FeedItemType;
+  milestone?: { id: string; threshold: number; achievedAt: number };
 
   visibility: "friends";
 
