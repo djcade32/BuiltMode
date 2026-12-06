@@ -113,21 +113,21 @@ test.each(["blocked", "removed", "deleting", "post-removed"])("delivery respects
   await deliverMilestone(feedItemId!);
   expect((await db.doc(`userFeeds/${friend}/items/${feedItemId}`).get()).exists).toBe(false);
 });
-test("dismissal persists, is idempotent, and prevents later sharing", async () => {
+test("dismissal persists while allowing one historical share", async () => {
   const id = await earn();
   await handleMilestoneAction(uid, { id }, "dismiss");
   const first = (await events()).docs[0].get("dismissedAt");
   await handleMilestoneAction(uid, { id }, "dismiss");
   expect((await events()).docs[0].get("dismissedAt")).toBe(first);
-  await expect(handleMilestoneAction(uid, { id }, "share")).rejects.toMatchObject({ code: "failed-precondition" });
+  expect((await handleMilestoneAction(uid, { id }, "share")).feedItemId).toBeTruthy();
 });
-test("expired, unauthenticated, other-account and deleting-account requests are rejected", async () => {
+test("expired milestones remain shareable but unauthorized requests are rejected", async () => {
   const id = await earn();
   await expect(handleMilestoneAction(undefined, { id }, "share")).rejects.toMatchObject({ code: "unauthenticated" });
   await expect(handleMilestoneAction(friend, { id }, "share")).rejects.toMatchObject({ code: "not-found" });
   await expect(handleMilestoneAction(uid, { id, threshold: 52 }, "share")).rejects.toMatchObject({ code: "invalid-argument" });
   await db.doc(`users/${uid}/milestones/${id}`).update({ expiresAt: Date.now() - 1 });
-  await expect(handleMilestoneAction(uid, { id }, "share")).rejects.toMatchObject({ code: "failed-precondition" });
+  expect((await handleMilestoneAction(uid, { id }, "share")).feedItemId).toBeTruthy();
   await db.doc(`accountDeletions/${uid}`).set({ uid });
   await expect(handleMilestoneAction(uid, { id }, "dismiss")).rejects.toMatchObject({ code: "failed-precondition" });
 });
@@ -297,4 +297,25 @@ test("activity posts are not delivered to a blocked friend", async () => {
   await db.doc(`users/${friend}/blockedUsers/${uid}`).set({ uid });
   await deliverMilestone(postId);
   expect((await db.doc(`userFeeds/${friend}/items/${postId}`).get()).exists).toBe(false);
+});
+
+test("late streak finalization retains history without an announcement or automatic post", async () => {
+  await sharingRef().set({ enabled: true, enabledAt: end - weekMs });
+  const late = Timestamp.fromMillis(end + 9 * 86400000);
+  for (let i = 1; i <= 4; i++) await record(week(i), late);
+  const event = (await events()).docs[0];
+  expect(event.get("threshold")).toBe(4);
+  expect(event.get("expiresAt")).toBeLessThan(late.toMillis());
+  expect(event.get("sharedAt")).toBeNull();
+  expect((await posts()).empty).toBe(true);
+});
+test("historical sharing is idempotent and never recreates a deleted shared post", async () => {
+  const id = await earn();
+  await db.doc(`users/${uid}/milestones/${id}`).update({ expiresAt: 1, dismissedAt: 1 });
+  const first = await handleMilestoneAction(uid, { id }, "share");
+  await db.doc(`feedItems/${first.feedItemId}`).delete();
+  const second = await handleMilestoneAction(uid, { id }, "share");
+  expect(second.feedItemId).toBe(first.feedItemId);
+  expect((await db.doc(`feedItems/${first.feedItemId}`).get()).exists).toBe(false);
+  expect((await db.doc(`users/${uid}/milestones/${id}`).get()).exists).toBe(true);
 });

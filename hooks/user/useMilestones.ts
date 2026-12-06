@@ -54,7 +54,10 @@ export function useMilestones(uid: string) {
               },
         ),
       );
-      if (action === "share") void client.invalidateQueries({ queryKey: ["user-feed"] });
+      if (action === "share") {
+        void client.invalidateQueries({ queryKey: ["user-feed"] });
+        void client.invalidateQueries({ queryKey: ["milestone-history", uid] });
+      }
       void client.invalidateQueries({ queryKey });
       return useUserStore.getState().user?.uid === uid;
     } finally {

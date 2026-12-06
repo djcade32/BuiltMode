@@ -49,14 +49,14 @@ export async function prepareMilestoneFinalization(tx: Transaction, week: UserWe
   const id = threshold && next.streakId ? `streak_${hash(next.streakId)}_${threshold}` : null;
   const eventRef = id ? db.doc(`users/${week.uid}/milestones/${id}`) : null;
   const existing = eventRef ? await tx.get(eventRef) : null;
-  const shouldCreate = !week.isDeloadWeek && week.isOfficialWeek && threshold && eventRef && !existing?.exists && expiresAt > now.toMillis();
+  const shouldCreate = !week.isDeloadWeek && week.isOfficialWeek && threshold && eventRef && !existing?.exists;
   // Read the preference in the same transaction as earning/publishing. A concurrent
   // toggle forces a retry, and its server timestamp prevents sharing older weeks.
   const preferenceSnap = shouldCreate
     ? await tx.get(db.doc(`users/${week.uid}/milestoneSettings/sharing`))
     : null;
   const preference = milestoneSharingPreferenceSchema.safeParse(preferenceSnap?.data());
-  const automaticallyShare = preference.success && preference.data.enabled &&
+  const automaticallyShare = expiresAt > now.toMillis() && preference.success && preference.data.enabled &&
     preference.data.enabledAt !== null && preference.data.enabledAt <= achievedAt;
   const profile = automaticallyShare ? await tx.get(db.doc(`users/${week.uid}`)) : null;
   return () => {
@@ -197,9 +197,8 @@ export async function handleMilestoneAction(uid: string | undefined, input: unkn
     }
     // A repeated request after a lost response returns the original publication.
     if (milestone.sharedAt) return { success: true, feedItemId: milestone.feedItemId, sharedVia: milestone.sharedVia ?? "manual" };
-    if (milestone.dismissedAt || milestone.expiresAt <= now.toMillis()) {
-      throw new HttpsError("failed-precondition", "This milestone announcement has expired or been dismissed.");
-    }
+    // Dismissal and expiration only hide the Home announcement. The owner can
+    // still share their permanent achievement from History, once per milestone.
     const publication = publishMilestone(tx, uid, user.data()!, milestone, "manual", now);
     tx.update(ref, publication);
     return { success: true, ...publication };

@@ -80,11 +80,11 @@ test("current score alone also preserves prior thresholds", async () => {
   await record(90, { previousScore: 90 });
   expect((await events()).empty).toBe(true);
 });
-test("only the highest crossing is shared automatically and lower records cannot be shared", async () => {
+test("only the highest crossing is shared automatically; lower records can be shared from history", async () => {
   await handleUpdateMilestoneSharing(uid, { enabled: true });
   await record(100);
   expect((await events()).docs.filter((doc) => doc.get("sharedAt")).map((doc) => doc.id)).toEqual(["mode_score_100"]);
-  await expect(handleMilestoneAction(uid, { id: "mode_score_75" }, "share")).rejects.toMatchObject({ code: "failed-precondition" });
+  expect((await handleMilestoneAction(uid, { id: "mode_score_75" }, "share")).feedItemId).toBeTruthy();
   const first = await handleMilestoneAction(uid, { id: "mode_score_100" }, "share");
   const second = await handleMilestoneAction(uid, { id: "mode_score_100" }, "share");
   expect(first.feedItemId).toBe(second.feedItemId);
