@@ -60,3 +60,11 @@ export async function getMilestoneHistory(
     nextCursor: snapshot.docs.length > size && last ? { achievedAt: last.achievedAt, id: last.id } : null,
   };
 }
+
+export async function getWorkoutMilestones(uid: string, sessionId: string): Promise<Milestone[]> {
+  if (!uid || !sessionId) return [];
+  const snapshot = await getDocs(query(
+    collection(db, "users", uid, "milestones"), where("workoutSessionId", "==", sessionId),
+  ));
+  return snapshot.docs.map((document) => milestoneSchema.parse({ ...document.data(), id: document.id }));
+}

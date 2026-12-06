@@ -132,6 +132,7 @@ function complete() {
 test("real workout completion awards the threshold atomically", async () => {
   await setupWeek();
   expect((await complete()).modeScore).toBeGreaterThanOrEqual(75);
+  expect((await db.doc(`users/${uid}/milestones/mode_score_75`).get()).get("workoutSessionId")).toBe("score-completion");
   expect((await db.doc(`users/${uid}/milestones/mode_score_75`).get()).exists).toBe(true);
 });
 test.each(["practice", "deload"])("workout completion excludes %s weeks", async (kind) => {
@@ -144,6 +145,7 @@ test("real weekly finalization awards once without reads after writes", async ()
   const path = await setupWeek(true);
   const now = Timestamp.now();
   expect((await finalizeWeekAggregate(path, now)).status).toBe("finalized");
+  expect((await db.doc(`users/${uid}/milestones/mode_score_75`).get()).get("workoutSessionId")).toBeUndefined();
   expect((await db.doc(`users/${uid}/milestones/mode_score_75`).get()).exists).toBe(true);
   expect((await finalizeWeekAggregate(path, now)).status).toBe("skipped");
 });

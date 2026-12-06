@@ -12,6 +12,8 @@ export const milestoneRequestSchema = z.object({
 const milestoneBaseSchema = z.object({
   id: milestoneRequestSchema.shape.id,
   weekId: z.string(),
+  workoutSessionId: z.string().min(1).optional(),
+  earnedVia: z.enum(["workout", "week_finalization"]).optional(),
   achievedAt: z.number(),
   expiresAt: z.number(),
   dismissedAt: z.number().nullable(),

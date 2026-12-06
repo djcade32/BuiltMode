@@ -63,7 +63,7 @@ export async function prepareMilestoneFinalization(tx: Transaction, week: UserWe
     tx.set(stateRef, next);
     if (shouldCreate && eventRef && id && threshold && next.streakId) {
       const milestone: Milestone = {
-        id, type: "week_streak_milestone", threshold, streakId: next.streakId,
+        id, type: "week_streak_milestone", threshold, streakId: next.streakId, earnedVia: "week_finalization",
         weekId: week.weekId, achievedAt, expiresAt, dismissedAt: null,
         sharedAt: null, sharedVia: null, feedItemId: null,
       };
@@ -118,7 +118,7 @@ export async function prepareActivityDayMilestone(
     tx.set(stateRef, { count: next });
     if (shouldCreate && eventRef && id && threshold) {
       const milestone: Milestone = {
-        id, type: "activity_days_milestone", threshold, weekId,
+        id, type: "activity_days_milestone", threshold, weekId, workoutSessionId: sessionId, earnedVia: "workout",
         achievedAt: now.toMillis(), expiresAt: now.toMillis() + MILESTONE_NOTICE_MS,
         dismissedAt: null, sharedAt: null, sharedVia: null, feedItemId: null,
       };
@@ -133,6 +133,7 @@ export async function prepareActivityDayMilestone(
 export async function prepareModeScoreMilestone(tx: Transaction, input: {
   uid: string; weekId: string; score: number; previousScore: number;
   scoreVersion: number; achievedAt: number; now: Timestamp; sessionId?: string;
+  earnedVia?: "workout" | "week_finalization";
 }) {
   const { uid, weekId, score, previousScore, scoreVersion, achievedAt, now, sessionId } = input;
   if (sessionId && (await tx.get(db.doc(`workouts/${sessionId}`))).exists) return () => {};
@@ -166,6 +167,8 @@ export async function prepareModeScoreMilestone(tx: Transaction, input: {
       const announce = threshold === highestCrossed;
       const milestone: Milestone = {
         id: refs[index].id, type: "mode_score_milestone", threshold, score, scoreVersion, weekId,
+        earnedVia: input.earnedVia ?? "workout",
+        ...(sessionId && input.earnedVia !== "week_finalization" ? { workoutSessionId: sessionId } : {}),
         achievedAt,
         // Lower thresholds remain recorded, but never enter the announcement/share window.
         expiresAt: announce ? expiresAt : achievedAt,

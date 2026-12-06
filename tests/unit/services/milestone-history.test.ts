@@ -1,4 +1,4 @@
-import { getMilestoneHistory } from "@/services/milestone-service";
+import { getMilestoneHistory, getWorkoutMilestones } from "@/services/milestone-service";
 import { collection, documentId, getDocs, limit, orderBy, startAfter, where } from "firebase/firestore";
 jest.unmock("@/services/milestone-service");
 jest.mock("@/lib/firebase", () => ({ db: {}, functions: {} }));
@@ -37,4 +37,17 @@ test("empty account IDs do not query Firestore", async () => {
 test("lookup errors propagate instead of masquerading as empty history", async () => {
   jest.mocked(getDocs).mockRejectedValue(new Error("offline"));
   await expect(getMilestoneHistory("alice")).rejects.toThrow("offline");
+});
+
+test("workout lookup scopes milestones to the owner and completed session", async () => {
+  jest.mocked(getDocs).mockResolvedValue({ docs: [entry(25)] } as any);
+  expect(await getWorkoutMilestones("alice", "session-123")).toHaveLength(1);
+  expect(collection).toHaveBeenCalledWith(expect.anything(), "users", "alice", "milestones");
+  expect(where).toHaveBeenCalledWith("workoutSessionId", "==", "session-123");
+});
+test("workout lookup skips missing sessions and propagates failures", async () => {
+  expect(await getWorkoutMilestones("alice", "")).toEqual([]);
+  expect(getDocs).not.toHaveBeenCalled();
+  jest.mocked(getDocs).mockRejectedValue(new Error("offline"));
+  await expect(getWorkoutMilestones("alice", "session")).rejects.toThrow("offline");
 });

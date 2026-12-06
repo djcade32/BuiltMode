@@ -1,3 +1,4 @@
+import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import SupersetSummary from "@/components/workout/SupersetSummary";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
@@ -230,6 +231,9 @@ const WorkoutComplete = () => {
             Workout Complete
           </ThemedText>
           <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>SESSION LOGGED.</ThemedText>
+          {user?.uid && activeWorkoutDraft?.uid === user.uid && canShareWorkout && (
+            <WorkoutMilestoneAnnouncements uid={user.uid} sessionId={completeWorkoutResponse.sessionId} />
+          )}
           {Platform.OS === "ios" && healthExport ? (
             <View style={{ alignItems: "center", gap: 8 }}>
               <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>

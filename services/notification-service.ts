@@ -1,3 +1,4 @@
+import { usePendingMilestoneNotificationStore } from "@/stores/pending-milestone-notification-store";
 import { getAuth } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { Platform } from "react-native";
@@ -330,6 +331,14 @@ function isNotificationForCurrentUser(data?: NotificationData): boolean {
 function handleNotificationNavigation(data?: NotificationData): void {
   const type = data?.type;
   const screen = data?.screen;
+  if (type === "milestone_achieved") {
+    const uid = data?.recipientUid;
+    const milestoneId = data?.milestoneId;
+    if (typeof uid === "string" && typeof milestoneId === "string" && getAuth().currentUser?.uid === uid) {
+      usePendingMilestoneNotificationStore.getState().receive(uid, milestoneId);
+    }
+    return;
+  }
 
   if (
     type === "friend_request" ||
