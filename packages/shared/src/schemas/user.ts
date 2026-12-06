@@ -28,14 +28,18 @@ export const streakStatusSchema = z.union([z.literal("active"), z.literal("inact
 
 export const officialWeekSchema = z.union([z.literal("practice"), z.literal("official")]);
 
-export const metricsSchema = z
-  .object({
-    height: z.number().nonnegative().max(131), // in inches
-    weight: z.number().nonnegative().max(1000),
-    bodyFatPercentage: z.number().nonnegative().max(100),
-    system: z.union([z.literal("IMPERIAL"), z.literal("METRIC")]),
-  })
-  .optional();
+export const genderSchema = z.union([z.literal("MALE"), z.literal("FEMALE")]);
+
+// Gender is optional so profiles created before it was collected still validate.
+const metricsObjectSchema = z.object({
+  gender: genderSchema.optional(),
+  height: z.number().nonnegative().max(131), // in inches
+  weight: z.number().nonnegative().max(1000),
+  bodyFatPercentage: z.number().nonnegative().max(100),
+  system: z.union([z.literal("IMPERIAL"), z.literal("METRIC")]),
+});
+
+export const metricsSchema = metricsObjectSchema.optional();
 
 export const weeklyTargetDaysSchema = z.union([
   z.literal(2),
@@ -126,6 +130,10 @@ export const updateWeeklyTargetResponseSchema = z.object({
   effectiveWeekId: z.string().min(1),
 });
 
+export const updateMetricsRequestSchema = z.object({
+  metrics: metricsObjectSchema.extend({ gender: genderSchema }),
+});
+
 export const updateHomeTimezoneRequestSchema = z.object({
   homeTimezone: homeTimezoneSchema,
 });
@@ -181,7 +189,9 @@ export const userMonthAggregateSchema = z.object({
 export type WeeklyTargetDays = z.infer<typeof weeklyTargetDaysSchema>;
 export type Goal = z.infer<typeof goalSchema>;
 export type OfficialWeek = z.infer<typeof officialWeekSchema>;
+export type Gender = z.infer<typeof genderSchema>;
 export type Metrics = z.infer<typeof metricsSchema>;
+export type UpdateMetricsRequest = z.infer<typeof updateMetricsRequestSchema>;
 export type HomeTimezone = z.infer<typeof homeTimezoneSchema>;
 export type CreateUserProfileRequest = z.infer<typeof createUserProfileRequestSchema>;
 export type CreateUserProfileResponse = z.infer<typeof createUserProfileResponseSchema>;

@@ -4,6 +4,7 @@ import {
   CreateUserProfileResponse,
   Goal,
   LeaderboardEntry,
+  Metrics,
   PublicProfile,
   UpdateHomeTimezoneRequest,
   UpdateHomeTimezoneResponse,
@@ -217,6 +218,17 @@ export const changeWeeklyTarget = async (params: {
     console.error("Failed to update weekly target");
     throw error;
   }
+};
+
+/**
+ * Saves the user's body metrics (gender, height, weight, body fat) through the `updateMetrics` Cloud Function.
+ * @returns The metrics saved on the server.
+ */
+export const updateMetrics = async (metrics: Metrics): Promise<Metrics> => {
+  const updateMetricsFunction = httpsCallable<{ metrics: Metrics }, Metrics>(functions, "updateMetrics");
+  const response = await updateMetricsFunction({ metrics });
+  if (!response.data) throw Error("Failed to update metrics");
+  return response.data;
 };
 
 export const cancelDeloadWeek = async (): Promise<{ success: boolean; msg: string }> => {

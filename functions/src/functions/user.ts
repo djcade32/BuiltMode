@@ -1,6 +1,6 @@
 import { CreateUserProfileRequest, CreateUserProfileResponse } from "@builtmode/shared/schemas/user";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@builtmode/shared/types/firestore";
-import { PublicProfile, User, UserStats } from "@builtmode/shared/types/user";
+import { Metrics, PublicProfile, User, UserStats } from "@builtmode/shared/types/user";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
@@ -17,6 +17,7 @@ import {
   getPublicProfile,
   getUserByUid,
   getUsernameIndex,
+  updateUserMetrics,
 } from "../firestore/user.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { getHomeTimezoneChangeSchedule } from "../utils/homeTimezoneChange.js";
@@ -174,6 +175,23 @@ export async function handleFetchingUserHomeTimezone(userId: string): Promise<st
     const homeTimezone = user.data()?.homeTimezone;
     return typeof homeTimezone === "string" ? homeTimezone : null;
   });
+}
+
+/**
+  Replace the user's body metrics (gender, height, weight, body fat).
+  @param {string} uid User's uid
+  @param {Metrics} metrics Validated metrics to save
+  @return The saved metrics
+*/
+export async function handleUpdateMetrics(uid: string, metrics: Metrics): Promise<Metrics> {
+  await db.runTransaction(async (tx) => {
+    const user = await getUserByUid(tx, uid);
+    if (!user.exists) {
+      throw new HttpsError("not-found", "User profile not found.");
+    }
+    updateUserMetrics(tx, uid, metrics);
+  });
+  return metrics;
 }
 
 export async function handleChangingUserAvatarUrl(

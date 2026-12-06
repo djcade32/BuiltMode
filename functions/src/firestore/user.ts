@@ -1,4 +1,4 @@
-import { PublicProfile, User, UserMonthAggregate, UserStats } from "@builtmode/shared/types/user";
+import { Metrics, PublicProfile, User, UserMonthAggregate, UserStats } from "@builtmode/shared/types/user";
 import { FieldValue, Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
 import { assertAccountActive } from "../services/accountDeletionGuard.js";
@@ -87,6 +87,11 @@ export const changeUserAvatarUrl = (tx: Transaction, uid: string, profile: Publi
 export const changeWeeklyTarget = async (tx: Transaction, uid: string, updatedUserDoc: User) => {
   const userRef = db.collection("users").doc(uid);
   tx.set(userRef, { ...updatedUserDoc, updatedAt: FieldValue.serverTimestamp() });
+};
+
+export const updateUserMetrics = (tx: Transaction, uid: string, metrics: Metrics) => {
+  const userRef = db.collection("users").doc(uid);
+  tx.update(userRef, { metrics, updatedAt: FieldValue.serverTimestamp() });
 };
 
 export const getPublicProfile = (tx: Transaction, uid: string) => {

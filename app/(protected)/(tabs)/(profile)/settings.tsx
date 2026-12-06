@@ -7,6 +7,7 @@ import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
+import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
 import ChangePasswordModal from "@/components/settings/ChangePasswordModal";
 import ChangeWeeklyTargetModal, { type WeeklyTargetDays } from "@/components/settings/ChangeWeeklyTargetModal";
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";
@@ -22,7 +23,14 @@ import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
-import { cancelDeloadWeek, changeWeeklyTarget, checkForUserProfile, startDeloadWeek } from "@/services/user-service";
+import {
+  cancelDeloadWeek,
+  changeWeeklyTarget,
+  checkForUserProfile,
+  startDeloadWeek,
+  updateMetrics,
+} from "@/services/user-service";
+import { Metrics } from "@/packages/shared/src";
 import { useAuthStore } from "@/stores/auth-store";
 import { useUserStore } from "@/stores/user-store";
 import { Entypo, Feather, FontAwesome, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
@@ -43,6 +51,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
+
+/** Short summary shown under the Body Metrics row, e.g. "Male · 5'10\" · 180 lbs · 15%". */
+const formatMetricsSummary = (metrics: Metrics | null | undefined) => {
+  if (!metrics) return "Add your body metrics";
+  const gender = metrics.gender ? `${metrics.gender[0]}${metrics.gender.slice(1).toLowerCase()} · ` : "";
+  const height = `${Math.floor(metrics.height / 12)}'${metrics.height % 12}"`;
+  return `${gender}${height} · ${metrics.weight} lbs · ${metrics.bodyFatPercentage}%`;
+};
 
 const Settings = () => {
   const router = useRouter();
@@ -68,6 +84,7 @@ const Settings = () => {
   const [isChangePasswordVisible, setIsChangePasswordVisible] = useState(false);
   const [isChangeWeeklyTargetVisible, setIsChangeWeeklyTargetVisible] = useState(false);
   const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
+  const [isChangeMetricsVisible, setIsChangeMetricsVisible] = useState(false);
   const { mutateAsync: handleDeleteAccount, isPending: isDeletingAccount } = useMutation({
     mutationFn: deleteBuiltModeAccount,
   });
@@ -76,6 +93,20 @@ const Settings = () => {
   const { mutateAsync: handleChangingWeeklyTarget, isPending: isChangingWeeklyTarget } = useMutation({
     mutationFn: changeWeeklyTarget,
   });
+  const { mutateAsync: handleUpdatingMetrics, isPending: isUpdatingMetrics } = useMutation({
+    mutationFn: updateMetrics,
+  });
+
+  const saveMetrics = async (metrics: Metrics) => {
+    const savedMetrics = await handleUpdatingMetrics(metrics);
+    const currentUser = useUserStore.getState().user;
+    // Only update the store if the same account is still signed in.
+    if (currentUser?.uid === uid) {
+      useUserStore.getState().setUser({ ...currentUser, metrics: savedMetrics });
+    }
+    Toast.show({ type: "success", text1: "Body metrics updated" });
+  };
+
   const runDeloadWeekAction = async (action: typeof startDeloadWeek) => {
     const actionUid = useUserStore.getState().user?.uid;
     const result = await action();
@@ -440,6 +471,18 @@ const Settings = () => {
               }}
               onPress={() => setIsChangePasswordVisible(true)}
             />
+
+            <View style={styles.separator} />
+
+            <SettingsRow
+              title="Body Metrics"
+              subtitle={formatMetricsSummary(user?.metrics)}
+              preIcon={{
+                familyIcon: FontAwesome5,
+                name: "weight",
+              }}
+              onPress={() => setIsChangeMetricsVisible(true)}
+            />
           </View>
         </View>
 
@@ -625,6 +668,14 @@ const Settings = () => {
         onClose={() => setIsChangeWeeklyTargetVisible(false)}
         onSave={saveWeeklyTarget}
         pendingWeeklyTargetChange={user?.pendingWeeklyTargetDays ?? null}
+      />
+
+      <ChangeMetricsModal
+        visible={isChangeMetricsVisible}
+        currentMetrics={user?.metrics}
+        isSubmitting={isUpdatingMetrics}
+        onClose={() => setIsChangeMetricsVisible(false)}
+        onSave={saveMetrics}
       />
 
       <DeleteAccountModal

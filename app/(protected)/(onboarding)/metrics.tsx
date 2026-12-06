@@ -1,91 +1,28 @@
 import OnboardingView from "@/components/onboarding/OnboardingView";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import FormInput from "@/components/ui/FormInput";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
-import { fromFeetToInches } from "@/lib/utils/conversions";
+import MetricsFormFields from "@/components/metrics/MetricsFormFields";
+import { MetricsFormValues, toMetrics, useMetricsForm } from "@/hooks/user/useMetricsForm";
 import { useOnboardingStore } from "@/stores/onboarding-store";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
 import { Link, useRouter } from "expo-router";
-import React, { useEffect, useMemo } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import React from "react";
 import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 
 const PRIMARY_GRADIENT_COLOR = Colors.accent.primary;
 const SECONDARY_GRADIENT_COLOR = Colors.background.primary;
 
-type FormInputProps = {
-  feetHeight: string | undefined;
-  inchHeight: string | undefined;
-  weight: string | undefined;
-  bodyFatPercentage: string | undefined;
-};
-
-const metrics = () => {
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-    setValue,
-  } = useForm({
-    defaultValues: {
-      feetHeight: undefined,
-      inchHeight: undefined,
-      weight: undefined,
-      bodyFatPercentage: undefined,
-    } as FormInputProps,
-  });
-  const { bodyFatPercentage, feetHeight, inchHeight, weight } = useWatch({ control });
+const MetricsScreen = () => {
+  const { control, errors, handleSubmit, isFormValid } = useMetricsForm();
   const router = useRouter();
   const { setMetrics, nextScreen } = useOnboardingStore();
 
-  const isFormValid = useMemo<boolean>(() => {
-    return !!bodyFatPercentage && !!feetHeight && !!inchHeight && !!weight;
-  }, [bodyFatPercentage, feetHeight, inchHeight, weight]);
-
-  useEffect(() => {
-    if (feetHeight) {
-      if (feetHeight.length > 2) {
-        setValue("feetHeight", feetHeight.slice(0, 2));
-      }
-      if (Number(feetHeight) > 10) return setValue("feetHeight", "10");
-    }
-
-    if (inchHeight) {
-      if (inchHeight.length > 2) {
-        setValue("feetHeight", inchHeight.slice(0, 2));
-      }
-      if (Number(inchHeight) > 11) return setValue("inchHeight", "11");
-    }
-
-    if (weight) {
-      if (Number(weight) > 1000) return setValue("weight", "1000");
-      if (weight.length > 4 && !weight.includes(".")) return setValue("weight", weight.slice(0, 3));
-      if (weight.length > 5 && weight.includes(".")) return setValue("weight", weight.slice(0, 5));
-    }
-
-    if (bodyFatPercentage) {
-      if (bodyFatPercentage.length > 3 && !bodyFatPercentage.includes("."))
-        return setValue("bodyFatPercentage", bodyFatPercentage.slice(0, 2));
-      if (bodyFatPercentage.length > 4 && bodyFatPercentage.includes("."))
-        return setValue("bodyFatPercentage", bodyFatPercentage.slice(0, 4));
-      if (Number(bodyFatPercentage) > 100) return setValue("bodyFatPercentage", "100");
-      if (Number(bodyFatPercentage) < 0) return setValue("bodyFatPercentage", "0");
-    }
-  }, [bodyFatPercentage, inchHeight, feetHeight, weight]);
-
-  const handleConfirmMetricsPressed = (data: FormInputProps) => {
-    const { feetHeight, inchHeight, weight, bodyFatPercentage } = data;
+  const handleConfirmMetricsPressed = (data: MetricsFormValues) => {
     if (!isFormValid) return;
-    const heightConversion = fromFeetToInches(Number(feetHeight!), Number(inchHeight));
-    setMetrics({
-      height: heightConversion,
-      weight: Number(weight!),
-      bodyFatPercentage: Number(bodyFatPercentage!),
-      system: "IMPERIAL",
-    });
+    setMetrics(toMetrics(data));
     nextScreen();
     router.replace("/(protected)/(onboarding)/weeklyStandard");
   };
@@ -117,55 +54,7 @@ const metrics = () => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.inputsContainer}>
-            <View>
-              <ThemedText style={styles.inputLabel}>HEIGHT</ThemedText>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <FormInput
-                    name="feetHeight"
-                    control={control}
-                    errors={errors.feetHeight}
-                    placeholder="0"
-                    postText="FT"
-                    keyboardType="number-pad"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <FormInput
-                    name="inchHeight"
-                    control={control}
-                    errors={errors.inchHeight}
-                    placeholder="0"
-                    postText="IN"
-                    keyboardType="number-pad"
-                  />
-                </View>
-              </View>
-            </View>
-            <View>
-              <ThemedText style={styles.inputLabel}>BODY WEIGHT</ThemedText>
-              <FormInput
-                name="weight"
-                control={control}
-                errors={errors.weight}
-                placeholder="0.0"
-                postText="LBS"
-                keyboardType="numeric"
-              />
-            </View>
-            <View>
-              <ThemedText style={styles.inputLabel}>BODY FAT PERCENTAGE</ThemedText>
-              <FormInput
-                name="bodyFatPercentage"
-                control={control}
-                errors={errors.bodyFatPercentage}
-                placeholder="0.0"
-                postText="%"
-                keyboardType="numeric"
-              />
-            </View>
-          </View>
+          <MetricsFormFields control={control} errors={errors} />
           <View style={styles.infoContainer}>
             <FontAwesome5 name="info-circle" size={14} color={Colors.accent.secondary} />
             <ThemedText style={styles.infoText}>
@@ -204,7 +93,7 @@ const metrics = () => {
   );
 };
 
-export default metrics;
+export default MetricsScreen;
 
 const styles = StyleSheet.create({
   container: {
@@ -216,15 +105,6 @@ const styles = StyleSheet.create({
     height: 1.5,
     width: 50,
     marginTop: 10,
-  },
-  inputsContainer: {
-    gap: 15,
-  },
-  inputLabel: {
-    color: Colors.gray,
-    fontFamily: Typography.family.secondary.medium,
-    marginBottom: 5,
-    fontSize: Typography.size.xs,
   },
   infoContainer: {
     flexDirection: "row",

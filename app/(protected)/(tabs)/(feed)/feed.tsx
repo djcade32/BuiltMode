@@ -2,6 +2,7 @@ import MilestoneFeedItem from "@/components/feed/feedItems/MilestoneFeedItem";
 import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutCompleteFeedItem";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { useRefreshFeedWhenStale } from "@/hooks/social/useRefreshFeedWhenStale";
 import { useUserFeedInfinite } from "@/hooks/social/useUserFeedInfinite";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { feedIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
@@ -127,8 +128,19 @@ export default function Feed() {
   const pullDistanceRef = useRef(0);
   const listScrollYRef = useRef(0);
 
-  const { data, error, isLoading, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useUserFeedInfinite(uid);
+  const {
+    data,
+    error,
+    isLoading,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    dataUpdatedAt,
+    isFetching,
+  } = useUserFeedInfinite(uid);
+
+  useRefreshFeedWhenStale({ dataUpdatedAt, isFetching, refetch });
 
   useFirstVisitTour(TOUR_IDS.feedIntro, feedIntroSteps, { enabled: !isLoading });
 
