@@ -3,6 +3,7 @@ import type { CreateUserProfileRequest } from "@builtmode/shared/types/user";
 import { handleCreateUserProfile, handleUpdateMetrics } from "../../functions/user.js";
 import { db } from "../../lib/firebaseAdmin.js";
 import { createUserProfileRequestSchema } from "@builtmode/shared/schemas/user";
+import { clearAuth, clearFirestore } from "../utils/clearEmulators.js";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.GCLOUD_PROJECT?.startsWith("demo-")) {
   throw new Error("User tests require a demo project and Firestore emulator.");
@@ -47,8 +48,6 @@ describe("handleCreateUserProfile", () => {
     }
     await db.doc(`usernames/${usernameLower}`).delete();
   });
-  afterAll(async () => { await db.terminate(); });
-
   test.each([undefined, false, true])("creates the sharing preference atomically for opt-in %s", async (choice) => {
     const before = Date.now();
     await handleCreateUserProfile(uid, { ...input, automaticallyShareMilestones: choice });
@@ -178,3 +177,5 @@ describe("handleUpdateMetrics", () => {
     ).rejects.toMatchObject({ code: "not-found" });
   });
 });
+
+afterAll(async () => { await db.terminate(); });
