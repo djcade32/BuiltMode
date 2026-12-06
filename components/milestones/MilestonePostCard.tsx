@@ -3,6 +3,7 @@ import { FontAwesome6 } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
 import { Colors, Typography } from "@/constants/theme";
+import { getMilestoneDetails } from "./milestoneDetails";
 
 type Props = {
   uid: string;
@@ -27,6 +28,7 @@ export default function MilestonePostCard({
   respectCount = 0, isRespected = false, respectDisabled = false,
   respectLabel = "Give respect", onProfilePress, onRespectPress, onRespectCountPress,
 }: Props) {
+  const details = getMilestoneDetails(milestoneType, threshold);
   return (
     <View style={styles.card}>
       <View style={styles.content}>
@@ -43,15 +45,19 @@ export default function MilestonePostCard({
             <ThemedText style={styles.muted} numberOfLines={1}>@{username} · {timeLabel}</ThemedText>
           </View>
         </Pressable>
-        <View style={styles.titleRow}>
-          <ThemedText style={styles.title} numberOfLines={1} ellipsizeMode="tail">
-            {milestoneType === "mode_score_milestone" ? `Mode Score ${threshold} reached` : milestoneType === "activity_days_milestone" ? `${threshold} active days` : `${threshold}-week streak`}
-          </ThemedText>
-          <View style={styles.badge}>
-            <ThemedText style={styles.badgeText}>MILESTONE</ThemedText>
+        <View style={styles.plaque} accessible accessibilityLabel={`${details.title}. ${details.description}`}>
+          <View style={styles.eyebrowRow}>
+            <View style={styles.eyebrowLine} />
+            <ThemedText style={styles.eyebrow}>MILESTONE</ThemedText>
+            <View style={styles.eyebrowLine} />
           </View>
+          <View style={styles.medallion}>
+            <FontAwesome6 name={details.icon} size={22} color={Colors.accent.primary} />
+          </View>
+          <ThemedText style={styles.number}>{threshold}</ThemedText>
+          <ThemedText style={styles.unit}>{details.unit}</ThemedText>
+          <ThemedText style={styles.description}>{details.description}</ThemedText>
         </View>
-        <ThemedText style={styles.muted}>{milestoneType === "mode_score_milestone" ? "A lifetime achievement in consistency." : milestoneType === "activity_days_milestone" ? `${threshold} days of showing up.` : `${threshold} qualifying weeks of keeping a commitment.`}</ThemedText>
         <ThemedText style={styles.motto}>Discipline is built, not given.</ThemedText>
       </View>
       <View style={styles.footer}>
@@ -83,9 +89,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background.secondary,
     borderRadius: 16,
     borderWidth: 1,
-    borderTopWidth: 3,
-    borderColor: Colors.cardBorder,
-    borderTopColor: Colors.accent.primary,
+    borderColor: "#C6A34A59",
     overflow: "hidden",
   },
   content: { padding: 20, gap: 12 },
@@ -93,19 +97,49 @@ const styles = StyleSheet.create({
   identity: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontFamily: Typography.family.primary.bold },
   muted: { color: Colors.icon, fontSize: 12, lineHeight: 18 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 },
-  title: { flex: 1, minWidth: 0, fontSize: 20, fontFamily: Typography.family.primary.bold },
-  badge: {
-    flexShrink: 0,
+  plaque: {
+    marginTop: 4,
+    alignItems: "center",
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.accent.primary,
-    backgroundColor: "#C6A34A1F",
-    borderRadius: 999,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    borderColor: "#C6A34A33",
+    backgroundColor: "#C6A34A0F",
   },
-  badgeText: { color: Colors.accent.primary, fontSize: 9, fontFamily: Typography.family.primary.bold },
-  motto: { color: Colors.accent.primary, fontSize: 12, marginVertical: 8 },
+  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  eyebrowLine: { width: 22, height: 1, backgroundColor: "#C6A34A66" },
+  eyebrow: {
+    color: Colors.accent.primary,
+    fontSize: 10,
+    letterSpacing: 2,
+    fontFamily: Typography.family.secondary.semibold,
+  },
+  medallion: {
+    width: 56,
+    height: 56,
+    marginTop: 16,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderColor: Colors.accent.primary,
+    backgroundColor: "#C6A34A1A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  number: {
+    marginTop: 12,
+    fontSize: 44,
+    lineHeight: 52,
+    fontFamily: Typography.family.tertiary.regular,
+  },
+  unit: {
+    color: Colors.gray,
+    fontSize: 11,
+    letterSpacing: 2.5,
+    fontFamily: Typography.family.secondary.semibold,
+  },
+  description: { marginTop: 12, color: Colors.text.secondary, fontSize: 12, lineHeight: 18, textAlign: "center" },
+  motto: { color: Colors.accent.primary, fontSize: 12, fontStyle: "italic", textAlign: "center", marginBottom: 4 },
   footer: {
     borderTopWidth: 1,
     borderTopColor: Colors.cardBorder,

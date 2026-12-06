@@ -11,6 +11,7 @@ const ProfileLayout = () => {
       <Stack screenOptions={{ headerShown: false, animation: "fade" }}>
         <Stack.Screen name="profile" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="milestoneHistory" />
       </Stack>
     </GestureHandlerRootView>
   );

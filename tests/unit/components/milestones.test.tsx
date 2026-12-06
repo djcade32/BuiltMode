@@ -123,7 +123,9 @@ test("feed milestone supports optimistic respect, rollback and list without repo
   let reject!: (error: Error) => void;
   jest.mocked(respectFeedPost).mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
   show(<MilestoneFeedItem feedItem={post} />);
-  expect(screen.getByText("4-week streak")).toBeTruthy();
+  expect(screen.getByLabelText("4-Week Streak. 4 qualifying weeks of meeting a weekly training target.")).toBeTruthy();
+  expect(screen.getByText("4")).toBeTruthy();
+  expect(screen.getByText("WEEK STREAK")).toBeTruthy();
   expect(screen.getByText("MILESTONE")).toBeTruthy();
   expect(screen.queryByText(/report/i)).toBeNull(); expect(screen.queryByText(/view details/i)).toBeNull();
   fireEvent.press(screen.getByLabelText("Give respect"));
@@ -163,7 +165,7 @@ test("activity-day announcement and preview use activity copy and existing shari
   expect(await screen.findByText("50 days of showing up.")).toBeTruthy();
   expect(screen.getByText("You completed workouts on 50 different days. Every day of effort counts.")).toBeTruthy();
   fireEvent.press(screen.getByText("SHARE MILESTONE"));
-  expect(screen.getByText("50 active days")).toBeTruthy();
+  expect(screen.getByLabelText("50 Active Days. 50 days of showing up.")).toBeTruthy();
   expect(screen.getByText("MILESTONE")).toBeTruthy();
   expect(screen.getByTestId("milestone-avatar")).toBeTruthy();
   expect(screen.queryByText("50-week streak")).toBeNull();
@@ -176,7 +178,9 @@ test("activity feed post renders active days, not a weekly streak", async () => 
     milestone: { id: "activity_days_50", threshold: 50, achievedAt: Date.now() },
     createdAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
   } as any} />);
-  expect(screen.getByText("50 active days")).toBeTruthy();
+  expect(screen.getByLabelText("50 Active Days. 50 days of showing up.")).toBeTruthy();
+  expect(screen.getByText("50")).toBeTruthy();
+  expect(screen.getByText("ACTIVE DAYS")).toBeTruthy();
   expect(screen.getByText("50 days of showing up.")).toBeTruthy();
   expect(screen.queryByText("50-week streak")).toBeNull();
   await waitFor(() => expect(getFeedItemRespectInfo).toHaveBeenCalled());
@@ -203,7 +207,9 @@ test("Mode Score feed posts use achievement copy rather than a current score cla
     milestone: { id: "mode_score_90", threshold: 90, achievedAt: Date.now() },
     createdAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
   } as any} />);
-  expect(screen.getByText("Mode Score 90 reached")).toBeTruthy();
+  expect(screen.getByLabelText("Mode Score 90 Reached. A lifetime achievement in consistency.")).toBeTruthy();
+  expect(screen.getByText("90")).toBeTruthy();
+  expect(screen.getByText("MODE SCORE")).toBeTruthy();
   expect(screen.getByText("A lifetime achievement in consistency.")).toBeTruthy();
   await waitFor(() => expect(getFeedItemRespectInfo).toHaveBeenCalled());
 });

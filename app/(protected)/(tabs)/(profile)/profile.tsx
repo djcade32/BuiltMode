@@ -1,3 +1,4 @@
+import MilestoneHistorySection from "@/components/profile/MilestoneHistorySection";
 import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySummaryWidget";
 import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
@@ -193,6 +194,7 @@ const Profile = () => {
             {/* THIS WEEK */}
             <ThisWeekWidget data={userWeekAggregateData} />
             <WorkoutActivityWidget />
+            <MilestoneHistorySection />
 
             {/* RECENT WORKOUTS */}
             <View style={styles.recentWorkoutsSection}>
