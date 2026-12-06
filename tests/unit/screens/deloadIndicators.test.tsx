@@ -24,6 +24,7 @@ jest.mock("@/components/home/PerformanceSnapshotWidget", () => () => null);
 jest.mock("@/components/home/RecentFriendActivityWidget", () => () => null);
 jest.mock("@/components/home/TrainingTargetWidget", () => () => null);
 jest.mock("@/components/profile/AccountabilitySummaryWidget", () => () => null);
+jest.mock("@/components/profile/MilestoneHistorySection", () => () => null);
 jest.mock("@/components/profile/ThisWeekWidget", () => () => null);
 jest.mock("@/components/workout/workoutHistory/WorkoutHistoryCard", () => () => null);
 jest.mock("@/components/home/WorkoutActivityWidget", () => () => null);
