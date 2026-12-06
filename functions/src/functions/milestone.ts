@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ACTIVITY_DAY_MILESTONES, MILESTONE_NOTICE_MS, STREAK_MILESTONES, Milestone, milestoneRequestSchema, milestoneSchema, milestoneSharingPreferenceSchema, updateMilestoneSharingRequestSchema } from "@builtmode/shared/schemas/milestone";
+import { MODE_SCORE_MILESTONES, ACTIVITY_DAY_MILESTONES, MILESTONE_NOTICE_MS, STREAK_MILESTONES, Milestone, milestoneRequestSchema, milestoneSchema, milestoneSharingPreferenceSchema, updateMilestoneSharingRequestSchema } from "@builtmode/shared/schemas/milestone";
 import { FeedItem } from "@builtmode/shared/schemas/social";
 import { DocumentData, Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -126,6 +126,55 @@ export async function prepareActivityDayMilestone(
         ? publishMilestone(tx, uid, profile.data()!, milestone, "automatic", now) : {};
       tx.create(eventRef, { ...milestone, ...publication });
     }
+  };
+}
+
+/** Call only for official, non-deload scoring, before any transaction writes. */
+export async function prepareModeScoreMilestone(tx: Transaction, input: {
+  uid: string; weekId: string; score: number; previousScore: number;
+  scoreVersion: number; achievedAt: number; now: Timestamp; sessionId?: string;
+}) {
+  const { uid, weekId, score, previousScore, scoreVersion, achievedAt, now, sessionId } = input;
+  if (sessionId && (await tx.get(db.doc(`workouts/${sessionId}`))).exists) return () => {};
+  const stateRef = db.doc(`users/${uid}/milestoneState/modeScore`);
+  const state = await tx.get(stateRef);
+  let highestScore = state.exists ? state.get("highestScore") as number : previousScore;
+  if (!state.exists) {
+    // Retained scores establish past progress without announcing a historical backlog.
+    const history = await tx.get(db.collection("userWeekAggregates").where("uid", "==", uid));
+    for (const week of history.docs) {
+      const value = week.get("modeScore");
+      if (week.get("isOfficialWeek") && !week.get("isDeloadWeek") && typeof value === "number") {
+        highestScore = Math.max(highestScore, value);
+      }
+    }
+  }
+  const crossed = MODE_SCORE_MILESTONES.filter((threshold) => threshold > highestScore && threshold <= score);
+  const refs = crossed.map((threshold) => db.doc(`users/${uid}/milestones/mode_score_${threshold}`));
+  const existing = refs.length ? await tx.getAll(...refs) : [];
+  const highestCrossed = crossed[crossed.length - 1];
+  const expiresAt = achievedAt + MILESTONE_NOTICE_MS;
+  const preferenceSnap = crossed.length ? await tx.get(db.doc(`users/${uid}/milestoneSettings/sharing`)) : null;
+  const preference = milestoneSharingPreferenceSchema.safeParse(preferenceSnap?.data());
+  const automaticallyShare = expiresAt > now.toMillis() && preference.success && preference.data.enabled &&
+    preference.data.enabledAt !== null && preference.data.enabledAt <= achievedAt;
+  const profile = automaticallyShare ? await tx.get(db.doc(`users/${uid}`)) : null;
+  return () => {
+    tx.set(stateRef, { highestScore: Math.max(highestScore, score) });
+    crossed.forEach((threshold, index) => {
+      if (existing[index].exists) return;
+      const announce = threshold === highestCrossed;
+      const milestone: Milestone = {
+        id: refs[index].id, type: "mode_score_milestone", threshold, score, scoreVersion, weekId,
+        achievedAt,
+        // Lower thresholds remain recorded, but never enter the announcement/share window.
+        expiresAt: announce ? expiresAt : achievedAt,
+        dismissedAt: null, sharedAt: null, sharedVia: null, feedItemId: null,
+      };
+      const publication = announce && profile?.exists
+        ? publishMilestone(tx, uid, profile.data()!, milestone, "automatic", now) : {};
+      tx.create(refs[index], { ...milestone, ...publication });
+    });
   };
 }
 

@@ -181,3 +181,29 @@ test("activity feed post renders active days, not a weekly streak", async () => 
   expect(screen.queryByText("50-week streak")).toBeNull();
   await waitFor(() => expect(getFeedItemRespectInfo).toHaveBeenCalled());
 });
+
+test("Mode Score announcement and preview describe a lifetime achievement", async () => {
+  jest.mocked(getMilestones).mockResolvedValue([{
+    id: "mode_score_90", type: "mode_score_milestone", threshold: 90, score: 92, scoreVersion: 2,
+    weekId: milestone.weekId, achievedAt: milestone.achievedAt, expiresAt: milestone.expiresAt,
+    dismissedAt: null, sharedAt: null, feedItemId: null,
+  }]);
+  show();
+  expect(await screen.findByText("Mode Score 90 reached")).toBeTruthy();
+  fireEvent.press(screen.getByText("SHARE MILESTONE"));
+  expect(screen.getByText("A lifetime achievement in consistency.")).toBeTruthy();
+  expect(screen.getByText("MILESTONE")).toBeTruthy();
+  expect(screen.queryByText("90-week streak")).toBeNull();
+});
+test("Mode Score feed posts use achievement copy rather than a current score claim", async () => {
+  jest.mocked(getFeedItemRespectInfo).mockResolvedValue({ respectCount: 0, isRespected: false } as any);
+  show(<MilestoneFeedItem feedItem={{
+    feedItemId: "score-post", type: "mode_score_milestone", actorUid: "alice",
+    actorUsername: "alice", actorDisplayName: "Alice", actorAvatarUrl: null,
+    milestone: { id: "mode_score_90", threshold: 90, achievedAt: Date.now() },
+    createdAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
+  } as any} />);
+  expect(screen.getByText("Mode Score 90 reached")).toBeTruthy();
+  expect(screen.getByText("A lifetime achievement in consistency.")).toBeTruthy();
+  await waitFor(() => expect(getFeedItemRespectInfo).toHaveBeenCalled());
+});

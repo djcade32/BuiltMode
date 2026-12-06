@@ -11,7 +11,7 @@ type Props = {
   avatarUrl: string | null;
   timeLabel: string;
   threshold: number;
-  milestoneType?: "week_streak_milestone" | "activity_days_milestone";
+  milestoneType?: "week_streak_milestone" | "activity_days_milestone" | "mode_score_milestone";
   respectCount?: number;
   isRespected?: boolean;
   respectDisabled?: boolean;
@@ -45,13 +45,13 @@ export default function MilestonePostCard({
         </Pressable>
         <View style={styles.titleRow}>
           <ThemedText style={styles.title} numberOfLines={1} ellipsizeMode="tail">
-            {milestoneType === "activity_days_milestone" ? `${threshold} active days` : `${threshold}-week streak`}
+            {milestoneType === "mode_score_milestone" ? `Mode Score ${threshold} reached` : milestoneType === "activity_days_milestone" ? `${threshold} active days` : `${threshold}-week streak`}
           </ThemedText>
           <View style={styles.badge}>
             <ThemedText style={styles.badgeText}>MILESTONE</ThemedText>
           </View>
         </View>
-        <ThemedText style={styles.muted}>{milestoneType === "activity_days_milestone" ? `${threshold} days of showing up.` : `${threshold} qualifying weeks of keeping a commitment.`}</ThemedText>
+        <ThemedText style={styles.muted}>{milestoneType === "mode_score_milestone" ? "A lifetime achievement in consistency." : milestoneType === "activity_days_milestone" ? `${threshold} days of showing up.` : `${threshold} qualifying weeks of keeping a commitment.`}</ThemedText>
         <ThemedText style={styles.motto}>Discipline is built, not given.</ThemedText>
       </View>
       <View style={styles.footer}>

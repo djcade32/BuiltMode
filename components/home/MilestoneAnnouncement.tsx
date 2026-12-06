@@ -55,9 +55,11 @@ function Announcement({ uid, displayName, username, avatarUrl }: {
               <Feather name="x" size={18} color={Colors.icon} />
             </Pressable>
           </View>
-          <ThemedText style={styles.title}>{milestone.type === "activity_days_milestone" ? `${milestone.threshold} days of showing up.` : `${milestone.threshold} weeks of discipline.`}</ThemedText>
+          <ThemedText style={styles.title}>{milestone.type === "mode_score_milestone" ? `Mode Score ${milestone.threshold} reached` : milestone.type === "activity_days_milestone" ? `${milestone.threshold} days of showing up.` : `${milestone.threshold} weeks of discipline.`}</ThemedText>
           <ThemedText style={styles.description}>
-            {milestone.type === "activity_days_milestone"
+            {milestone.type === "mode_score_milestone"
+              ? "You reached a new level of consistency. This lifetime achievement is yours to keep."
+              : milestone.type === "activity_days_milestone"
               ? `You completed workouts on ${milestone.threshold} different days. Every day of effort counts.`
               : `You met your training target across ${milestone.threshold} qualifying weeks. Deload weeks preserve your streak.`}
           </ThemedText>
