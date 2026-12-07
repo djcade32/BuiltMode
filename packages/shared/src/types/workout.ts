@@ -36,6 +36,10 @@ export type Exercise = {
   id: string;
   /** Two adjacent exercises with the same ID form a superset, in array order. */
   supersetId?: string;
+  /** Configured rest between standalone sets, in seconds. */
+  restSeconds?: number;
+  /** Shared rest between rounds; identical on both superset members. */
+  supersetRestSeconds?: number;
   name: string;
   metricType: ExerciseMetricType;
   sets: ExerciseSet[];

@@ -1,5 +1,5 @@
 import { Border, Colors } from "@/constants/theme";
-import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { ThemedText } from "../themed-text";
@@ -7,6 +7,8 @@ import DropdownMenu from "../ui/DropdownMenu";
 
 type Props = {
   label: string;
+  restSeconds?: number;
+  onConfigureRest?: () => void;
   totalRounds: number;
   completedRounds: number;
   canRemoveRound: boolean;
@@ -18,6 +20,8 @@ type Props = {
 
 export default function ActiveSupersetGroup({
   label,
+  restSeconds,
+  onConfigureRest,
   totalRounds,
   completedRounds,
   canRemoveRound,
@@ -40,6 +44,15 @@ export default function ActiveSupersetGroup({
         </View>
         <DropdownMenu
           options={[
+            ...(onConfigureRest
+              ? [
+                  {
+                    text: "Rest Timer",
+                    onSelect: onConfigureRest,
+                    icon: <MaterialCommunityIcons name="timer-outline" size={14} color={Colors.icon} />,
+                  },
+                ]
+              : []),
             {
               text: "Remove Last Round",
               onSelect: onRemoveRound,

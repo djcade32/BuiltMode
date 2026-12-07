@@ -3,6 +3,8 @@ import { useWorkoutStore } from "@/stores/workout-store";
 export const resetWorkoutStore = () => {
   useWorkoutStore.setState({
     duration: undefined,
+    workoutTimer: null,
+    durationSetTimer: null,
     isLoggingWorkout: false,
     initialWorkout: null,
     activeWorkoutDraft: null,

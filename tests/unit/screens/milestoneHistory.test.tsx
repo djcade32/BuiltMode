@@ -48,10 +48,14 @@ test("empty preview hides while a failed preview offers retry", async () => {
   jest.mocked(getMilestoneHistory).mockRejectedValue(new Error("offline"));
   show(<MilestoneHistorySection />);
   const retry = await screen.findByText("Unable to load milestones. Tap to retry.");
+  // The section refetches on focus too. Retry only starts a new request once that one has settled.
+  await waitFor(() => expect(client.isFetching()).toBe(0));
   jest.mocked(getMilestoneHistory).mockResolvedValue({ items: [], nextCursor: null });
   fireEvent.press(retry);
-  await waitFor(() => expect(screen.queryByText("MILESTONES")).toBeNull());
-});
+  // The request finishes right away, but during a full parallel test run the
+  // re-render can take a couple of seconds, so allow more than the default 1s.
+  await waitFor(() => expect(screen.queryByText("MILESTONES")).toBeNull(), { timeout: 5000 });
+}, 10000);
 test("history rows show the milestone type icon instead of a unit label", async () => {
   const score: Milestone = { ...old, id: "mode_score_90", type: "mode_score_milestone", threshold: 90, score: 92, scoreVersion: 2 };
   jest.mocked(getMilestoneHistory).mockResolvedValue({ items: [old, streak, score], nextCursor: null });

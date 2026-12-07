@@ -93,6 +93,17 @@ describe("Settings deload refresh", () => {
     </QueryClientProvider>,
   );
 
+  test("shows the installed app version as informational text", () => {
+    renderSettings();
+    const versionRow = screen.getByRole("text", { name: "App Version, 0.1.1" });
+    expect(screen.getByText("App Version")).toBeTruthy();
+    expect(screen.getByText("0.1.1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /App Version/ })).toBeNull();
+    expect(versionRow.props.onPress).toBeUndefined();
+    fireEvent.press(versionRow);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   test("shows milestone sharing for the signed-in account", () => {
     renderSettings();
     expect(screen.getByText("Automatically Share Milestones: u1")).toBeTruthy();

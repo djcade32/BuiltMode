@@ -20,7 +20,7 @@ jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 const mockEndActivity = jest.fn();
 let mockElapsedSeconds = 420;
 jest.mock("@expo/vector-icons", () => ({
-  MaterialIcons: "MaterialIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
+  MaterialIcons: "MaterialIcons", MaterialCommunityIcons: "MaterialCommunityIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
   FontAwesome5: "FontAwesome5", Ionicons: "Ionicons", Feather: "Feather",
 }));
 // Exercise inputs are outside these progression tests; retain the real card and its completion button.
@@ -95,6 +95,44 @@ describe("activeWorkout", () => {
     }));
     useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
   };
+
+  it("starts manually, replaces with configured rest, and adjusts only the countdown", () => {
+    setupPair(false);
+    const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft,
+      exercises: draft.exercises.map((exercise, index) => index === 0 ? { ...exercise, restSeconds: 90 } : exercise) } });
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByLabelText("Start workout timer"));
+    fireEvent.press(view.getByLabelText("Set rest to 5:00"));
+    fireEvent.press(view.getByText("START TIMER"));
+    expect(useWorkoutStore.getState().workoutTimer?.kind).toBe("manual");
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(useWorkoutStore.getState().workoutTimer?.kind).toBe("rest");
+    const deadline = useWorkoutStore.getState().workoutTimer!.endsAtMs!;
+    fireEvent.press(view.getByLabelText("Expand workout timer"));
+    fireEvent.press(view.getByLabelText("Add 15 seconds"));
+    expect(useWorkoutStore.getState().workoutTimer!.endsAtMs).toBe(deadline + 15000);
+    expect(useWorkoutStore.getState().activeWorkoutDraft!.exercises[0].restSeconds).toBe(90);
+    fireEvent.press(view.getByLabelText("Stop timer"));
+    expect(view.getByLabelText("Start workout timer")).toBeTruthy();
+  });
+
+  it.each([false, true])("persists rest without changing progress (superset: %s)", (grouped) => {
+    setupPair(grouped);
+    const before = useWorkoutStore.getState();
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getAllByText("Rest Timer")[0]);
+    fireEvent.press(view.getByLabelText("Set rest to 1:30"));
+    fireEvent.press(view.getByText("SAVE REST TIMER"));
+    const after = useWorkoutStore.getState();
+    const field = grouped ? "supersetRestSeconds" : "restSeconds";
+    expect(after.activeWorkoutDraft!.exercises[0][field]).toBe(90);
+    expect(after.activeWorkoutDraft!.exercises[1][field]).toBe(grouped ? 90 : undefined);
+    expect(after.workoutProgress).toEqual(before.workoutProgress);
+    expect(after.currentExerciseIndex).toBe(before.currentExerciseIndex);
+    expect(after.durationSetTimer).toBe(before.durationSetTimer);
+    expect(view.getAllByText(`Rest between ${grouped ? "rounds" : "sets"}: 1:30`).length).toBeGreaterThan(0);
+  });
 
   it("pairs unstarted exercises and shows round progress after both sets complete", () => {
     setupPair(false);
@@ -301,3 +339,12 @@ describe("activeWorkout", () => {
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
   });
 });
+
+// Match the safe-area context provided by the app root.
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+
+const mockTimerPlayer = { seekTo: jest.fn().mockResolvedValue(undefined), play: jest.fn() };
+jest.mock("expo-audio", () => ({ useAudioPlayer: () => mockTimerPlayer }));

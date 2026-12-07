@@ -414,3 +414,117 @@ describe("active superset editing", () => {
     expect(edit(action)).toMatch(/no longer/);
   });
 });
+
+describe("floating workout timer", () => {
+  const store = () => useWorkoutStore.getState();
+  const complete = (exerciseId: string, setId: string) => store().completeCurrentSet({ workoutId: "session-1", exerciseId, setId });
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(100000);
+    resetWorkoutStore();
+    let id = 0;
+    jest.mocked(uuidv4).mockImplementation(() => `timer-${id++}` as any);
+    useWorkoutStore.setState({ activeWorkoutDraft: makeActiveWorkoutDraft() });
+    jest.clearAllMocks();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test("manual timer survives unconfigured completion and stops at workout completion", () => {
+    store().startManualTimer(120);
+    const timer = store().workoutTimer;
+    complete("exercise-1", "set-1");
+    expect(store().workoutTimer).toBe(timer);
+    complete("exercise-2", "set-1");
+    expect(store().workoutTimer).toBeNull();
+    store().startManualTimer(60);
+    expect(store().workoutTimer).toBeNull();
+  });
+
+  test("configured rest replaces manual timer and ignores duplicate completions", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises[0].restSeconds = 90;
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    store().startManualTimer(300);
+    const manual = store().workoutTimer!;
+    store().attachTimerNotification(manual.id, manual.revision, "old-alert");
+    complete("exercise-1", "set-1");
+    expect(store().workoutTimer).toMatchObject({ kind: "rest", endsAtMs: 190000, label: "Bench Press" });
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("old-alert");
+    const rest = store().workoutTimer;
+    complete("exercise-1", "set-1");
+    expect(store().workoutTimer).toBe(rest);
+    store().adjustWorkoutTimer(15);
+    expect(store().workoutTimer!.endsAtMs).toBe(205000);
+    expect(store().activeWorkoutDraft!.exercises[0].restSeconds).toBe(90);
+  });
+
+  test("only a complete superset round replaces the timer", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = draft.exercises.map((exercise) => ({ ...exercise, supersetId: "pair",
+      supersetRestSeconds: 90, sets: [{ id: `${exercise.id}-1` }, { id: `${exercise.id}-2` }] }));
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    store().startManualTimer(300);
+    const manual = store().workoutTimer;
+    complete("exercise-1", "exercise-1-1");
+    expect(store().workoutTimer).toBe(manual);
+    complete("exercise-2", "exercise-2-1");
+    expect(store().workoutTimer).toMatchObject({ kind: "rest", endsAtMs: 190000 });
+    complete("exercise-1", "exercise-1-2");
+    complete("exercise-2", "exercise-2-2");
+    expect(store().workoutTimer).toBeNull();
+  });
+
+  test("pause, adjust, rehydrate, and resume preserve remaining time", async () => {
+    store().startManualTimer(60);
+    jest.setSystemTime(110000);
+    store().pauseWorkoutTimer();
+    expect(store().workoutTimer).toMatchObject({ endsAtMs: null, pausedSeconds: 50 });
+    store().adjustWorkoutTimer(15);
+    const saved = await mmkvStorage.getItem("workout-store");
+    resetWorkoutStore();
+    await mmkvStorage.setItem("workout-store", saved!);
+    await useWorkoutStore.persist.rehydrate();
+    jest.setSystemTime(200000);
+    store().resumeWorkoutTimer();
+    expect(store().workoutTimer).toMatchObject({ endsAtMs: 265000, pausedSeconds: 0 });
+    const running = await mmkvStorage.getItem("workout-store");
+    resetWorkoutStore();
+    await mmkvStorage.setItem("workout-store", running!);
+    await useWorkoutStore.persist.rehydrate();
+    expect(store().workoutTimer!.endsAtMs).toBe(265000);
+  });
+
+  test("stale notification requests are canceled after adjustment or exit", () => {
+    store().startManualTimer(60);
+    const first = store().workoutTimer!;
+    store().adjustWorkoutTimer(15);
+    store().attachTimerNotification(first.id, first.revision, "stale");
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("stale");
+    const current = store().workoutTimer!;
+    store().attachTimerNotification(current.id, current.revision, "current");
+    store().clearWorkout();
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("current");
+    store().attachTimerNotification(current.id, current.revision, "late");
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("late");
+    expect(store().workoutTimer).toBeNull();
+  });
+
+  test("subtracting the remaining time stops; expired timers cannot be extended", () => {
+    store().startManualTimer(15);
+    store().adjustWorkoutTimer(-15);
+    expect(store().workoutTimer).toBeNull();
+    store().startManualTimer(15);
+    jest.setSystemTime(120000);
+    store().adjustWorkoutTimer(15);
+    expect(store().workoutTimer).toBeNull();
+  });
+
+  test("removing the rest source clears the timer", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises[0].restSeconds = 90;
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    complete("exercise-1", "set-1");
+    store().editActiveWorkout("session-1", { kind: "deleteExercise", exerciseId: "exercise-1", confirmed: true });
+    expect(store().workoutTimer).toBeNull();
+  });
+});

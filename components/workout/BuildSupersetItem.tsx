@@ -1,14 +1,17 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
-import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { ReactNode } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ThemedText } from "../themed-text";
 import DropdownMenu from "../ui/DropdownMenu";
+import RestTimerLabel from "./RestTimerLabel";
 
 type Props = {
   label: string;
+  restSeconds?: number;
+  onConfigureRest?: () => void;
   rounds: number;
   children: ReactNode;
   isTourTarget?: boolean;
@@ -20,6 +23,8 @@ type Props = {
 
 export default function BuildSupersetItem({
   label,
+  restSeconds,
+  onConfigureRest,
   rounds,
   children,
   isTourTarget,
@@ -38,12 +43,22 @@ export default function BuildSupersetItem({
       <View style={styles.header}>
         <View style={styles.title}>
           <ThemedText style={styles.label}>SUPERSET {label}</ThemedText>
+          <RestTimerLabel seconds={restSeconds} isSuperset />
           <ThemedText style={styles.subtitle}>
             2 exercises · {rounds} {rounds === 1 ? "round" : "rounds"}
           </ThemedText>
         </View>
         <DropdownMenu
           options={[
+            ...(onConfigureRest
+              ? [
+                  {
+                    text: "Rest Timer",
+                    onSelect: onConfigureRest,
+                    icon: <MaterialCommunityIcons name="timer-outline" size={14} color={Colors.icon} />,
+                  },
+                ]
+              : []),
             {
               text: "Remove Last Round",
               onSelect: onRemoveRound,

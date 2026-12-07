@@ -91,3 +91,13 @@ test("group operations reject unknown groups and malformed pairs", () => {
   expect(() => separateSuperset(pair(), "missing")).toThrow("not found");
   expect(() => addSupersetRound(pair().slice(0, 1), "pair", () => "new")).toThrow("exactly two");
 });
+
+it("preserves individual rest while pairing and restores it when separating", () => {
+  const original = [{ ...exercise("a"), restSeconds: 60 }, { ...exercise("b"), restSeconds: 120 }];
+  const paired = createSuperset(original, options);
+  expect(paired.map((item) => item.restSeconds)).toEqual([60, 120]);
+  expect(paired.every((item) => item.supersetRestSeconds === undefined)).toBe(true);
+  const configured = paired.map((item) => ({ ...item, supersetRestSeconds: 90 }));
+  expect(separateSuperset(configured, "pair")).toEqual(original);
+  expect(removeExerciseWithSuperset(configured, "a")).toEqual([original[1]]);
+});

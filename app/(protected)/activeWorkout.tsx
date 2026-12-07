@@ -1,3 +1,7 @@
+import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
+import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
+import RestTimerSheet from "@/components/workout/RestTimerSheet";
+import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
@@ -69,6 +73,8 @@ const getStopwatchOffsetFromStartedAtMs = (startedAtMs?: number | null) => {
 
 const ActiveWorkout = () => {
   const router = useRouter();
+  const { timer, remainingSeconds } = useWorkoutTimer();
+  const [isManualTimerSheetVisible, setIsManualTimerSheetVisible] = useState(false);
 
   const { user } = useUserStore();
   const {
@@ -86,7 +92,9 @@ const ActiveWorkout = () => {
     setIsWorkoutComplete,
     updateWorkoutProgress,
   } = useWorkoutStore();
+  const [restExerciseId, setRestExerciseId] = useState<string | null>(null);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
+  const restExercise = activeWorkoutDraft?.exercises.find((exercise) => exercise.id === restExerciseId);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
   const [isDropdownOpened, setIsDropdownOpened] = useState<boolean>(false);
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
@@ -104,6 +112,8 @@ const ActiveWorkout = () => {
   useFirstVisitTour(TOUR_IDS.activeWorkout, activeWorkoutSteps, {
     enabled:
       Boolean(activeWorkoutDraft?.exercises.length) &&
+      !isManualTimerSheetVisible &&
+      !restExerciseId &&
       !supersetSourceId &&
       !isAddExerciseSheetOpen &&
       !isNotesSheetVisible &&
@@ -231,6 +241,7 @@ const ActiveWorkout = () => {
   if (!activeWorkoutDraft) return null;
 
   const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
+  const restGroup = groups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
   const eligibleExercises = activeWorkoutDraft.exercises.filter(
     (exercise) =>
       !exercise.supersetId &&
@@ -591,7 +602,7 @@ const ActiveWorkout = () => {
           <ScrollView
             showsVerticalScrollIndicator={false}
             ref={scrollViewRef}
-            contentContainerStyle={{ paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE }}
+            contentContainerStyle={{ paddingBottom: WORKOUT_KEYBOARD_TOOLBAR_SPACE + 64 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
@@ -620,6 +631,7 @@ const ActiveWorkout = () => {
                   exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                   index={currentExerciseIndex + 1}
                   supersetLabel={currentSupersetLabel}
+                  onConfigureRest={() => setRestExerciseId(currentExercise.id)}
                   onCreateSuperset={
                     eligibleExercises.some((exercise) => exercise.id === currentExercise?.id)
                       ? () => setSupersetSourceId(currentExercise.id)
@@ -727,6 +739,8 @@ const ActiveWorkout = () => {
                           <ActiveSupersetGroup
                             key={group.id}
                             label={group.label}
+                            restSeconds={group.exercises[0].supersetRestSeconds}
+                            onConfigureRest={() => setRestExerciseId(group.exercises[0].id)}
                             {...progress}
                             canRemoveRound={canRemoveRound(group.exercises)}
                             onRemoveRound={() => handleRemoveRound(group.supersetId)}
@@ -833,6 +847,25 @@ const ActiveWorkout = () => {
           />
         )}
 
+        {isManualTimerSheetVisible && !isWorkoutComplete && (
+          <RestTimerSheet mode="manual" name="Manual timer" isSuperset={false}
+            onSave={(seconds) => { if (seconds !== undefined) useWorkoutStore.getState().startManualTimer(seconds); }}
+            onClose={() => setIsManualTimerSheetVisible(false)} />
+        )}
+        {restExercise && (
+          <RestTimerSheet
+            name={restGroup?.kind === "superset" ? `Superset ${restGroup.label}` : restExercise.name}
+            seconds={restExercise.supersetId ? restExercise.supersetRestSeconds : restExercise.restSeconds}
+            isSuperset={!!restExercise.supersetId}
+            onSave={(seconds) => {
+              const draft = useWorkoutStore.getState().activeWorkoutDraft;
+              if (!draft || draft.sessionId !== activeWorkoutDraft.sessionId) return;
+              updateWorkout({ sessionId: draft.sessionId, uid: draft.uid,
+                exercises: configureRestTimer(draft.exercises, restExercise.id, seconds) });
+            }}
+            onClose={() => setRestExerciseId(null)}
+          />
+        )}
         <AddExerciseSheet
           visible={isAddExerciseSheetOpen}
           onClose={() => {
@@ -848,6 +881,15 @@ const ActiveWorkout = () => {
           onSave={handleChangeWorkoutNotes}
         />
       </KeyboardAvoidingView>
+      {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
+        && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
+        <FloatingWorkoutTimer timer={timer} remainingSeconds={remainingSeconds}
+          onStart={() => setIsManualTimerSheetVisible(true)}
+          onAdjust={useWorkoutStore.getState().adjustWorkoutTimer}
+          onPause={useWorkoutStore.getState().pauseWorkoutTimer}
+          onResume={useWorkoutStore.getState().resumeWorkoutTimer}
+          onStop={useWorkoutStore.getState().stopWorkoutTimer} />
+      )}
       <WorkoutKeyboardToolbar />
     </View>
   );

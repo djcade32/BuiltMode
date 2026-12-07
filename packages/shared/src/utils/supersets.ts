@@ -7,7 +7,12 @@ export function getSupersetValidationIssues(exercises: readonly Exercise[]): Sup
   const issues: SupersetValidationIssue[] = [];
 
   exercises.forEach((exercise, index) => {
-    if (exercise.supersetId === undefined) return;
+    if (exercise.supersetId === undefined) {
+      if (exercise.supersetRestSeconds !== undefined) {
+        issues.push({ exerciseIndex: index, message: "Superset rest requires a superset." });
+      }
+      return;
+    }
     if (!exercise.supersetId.trim()) {
       issues.push({ exerciseIndex: index, message: "A superset ID cannot be empty." });
       return;
@@ -30,6 +35,8 @@ export function getSupersetValidationIssues(exercises: readonly Exercise[]): Sup
       message = "Superset members must have unique exercise IDs.";
     } else if (secondIndex !== firstIndex + 1) {
       message = "Superset exercises must be adjacent.";
+    } else if (first.supersetRestSeconds !== second.supersetRestSeconds) {
+      message = "Superset members must share the same rest duration.";
     } else if (first.sets.length === 0 || first.sets.length !== second.sets.length) {
       message = "Superset exercises must have the same nonzero number of sets.";
     }
@@ -117,6 +124,7 @@ export function separateSuperset(exercises: readonly Exercise[], supersetId: str
     if (exercise.supersetId !== supersetId) return exercise;
     const standalone = { ...exercise };
     delete standalone.supersetId;
+    delete standalone.supersetRestSeconds;
     return standalone;
   });
 }

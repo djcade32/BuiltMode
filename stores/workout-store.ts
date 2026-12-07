@@ -1,3 +1,4 @@
+import { getAutomaticRestSeconds, getTimerRemainingSeconds, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
 import { createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
 import type { ExerciseMetricType } from "@/packages/shared/src";
@@ -68,6 +69,13 @@ export interface WorkoutState {
   isWorkoutComplete: boolean;
   currentExerciseIndex: number;
   durationSetTimer: PersistedDurationSetTimer | null;
+  workoutTimer: WorkoutTimer | null;
+  startManualTimer: (seconds: number) => void;
+  adjustWorkoutTimer: (seconds: number) => void;
+  pauseWorkoutTimer: () => void;
+  resumeWorkoutTimer: () => void;
+  stopWorkoutTimer: () => void;
+  attachTimerNotification: (id: string, revision: number, notificationId: string) => void;
   completeWorkoutResponse?: CompleteWorkoutResponse;
   startWorkout: (payload: {
     name: string;
@@ -126,13 +134,26 @@ function reconcileActiveExercises(state: WorkoutState, exercises: Exercise[]): P
   if (timer?.notificationId && !keepTimer) {
     void cancelDurationTimerNotification(timer.notificationId).catch((error) => console.warn("Unable to cancel removed set timer", error));
   }
+  const completed = exercises.length > 0 && exercises.every((exercise) => progress[exercise.id]?.completed);
+  const restTimer = state.workoutTimer;
+  const keepRest = restTimer && !completed && (restTimer.kind === "manual" || exercises.some((exercise) =>
+    exercise.id === restTimer.exerciseId && exercise.supersetId === restTimer.supersetId));
+  if (!keepRest) cancelWorkoutTimerNotification(restTimer);
   return {
+    workoutTimer: keepRest ? restTimer : null,
     activeWorkoutDraft: { ...state.activeWorkoutDraft!, exercises, lastEditedAtMs: Date.now() },
     workoutProgress: progress,
     currentExerciseIndex,
     isWorkoutComplete: exercises.length > 0 && exercises.every((exercise) => progress[exercise.id]?.completed),
     durationSetTimer: keepTimer ? timer : null,
   };
+}
+
+function cancelWorkoutTimerNotification(timer: WorkoutTimer | null) {
+  if (timer?.notificationId) {
+    void cancelDurationTimerNotification(timer.notificationId).catch((error) =>
+      console.warn("Unable to cancel workout timer notification", error));
+  }
 }
 
 export const useWorkoutStore = create<WorkoutState>()(
@@ -145,6 +166,63 @@ export const useWorkoutStore = create<WorkoutState>()(
       isWorkoutComplete: false,
       currentExerciseIndex: 0,
       durationSetTimer: null,
+      workoutTimer: null,
+
+      startManualTimer: (seconds) => {
+        const state = get();
+        const draft = state.activeWorkoutDraft;
+        if (!draft || draft.status !== "active" || state.isWorkoutComplete || state.isLoggingWorkout) return;
+        if (!Number.isSafeInteger(seconds) || seconds <= 0) return;
+        cancelWorkoutTimerNotification(state.workoutTimer);
+        set({ workoutTimer: { id: uuidv4(), revision: 0, workoutId: draft.sessionId,
+          kind: "manual", label: "Manual timer", endsAtMs: Date.now() + seconds * 1000, pausedSeconds: 0 } });
+      },
+
+      adjustWorkoutTimer: (seconds) => {
+        const timer = get().workoutTimer;
+        if (!timer || !Number.isSafeInteger(seconds)) return;
+        const now = Date.now();
+        const remaining = getTimerRemainingSeconds(timer, now);
+        if (remaining <= 0 || remaining + seconds <= 0) { get().stopWorkoutTimer(); return; }
+        cancelWorkoutTimerNotification(timer);
+        set({ workoutTimer: { ...timer, revision: timer.revision + 1, notificationId: null,
+          endsAtMs: timer.endsAtMs === null ? null : timer.endsAtMs + seconds * 1000,
+          pausedSeconds: timer.endsAtMs === null ? remaining + seconds : 0 } });
+      },
+
+      pauseWorkoutTimer: () => {
+        const timer = get().workoutTimer;
+        if (!timer || timer.endsAtMs === null) return;
+        const remaining = getTimerRemainingSeconds(timer);
+        if (!remaining) { get().stopWorkoutTimer(); return; }
+        cancelWorkoutTimerNotification(timer);
+        set({ workoutTimer: { ...timer, revision: timer.revision + 1, notificationId: null,
+          endsAtMs: null, pausedSeconds: remaining } });
+      },
+
+      resumeWorkoutTimer: () => {
+        const timer = get().workoutTimer;
+        if (!timer || timer.endsAtMs !== null) return;
+        set({ workoutTimer: { ...timer, revision: timer.revision + 1,
+          endsAtMs: Date.now() + timer.pausedSeconds * 1000, pausedSeconds: 0 } });
+      },
+
+      stopWorkoutTimer: () => {
+        cancelWorkoutTimerNotification(get().workoutTimer);
+        set({ workoutTimer: null });
+      },
+
+      attachTimerNotification: (id, revision, notificationId) => {
+        const timer = get().workoutTimer;
+        if (timer?.id === id && timer.revision === revision && timer.endsAtMs !== null
+          && getTimerRemainingSeconds(timer) > 0 && !timer.notificationId) {
+          set({ workoutTimer: { ...timer, notificationId } });
+        } else {
+          // A schedule request may finish after pause, replacement, expiry, or exit.
+          void cancelDurationTimerNotification(notificationId).catch((error) =>
+            console.warn("Unable to cancel stale timer notification", error));
+        }
+      },
 
       editActiveWorkout: (workoutId, edit) => {
         const state = get();
@@ -227,6 +305,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           notes,
         };
 
+        get().stopWorkoutTimer();
         set({
           activeWorkoutDraft: activeWorkout,
         });
@@ -277,6 +356,7 @@ export const useWorkoutStore = create<WorkoutState>()(
               updatedWorkoutProgress[exercise.id] && updatedWorkoutProgress[exercise.id].completed === true,
           ) ?? false;
 
+        if (isWorkoutComplete) get().stopWorkoutTimer();
         set({
           workoutProgress: updatedWorkoutProgress,
           isWorkoutComplete,
@@ -286,7 +366,8 @@ export const useWorkoutStore = create<WorkoutState>()(
       completeCurrentSet: ({ workoutId, exerciseId, setId }) => {
         const { activeWorkoutDraft, currentExerciseIndex, workoutProgress, durationSetTimer } = get();
 
-        if (!activeWorkoutDraft || activeWorkoutDraft.sessionId !== workoutId) {
+        if (!activeWorkoutDraft || activeWorkoutDraft.sessionId !== workoutId
+          || activeWorkoutDraft.status !== "active" || get().isLoggingWorkout) {
           return EMPTY_COMPLETE_CURRENT_SET_RESULT;
         }
 
@@ -347,7 +428,19 @@ export const useWorkoutStore = create<WorkoutState>()(
           });
         }
 
+        const seconds = getAutomaticRestSeconds(activeWorkoutDraft.exercises, exerciseId, setId, updatedWorkoutProgress);
+        let workoutTimer = get().workoutTimer;
+        if (completedWorkout || seconds !== undefined) {
+          cancelWorkoutTimerNotification(workoutTimer);
+          workoutTimer = completedWorkout ? null : {
+            id: uuidv4(), revision: 0, workoutId, kind: "rest", label: currentExercise.supersetId
+              ? "Superset rest" : currentExercise.name,
+            exerciseId, supersetId: currentExercise.supersetId,
+            endsAtMs: Date.now() + seconds! * 1000, pausedSeconds: 0,
+          };
+        }
         set({
+          workoutTimer,
           workoutProgress: updatedWorkoutProgress,
           isWorkoutComplete: completedWorkout,
           currentExerciseIndex: nextExerciseIndex,
@@ -383,6 +476,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         const isLastExerciseInList =
           exerciseId === activeWorkoutDraft?.exercises[activeWorkoutDraft?.exercises.length - 1].id;
 
+        if (isWorkoutComplete) get().stopWorkoutTimer();
         set({
           workoutProgress: updatedWorkoutProgress,
           isWorkoutComplete,
@@ -431,6 +525,7 @@ export const useWorkoutStore = create<WorkoutState>()(
             } catch (error) {
               console.warn("Unable to queue Apple Health export:", error);
             }
+            get().stopWorkoutTimer();
             set({
               activeWorkoutDraft: {
                 ...activeWorkoutDraft,
@@ -473,7 +568,8 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
       },
 
-      clearWorkout: () =>
+      clearWorkout: () => {
+        get().stopWorkoutTimer();
         set({
           activeWorkoutDraft: null,
           initialWorkout: null,
@@ -483,12 +579,13 @@ export const useWorkoutStore = create<WorkoutState>()(
           duration: undefined,
           completeWorkoutResponse: undefined,
           durationSetTimer: null,
-        }),
+        });
+      },
 
-      setIsWorkoutComplete: (value) =>
-        set({
-          isWorkoutComplete: value,
-        }),
+      setIsWorkoutComplete: (value) => {
+        if (value) get().stopWorkoutTimer();
+        set({ isWorkoutComplete: value });
+      },
 
       setDurationSetTimer: (value) => {
         set({ durationSetTimer: value });
@@ -505,6 +602,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         duration: state.duration,
         completeWorkoutResponse: state.completeWorkoutResponse,
         durationSetTimer: state.durationSetTimer,
+        workoutTimer: state.workoutTimer,
       }),
     },
   ),
