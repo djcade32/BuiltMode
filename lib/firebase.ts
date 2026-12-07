@@ -38,6 +38,7 @@ try {
 }
 
 const EMULATOR_HOST = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST ?? "127.0.0.1";
+console.log("EMULATOR_HOST: ", EMULATOR_HOST);
 
 if (__DEV__) {
   console.warn("Running Dev mode. Connecting to Firebase Emulator.");

@@ -1,3 +1,4 @@
+import { useFriendshipStatus } from "@/hooks/social/useFriendshipStatus";
 import AccountabilitySummaryWidget from "@/components/profile/AccountabilitySummaryWidget";
 import ThisWeekWidget from "@/components/profile/ThisWeekWidget";
 import { ThemedText } from "@/components/themed-text";
@@ -42,7 +43,7 @@ const RecentWorkoutsEmptyState = () => {
   );
 };
 
-const FriendProfile = () => {
+const FriendProfileContent = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useUserStore();
   const router = useRouter();
@@ -357,7 +358,44 @@ const FriendProfile = () => {
   );
 };
 
-export default FriendProfile;
+export function FriendshipGate({ children }: { children: React.ReactNode }) {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useUserStore();
+  const router = useRouter();
+  const status = useFriendshipStatus(user?.uid ?? "", id ?? "");
+
+  if (status === "friends") return <>{children}</>;
+
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={styles.iconContainer}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/feed")}
+        >
+          <FontAwesome6 name="arrow-left" size={14} color={Colors.gray} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.centerState}>
+        {status === "checking" ? (
+          <ActivityIndicator accessibilityLabel="Checking friendship" color={Colors.icon} />
+        ) : (
+          <ThemedText style={styles.unavailableText}>
+            {status === "error"
+              ? "Unable to verify friendship. Please go back and try again."
+              : "Profile unavailable—you’re no longer friends."}
+          </ThemedText>
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+export default function FriendProfile() {
+  return <FriendshipGate><FriendProfileContent /></FriendshipGate>;
+}
 
 const styles = StyleSheet.create({
   dropdownBackdrop: {
