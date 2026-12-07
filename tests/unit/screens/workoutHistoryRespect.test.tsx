@@ -1,3 +1,5 @@
+import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
+import { makeExercise } from "../../test-utils/workout-fixtures";
 import WorkoutHistoryDetails from '@/app/(protected)/(workoutHistoryDetails)/[sessionId]';
 import WorkoutCompleteFeedItem from '@/components/feed/feedItems/WorkoutCompleteFeedItem';
 import { getFeedItemRespectInfo, respectFeedPost } from '@/services/social-service';
@@ -7,11 +9,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
+const mockSaveTemplate = jest.fn();
+const mockSetInitialWorkout = jest.fn();
+
 jest.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons', MaterialCommunityIcons: 'MaterialCommunityIcons', FontAwesome: 'FontAwesome', FontAwesome6: 'FontAwesome6' }));
-jest.mock('@/stores/workout-store', () => ({ useWorkoutStore: () => ({ saveWorkoutAsTemplate: jest.fn(), setInitialWorkout: jest.fn() }) }));
+jest.mock('@/stores/workout-store', () => ({ useWorkoutStore: () => ({ saveWorkoutAsTemplate: mockSaveTemplate, setInitialWorkout: mockSetInitialWorkout }) }));
 jest.mock('@/services/social-service', () => ({ respectFeedPost: jest.fn(), getFeedItemRespectInfo: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }), useLocalSearchParams: () => ({ sessionId: 'w1' }) }));
-jest.mock('@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown', () => () => null);
+
 jest.mock('@/components/ui/Avatar', () => () => null);
 jest.mock('@/hooks/user/usePublicProfile', () => ({ usePublicProfile: () => ({ profile: null }) }));
 jest.mock('@/components/feed/ReportPostModal', () => () => null);
@@ -127,4 +132,37 @@ test('details and feed share optimistic state and cannot toggle concurrently', a
   await act(async () => rejectRequest(new Error('Network failed')));
   await waitFor(() => expect(screen.getAllByLabelText('Respect this post')).toHaveLength(2));
   expect(Alert.alert).toHaveBeenCalledTimes(1);
+});
+
+
+test.each(["alice", "bob"])("history groups pairs and copying preserves the viewer’s note access (owner %s)", (owner) => {
+  const exercises = [makeExercise({ id: "a", name: "Press", supersetId: "pair", notes: "Private press note" }),
+    makeExercise({ id: "b", name: "Row", metricType: "reps_only", supersetId: "pair", notes: "Private row note" })];
+  client.setQueryData(['workout', 'w1', { params: { sessionId: 'w1' } }], {
+    uid: owner, sessionId: "w1", name: "Paired Workout", workoutType: "strength", duration: 60, exercises, notes: "Private workout note",
+  });
+  const view = renderCard();
+  expect(view.getByText("SUPERSET A")).toBeTruthy();
+  expect(view.getByText("A1")).toBeTruthy();
+  expect(view.getByText("A2")).toBeTruthy();
+  expect(view.getAllByText("Set 1")).toHaveLength(2);
+  expect(Boolean(view.queryByText("Private press note"))).toBe(owner === "alice");
+  fireEvent.press(view.getByText("Copy Workout"));
+  const copied = mockSetInitialWorkout.mock.calls[0][0];
+  expect(copied.exercises.map((exercise: any) => exercise.supersetId)).toEqual(["pair", "pair"]);
+  expect(copied.exercises[0].sets).toEqual(exercises[0].sets);
+  expect(copied.exercises[0].notes).toBe(owner === "alice" ? "Private press note" : undefined);
+  expect(copied.notes).toBe(owner === "alice" ? "Private workout note" : undefined);
+});
+
+test("saving an owned history workout as a template retains group relationships and notes", async () => {
+  const exercises = ["a", "b"].map((id) => makeExercise({ id, supersetId: "pair", notes: "Keep note" }));
+  client.setQueryData(['workout', 'w1', { params: { sessionId: 'w1' } }], {
+    uid: "alice", sessionId: "w1", name: "Paired Workout", workoutType: "strength", duration: 60, exercises,
+  });
+  mockSaveTemplate.mockResolvedValue({ id: "t1" });
+  const view = renderCard();
+  fireEvent.press(view.getByText("Save As Template"));
+  await act(async () => view.UNSAFE_getByType(WorkoutNameSheet).props.onSave("My Pair"));
+  expect(mockSaveTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: "My Pair", exercises }));
 });

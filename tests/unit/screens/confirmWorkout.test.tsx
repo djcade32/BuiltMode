@@ -87,4 +87,17 @@ describe("confirmWorkout", () => {
 
     expect(mockBack).toHaveBeenCalled();
   });
+
+  it("shows a superset and starts with its relationship intact", () => {
+    const initial = makeInitialWorkout();
+    initial.exercises = initial.exercises.map((exercise) => ({ ...exercise, supersetId: "pair" }));
+    useWorkoutStore.getState().setInitialWorkout(initial);
+    const view = render(<ConfirmWorkout />);
+    expect(view.getByText("SUPERSET A")).toBeTruthy();
+    expect(view.getByText("A1")).toBeTruthy();
+    expect(view.getByText("A2")).toBeTruthy();
+    expect(view.getByText("1 round")).toBeTruthy();
+    fireEvent.press(view.getByText("START WORKOUT"));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises.map((exercise) => exercise.supersetId)).toEqual(["pair", "pair"]);
+  });
 });

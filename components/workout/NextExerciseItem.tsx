@@ -1,13 +1,15 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Exercise } from "@/packages/shared/src";
 import { Feather, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import React, { useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ThemedText } from "../themed-text";
 import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
 
 type Props = {
   index: number;
+  supersetLabel?: string;
+  onCreateSuperset?: () => void;
   exercise: Exercise;
   setsCompleted: number;
   onDeleteExercise: (exerciseId: string) => void;
@@ -20,6 +22,8 @@ type Props = {
 
 const NextExerciseItem = ({
   index,
+  supersetLabel,
+  onCreateSuperset,
   exercise,
   setsCompleted,
   onDeleteExercise,
@@ -54,6 +58,15 @@ const NextExerciseItem = ({
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
+      ...(!exercise.supersetId && onCreateSuperset
+        ? [
+            {
+              text: "Create Superset",
+              onSelect: onCreateSuperset,
+              icon: <MaterialIcons name="link" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: () => onDeleteExercise(exercise.id),
         text: "Delete Exercise",
@@ -61,7 +74,7 @@ const NextExerciseItem = ({
         menuOptionCustomStyles: { optionText: { color: Colors.error } },
       },
     ],
-    [exercise, onDeleteExercise],
+    [exercise, onDeleteExercise, onCreateSuperset],
   );
   return (
     <TouchableOpacity
@@ -87,7 +100,7 @@ const NextExerciseItem = ({
         <ThemedText
           style={{ ...styles.listNumText, color: isActive ? Colors.background.secondary : Colors.text.primary }}
         >
-          {index}
+          {supersetLabel ?? index}
         </ThemedText>
       </View>
       <View style={{ flex: 1 }}>

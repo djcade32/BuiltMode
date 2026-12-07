@@ -68,6 +68,17 @@ jest.mock("expo-router", () => ({
   }),
 }));
 
+// Tours are visual-only: render targets as plain children and never start a tour in tests.
+jest.mock("@wrack/react-native-tour-guide", () => ({
+  TourGuideProvider: ({ children }: { children: React.ReactNode }) => children,
+  TourGuideOverlay: () => null,
+  TourTarget: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock("@/hooks/tours/useFirstVisitTour", () => ({
+  useFirstVisitTour: jest.fn(),
+}));
+
 jest.mock("uuid", () => ({
   v4: jest.fn(() => "mock-uuid"),
 }));
@@ -240,17 +251,19 @@ jest.mock("@/components/workout/AddExerciseSheet", () => {
   const React = require("react");
   const { View, Pressable, Text } = require("react-native");
 
-  return ({ visible, onSelect, onClose }: any) =>
+  return ({ visible, onAdd, onClose }: any) =>
     visible ? (
       <View>
         <Pressable
           onPress={() =>
-            onSelect({
-              id: "exercise-sheet-1",
-              name: "Sheet Exercise",
-              metricType: "weight_reps",
-              sets: [{ id: "set-1", weight: 100, reps: 10 }],
-            })
+            onAdd([
+              {
+                id: "exercise-sheet-1",
+                name: "Sheet Exercise",
+                metricType: "weight_reps",
+                sets: [{ id: "set-1", weight: 100, reps: 10 }],
+              },
+            ])
           }
         >
           <Text>SELECT_EXERCISE</Text>

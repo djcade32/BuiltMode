@@ -85,10 +85,10 @@ test("a request failure permits retry or skipping", async () => {
 });
 
 
-test.each(["android", "web"] as const)("%s continues directly to Mode Score", (platform) => {
+test.each(["android", "web"] as const)("%s continues to milestone sharing", (platform) => {
   jest.replaceProperty(Platform, "OS", platform);
   render(<Notifications />);
   fireEvent.press(screen.getByText("Not now"));
-  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/modeScore");
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/milestoneSharing");
   expect(mockNextScreen).toHaveBeenCalledTimes(1);
 });

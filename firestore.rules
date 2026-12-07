@@ -2,6 +2,12 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Version checks also run before sign-in. Only this document is public.
+    match /appConfig/versionControl {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
     function activeUser() {
       return request.auth != null
         && !exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
@@ -36,6 +42,18 @@ service cloud.firestore {
       }
 
       match /blockedUsers/{blockedUid} {
+        allow read: if owns(uid);
+      }
+
+      match /milestoneSettings/sharing {
+        allow get: if owns(uid);
+      }
+
+      match /milestones/{milestoneId} {
+        allow read: if owns(uid);
+      }
+
+      match /customExercises/{exerciseId} {
         allow read: if owns(uid);
       }
 

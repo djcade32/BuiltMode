@@ -1,9 +1,12 @@
 import { Border, Colors, Typography } from "@/constants/theme";
+import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
+import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { TourTarget } from "@wrack/react-native-tour-guide";
+import React, { useCallback, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { v4 as uuidv4 } from "uuid";
@@ -159,20 +162,10 @@ const ExerciseSetItem = ({
 type Props = {
   exercise: Exercise;
   index: number;
+  supersetLabel?: string;
+  onCreateSuperset?: () => void;
+  onAddRound?: () => void;
   onDeleteExercise: (exerciseId: string) => void;
-  /**
-   * @deprecated Exercise advancement now happens inside completeCurrentSet.
-   * Kept temporarily so the existing ActiveWorkout call site still compiles.
-   */
-  onExerciseComplete: (
-    workoutProgress: Record<
-      string,
-      {
-        sets: ExerciseSet[];
-        completed: boolean;
-      }
-    > | null,
-  ) => void;
   onChangeMetricType: (exerciseId: string, metricType: ExerciseMetricType) => void;
   onChangeExerciseUnit: (exerciseId: string, exerciseUnit: ExerciseUnit) => void;
   setIsNotesSheetVisible: React.Dispatch<React.SetStateAction<boolean>>;
@@ -182,6 +175,9 @@ type Props = {
 const CurrentWorkoutCard = ({
   exercise,
   index,
+  supersetLabel,
+  onCreateSuperset,
+  onAddRound,
   onDeleteExercise,
   onChangeMetricType,
   setIsNotesSheetVisible,
@@ -194,8 +190,8 @@ const CurrentWorkoutCard = ({
 
   const { name, sets, metricType, notes, units } = exercise;
 
-  const [completedSets, setCompletedSets] = useState<ExerciseSet[]>([]);
-  const [activeSetIndex, setActiveSetIndex] = useState(0);
+  const completedSets = workoutProgress?.[exercise.id]?.sets ?? [];
+  const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
 
@@ -203,14 +199,12 @@ const CurrentWorkoutCard = ({
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
 
-  useEffect(() => {
-    let sets = workoutProgress && workoutProgress[exercise.id] ? workoutProgress[exercise.id].sets : [];
-    setCompletedSets(sets ?? []);
-    setActiveSetIndex(sets.length);
-  }, [index, exercise.id, workoutProgress]);
-
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
+      if (exercise.supersetId) {
+        onChangeMetricType(exerciseId, metricType);
+        return;
+      }
       if (workoutProgress && workoutProgress[exerciseId] && workoutProgress[exerciseId].sets.length > 0) {
         return Alert.alert("Are You Sure?", "All exercise progress will be lost.", [
           {
@@ -224,7 +218,7 @@ const CurrentWorkoutCard = ({
 
       onChangeMetricType(exerciseId, metricType);
     },
-    [onChangeMetricType, workoutProgress],
+    [onChangeMetricType, workoutProgress, exercise.supersetId],
   );
 
   const handleChangeExerciseUnit = (exerciseUnit: ExerciseUnit) => {
@@ -306,6 +300,10 @@ const CurrentWorkoutCard = ({
   const handleAddSet = (exerciseId: string) => {
     if (!user?.uid || !activeWorkoutDraft) return;
 
+    if (exercise.supersetId) {
+      onAddRound?.();
+      return;
+    }
     const setId = `${uuidv4()}-set`;
 
     const set: ExerciseSet = {
@@ -338,6 +336,7 @@ const CurrentWorkoutCard = ({
   };
 
   const handleDeleteSet = (exerciseId: string, setId: string) => {
+    if (exercise.supersetId) return;
     if (!user?.uid || !activeWorkoutDraft) return;
 
     const updatedExercises = activeWorkoutDraft.exercises.map((e) => {
@@ -372,7 +371,7 @@ const CurrentWorkoutCard = ({
   };
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(() => {
-    const options = [
+    const options: DropdownMenuOption[] = [
       {
         onSelect: () => setIsNotesSheetVisible(true),
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -388,30 +387,54 @@ const CurrentWorkoutCard = ({
         text: "Change Unit",
         icon: <FontAwesome6 name="ruler" size={10} color={Colors.icon} />,
       },
-      {
-        onSelect: () => onDeleteExercise(exercise.id),
-        text: "Delete Exercise",
-        icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
-        menuOptionCustomStyles: { optionText: { color: Colors.error } },
-      },
     ];
+    if (!exercise.supersetId && onCreateSuperset)
+      options.push({
+        text: "Create Superset",
+        onSelect: onCreateSuperset,
+        icon: <MaterialIcons name="link" size={14} color={Colors.icon} />,
+      });
+    options.push({
+      onSelect: () => onDeleteExercise(exercise.id),
+      text: "Delete Exercise",
+      icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
+      menuOptionCustomStyles: { optionText: { color: Colors.error } },
+    });
     return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
-  }, [hasNotes, exercise.id, onDeleteExercise]);
+  }, [
+    hasNotes,
+    exercise.id,
+    exercise.supersetId,
+    onDeleteExercise,
+    onCreateSuperset,
+    canChangeUnit,
+    setIsNotesSheetVisible,
+  ]);
 
   if (!exercise) return null;
 
   return (
     <View style={styles.container}>
       <View style={styles.topSection}>
+        {supersetLabel && (
+          <View style={styles.supersetHeader}>
+            <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
+            <ThemedText style={styles.supersetHeaderText}>
+              Superset {supersetLabel.slice(0, -1)} ·{" "}
+              {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
+            </ThemedText>
+          </View>
+        )}
         <View style={styles.headerContainer}>
           <View style={styles.listNumContainer}>
-            <ThemedText style={styles.listNumText}>{index}</ThemedText>
+            <ThemedText style={styles.listNumText}>{supersetLabel ?? index}</ThemedText>
           </View>
 
           <ThemedText style={styles.currentText}>CURRENT</ThemedText>
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
             <ThemedText style={styles.setTrackerText}>
-              {`${getExerciseMetricText()} ${Math.min(activeSetIndex + 1, sets.length)}`} of {sets.length}
+              {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
+              {sets.length}
             </ThemedText>
 
             <DropdownMenu
@@ -445,7 +468,7 @@ const CurrentWorkoutCard = ({
             </TouchableOpacity>
           ) : null}
         </View>
-        <View style={styles.listContent}>
+        <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.currentSets} style={styles.listContent}>
           {sets.map((item, index) => (
             <ExerciseSetItem
               key={item.id}
@@ -456,27 +479,31 @@ const CurrentWorkoutCard = ({
               completedSets={completedSets}
               exerciseId={exercise.id}
               onEditSet={handleOnEdit}
-              onDeleteSet={index > 0 ? handleDeleteSet : undefined}
+              onDeleteSet={!exercise.supersetId && index > 0 ? handleDeleteSet : undefined}
               exercise={exercise}
             />
           ))}
-        </View>
+        </TourTarget>
       </View>
 
       <View style={styles.footerContainer}>
         <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
           <Entypo name="plus" size={14} color={Colors.icon} />
-          <ThemedText style={styles.addSetButtonText}>{getSetCallToActionText()}</ThemedText>
+          <ThemedText style={styles.addSetButtonText}>
+            {exercise.supersetId ? "ADD ROUND" : getSetCallToActionText()}
+          </ThemedText>
         </TouchableOpacity>
-        {completedSets.length !== exercise.sets.length && (
-          <ThemedButton
-            title={
-              activeSetIndex >= sets.length - 1
-                ? "FINISH EXERCISE"
-                : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
-            }
-            onPress={handleCompleteSet}
-          />
+        {currentSet && (
+          <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
+            <ThemedButton
+              title={
+                activeSetIndex >= sets.length - 1
+                  ? "FINISH EXERCISE"
+                  : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
+              }
+              onPress={handleCompleteSet}
+            />
+          </TourTarget>
         )}
       </View>
 
@@ -518,6 +545,18 @@ const styles = StyleSheet.create({
     borderBottomColor: "#c6a34a38",
     borderBottomWidth: 1,
     gap: 5,
+  },
+  supersetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingBottom: 10,
+  },
+  supersetHeaderText: {
+    color: Colors.accent.primary,
+    fontFamily: Typography.family.primary.semibold,
+    fontSize: 12,
+    flexShrink: 1,
   },
   headerContainer: {
     flexDirection: "row",
@@ -602,6 +641,11 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 8,
   },
+  // Border radius here shapes the tour spotlight to match the button.
+  tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   footerContainer: {
     paddingHorizontal: 20,
     paddingBottom: 20,

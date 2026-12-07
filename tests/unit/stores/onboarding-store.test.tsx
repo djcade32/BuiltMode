@@ -22,7 +22,9 @@ const initialOnboardingState = {
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
-  numOfScreens: 10,
+  automaticallyShareMilestones: false,
+  milestoneSharingUid: undefined,
+  numOfScreens: 11,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -58,6 +60,7 @@ describe("onboarding store", () => {
     store.setWeeklyStandard(4 as any);
     store.setAvatarUrl("file://avatar.jpg");
     store.setHomeTimezone("America/New_York");
+    store.setAutomaticallyShareMilestones(true);
 
     const state = useOnboardingStore.getState();
 
@@ -67,6 +70,8 @@ describe("onboarding store", () => {
     expect(state.weeklyStandard).toBe(4);
     expect(state.avatarUrl).toBe("file://avatar.jpg");
     expect(state.homeTimezone).toBe("America/New_York");
+    expect(state.automaticallyShareMilestones).toBe(true);
+    expect(state.milestoneSharingUid).toBe("user-123");
   });
 
   test("nextScreen increments currentScreen", () => {
@@ -77,19 +82,19 @@ describe("onboarding store", () => {
   test("hydration does not restore the old eight-step onboarding count", () => {
     const state = useOnboardingStore.getState();
     const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8, currentScreen: 1 }, state);
-    expect(hydrated.numOfScreens).toBe(10);
+    expect(hydrated.numOfScreens).toBe(11);
     expect(hydrated.nextScreen).toBe(state.nextScreen);
   });
 
   test("nextScreen does not exceed numOfScreens", () => {
     useOnboardingStore.setState({
       ...useOnboardingStore.getState(),
-      currentScreen: 10,
+      currentScreen: 11,
     });
 
     useOnboardingStore.getState().nextScreen();
 
-    expect(useOnboardingStore.getState().currentScreen).toBe(10);
+    expect(useOnboardingStore.getState().currentScreen).toBe(11);
   });
 
   test("prevScreen decrements currentScreen", () => {
@@ -150,6 +155,7 @@ describe("onboarding store", () => {
 
     expect(mockedUploadImageAsync).not.toHaveBeenCalled();
     expect(mockedCreateUserProfile).toHaveBeenCalledWith({
+      automaticallyShareMilestones: false,
       avatarUrl: undefined,
       username: "norman",
       displayName: "Norman Cade",
@@ -194,6 +200,7 @@ describe("onboarding store", () => {
     );
 
     expect(mockedCreateUserProfile).toHaveBeenCalledWith({
+      automaticallyShareMilestones: false,
       avatarUrl: "https://cdn.example.com/avatar.jpg",
       username: "norman",
       displayName: "Norman Cade",
@@ -289,6 +296,35 @@ describe("onboarding store", () => {
     expect(useOnboardingStore.getState()).toMatchObject(initialOnboardingState);
   });
 
+  test("submits an explicit opt-in and clears it after creating the profile", async () => {
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    useOnboardingStore.getState().setAutomaticallyShareMilestones(true);
+    mockedCreateUserProfile.mockResolvedValue({ uid: "user-123" } as any);
+    await useOnboardingStore.getState().createUserProfile();
+    expect(mockedCreateUserProfile).toHaveBeenCalledWith(expect.objectContaining({ automaticallyShareMilestones: true }));
+    expect(useOnboardingStore.getState().automaticallyShareMilestones).toBe(false);
+    expect(useOnboardingStore.getState().milestoneSharingUid).toBeUndefined();
+  });
+
+  test("a staged opt-in cannot carry over to another account", async () => {
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    useOnboardingStore.getState().setAutomaticallyShareMilestones(true);
+    useAuthStore.setState({ user: { uid: "other", name: "Other", email: "other@example.com" } });
+    mockedCreateUserProfile.mockResolvedValue({ uid: "other" } as any);
+    await useOnboardingStore.getState().createUserProfile();
+    expect(mockedCreateUserProfile).toHaveBeenCalledWith(expect.objectContaining({ automaticallyShareMilestones: false }));
+  });
+
+  test("profile failure preserves the choice for retry but reset clears it", async () => {
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    useOnboardingStore.getState().setAutomaticallyShareMilestones(true);
+    mockedCreateUserProfile.mockRejectedValueOnce(new Error("offline"));
+    await expect(useOnboardingStore.getState().createUserProfile()).rejects.toThrow("offline");
+    expect(useOnboardingStore.getState().automaticallyShareMilestones).toBe(true);
+    useOnboardingStore.getState().resetState();
+    expect(useOnboardingStore.getState().automaticallyShareMilestones).toBe(false);
+  });
+
   test("createUserProfile rethrows service errors", async () => {
     mockedCreateUserProfile.mockRejectedValue(new Error("Profile creation failed"));
 
@@ -308,7 +344,7 @@ describe("onboarding store", () => {
 });
 
 
-test.each([["ios", 10], ["android", 9], ["web", 9]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
+test.each([["ios", 11], ["android", 10], ["web", 10]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
   jest.replaceProperty(Platform, "OS", platform);
   useOnboardingStore.getState().resetState();
   expect(useOnboardingStore.getState().numOfScreens).toBe(expected);

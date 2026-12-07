@@ -7,6 +7,7 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/services/social-service", () => ({ subscribeToPendingFriendRequestCount: jest.fn() }));
 jest.mock("@/hooks/social/useUserFeedInfinite", () => ({ useUserFeedInfinite: () => ({ data: { pages: [] }, isLoading: false, refetch: jest.fn() }) }));
+jest.mock("@/hooks/social/useRefreshFeedWhenStale", () => ({ useRefreshFeedWhenStale: jest.fn() }));
 jest.mock("@/hooks/user/usePublicProfile", () => ({ usePublicProfiles: jest.fn() }));
 jest.mock("@/components/feed/feedItems/WorkoutCompleteFeedItem", () => () => null);
 jest.mock("@/components/themed-text", () => ({ ThemedText: jest.requireActual("react-native").Text }));

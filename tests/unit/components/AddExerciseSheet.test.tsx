@@ -1,13 +1,37 @@
+import { getCustomExercises, saveCustomExercise } from "@/services/custom-exercise-service";
+import { useUserStore } from "@/stores/user-store";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Alert, SectionList } from "react-native";
+import { v4 as uuidv4 } from "uuid";
+import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
+jest.mock("@/services/custom-exercise-service", () => ({ getCustomExercises: jest.fn(), saveCustomExercise: jest.fn() }));
 import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 jest.unmock("@/components/workout/AddExerciseSheet");
 jest.unmock("@/components/ui/ThemedButton");
 
-const onSelect = jest.fn();
+const onAdd = jest.fn();
 const onClose = jest.fn();
-const sheet = (visible = true) => <AddExerciseSheet visible={visible} onClose={() => onClose()} onSelect={(exercise) => onSelect(exercise)} />;
-beforeEach(() => jest.clearAllMocks());
+let client: QueryClient;
+let saved: CustomExercise[];
+const sheet = (visible = true) => <QueryClientProvider client={client}><AddExerciseSheet visible={visible} onClose={() => onClose()} onAdd={(exercises) => onAdd(exercises)} /></QueryClientProvider>;
+beforeEach(() => {
+  jest.clearAllMocks();
+  saved = [];
+  let id = 0;
+  jest.mocked(uuidv4).mockImplementation(() => `unique-${++id}` as any);
+  useUserStore.setState({ user: { uid: "exercise-owner" } as any });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  jest.mocked(getCustomExercises).mockImplementation(async () => saved);
+  jest.mocked(saveCustomExercise).mockImplementation(async (input) => {
+    const exercise = { ...input, id: "saved-1" };
+    saved = [exercise];
+    return exercise;
+  });
+  jest.spyOn(Alert, "alert").mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); client.clear(); jest.restoreAllMocks(); });
 
 test("keeps the create button mounted across parent updates and opens the form", () => {
   const view = render(sheet());
@@ -19,20 +43,175 @@ test("keeps the create button mounted across parent updates and opens the form",
   fireEvent.press(button);
   expect(screen.getByText("NEW EXERCISE")).toBeTruthy();
   expect(screen.getByPlaceholderText("e.g., Cable Tricep Pushdowns").props.value).toBe("Custom cable press");
-  expect(onSelect).not.toHaveBeenCalled();
+  expect(onAdd).not.toHaveBeenCalled();
 });
 
-test("creates the named exercise and resets the sheet when reopened", () => {
+test("creates the named exercise and resets the sheet when reopened", async () => {
   const view = render(sheet());
   fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "  Custom carry  ");
   fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
   fireEvent.press(screen.getByText("Distance"));
-  fireEvent.press(screen.getByRole("button", { name: "ADD EXERCISE" }));
-  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "Custom carry", metricType: "distance", units: "mi", sets: expect.any(Array) }));
-  expect(onSelect.mock.calls[0][0].sets).toHaveLength(3);
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+  expect(onAdd).toHaveBeenCalledWith([expect.objectContaining({ name: "Custom carry", metricType: "distance", units: "mi", sets: expect.any(Array) })]);
+  expect(onAdd.mock.calls[0][0][0].sets).toHaveLength(3);
   expect(onClose).toHaveBeenCalledTimes(1);
   view.rerender(sheet(false));
   view.rerender(sheet());
   expect(screen.queryByText("NEW EXERCISE")).toBeNull();
   expect(screen.getByPlaceholderText("Search exercises").props.value).toBe("");
+});
+
+test("selects several exercises across searches, shows the count, and adds them in tap order", () => {
+  render(sheet());
+  const search = screen.getByPlaceholderText("Search exercises");
+  fireEvent.changeText(search, "Incline Bench");
+  fireEvent.press(screen.getByText("Incline Bench Press"));
+  fireEvent.changeText(search, "Decline Bench");
+  fireEvent.press(screen.getByText("Decline Bench Press"));
+  expect(screen.getByText("2 selected")).toBeTruthy();
+
+  // Tapping a selected exercise again removes it.
+  fireEvent.changeText(search, "Bench Press");
+  fireEvent.press(screen.getByText("Incline Bench Press"));
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  fireEvent.press(screen.getByText("Incline Bench Press"));
+
+  fireEvent.press(screen.getByRole("button", { name: "ADD 2 EXERCISES" }));
+  expect(onAdd).toHaveBeenCalledTimes(1);
+  expect(onAdd.mock.calls[0][0].map((exercise: { name: string }) => exercise.name)).toEqual([
+    "Decline Bench Press",
+    "Incline Bench Press",
+  ]);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("clears the selection and hides the add button", () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Decline Bench");
+  fireEvent.press(screen.getByText("Decline Bench Press"));
+  fireEvent.press(screen.getByText("Clear"));
+  expect(screen.queryByText("1 selected")).toBeNull();
+  expect(screen.queryByRole("button", { name: "ADD 1 EXERCISE" })).toBeNull();
+});
+
+test("adds a custom exercise together with the ones already selected", async () => {
+  render(sheet());
+  const search = screen.getByPlaceholderText("Search exercises");
+  fireEvent.changeText(search, "Decline Bench");
+  fireEvent.press(screen.getByText("Decline Bench Press"));
+  fireEvent.changeText(search, "Custom sled push");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+  expect(onAdd.mock.calls[0][0].map((exercise: { name: string }) => exercise.name)).toEqual([
+    "Decline Bench Press",
+    "Custom sled push",
+  ]);
+});
+
+
+test("saved options are appended to their category, searchable, and reused with fresh sets", async () => {
+  saved = [{ id: "custom", name: "Custom Carry", type: "conditioning", metricType: "distance" }];
+  const view = render(sheet());
+  await waitFor(() => expect(view.UNSAFE_getByType(SectionList).props.sections
+    .find((section: any) => section.title === "CONDITIONING").data.at(-1).name).toBe("Custom Carry"));
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom Carry");
+  fireEvent.press(screen.getByText("Custom Carry"));
+  fireEvent.press(screen.getByRole("button", { name: "ADD 1 EXERCISE" }));
+  const first = onAdd.mock.calls[0][0][0];
+  expect(first).toMatchObject({ name: "Custom Carry", metricType: "distance", units: "mi" });
+  expect(first.sets).toHaveLength(3);
+  view.rerender(sheet(false));
+  view.rerender(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom Carry");
+  fireEvent.press(screen.getByText("Custom Carry"));
+  fireEvent.press(screen.getByRole("button", { name: "ADD 1 EXERCISE" }));
+  const second = onAdd.mock.calls[1][0][0];
+  expect(second.id).not.toBe(first.id);
+  expect(second.sets[0].id).not.toBe(first.sets[0].id);
+  expect(Object.keys(second.sets[0])).toEqual(["id"]);
+  expect(saveCustomExercise).not.toHaveBeenCalled();
+});
+
+test("a failed save offers explicit add without saving", async () => {
+  jest.mocked(saveCustomExercise).mockRejectedValue(new Error("Offline"));
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom carry");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  expect(onAdd).not.toHaveBeenCalled();
+  const buttons = jest.mocked(Alert.alert).mock.calls[0][2]!;
+  act(() => buttons.find((button) => button.text === "Add Without Saving")!.onPress!());
+  expect(onAdd).toHaveBeenCalledTimes(1);
+});
+
+test("rapid taps save once, and closing prevents a late save from modifying the workout", async () => {
+  let resolve!: (exercise: CustomExercise) => void;
+  jest.mocked(saveCustomExercise).mockReturnValue(new Promise((done) => { resolve = done; }));
+  const view = render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom carry");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  const button = screen.getByRole("button", { name: "SAVE & ADD EXERCISE" });
+  act(() => { fireEvent.press(button); fireEvent.press(button); });
+  expect(saveCustomExercise).toHaveBeenCalledTimes(1);
+  view.rerender(sheet(false));
+  await act(async () => resolve({ id: "one", name: "Custom carry", type: "strength", metricType: "weight_reps" }));
+  expect(onAdd).not.toHaveBeenCalled();
+});
+
+test("same-name options with different metrics remain independently selectable", async () => {
+  saved = [
+    { id: "one", name: "Custom carry", type: "strength", metricType: "weight_reps" },
+    { id: "two", name: "Custom carry", type: "strength", metricType: "duration" },
+  ];
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom carry");
+  await waitFor(() => expect(screen.getAllByText("Custom carry")).toHaveLength(2));
+  screen.getAllByText("Custom carry").forEach((row) => fireEvent.press(row));
+  fireEvent.press(screen.getByRole("button", { name: "ADD 2 EXERCISES" }));
+  expect(onAdd.mock.calls[0][0].map((exercise: any) => exercise.metricType)).toEqual(["weight_reps", "duration"]);
+});
+
+test("switching accounts hides the old library and ignores its pending save", async () => {
+  saved = [{ id: "old", name: "Owner's Carry", type: "conditioning", metricType: "distance" }];
+  let resolve!: (exercise: CustomExercise) => void;
+  jest.mocked(saveCustomExercise).mockReturnValue(new Promise((done) => { resolve = done; }));
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Owner's Carry");
+  await screen.findByText("Owner's Carry");
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "New custom carry");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  saved = [];
+  act(() => useUserStore.setState({ user: { uid: "another-owner" } as any }));
+  await act(async () => resolve({ id: "late", name: "New custom carry", type: "strength", metricType: "weight_reps" }));
+  expect(onAdd).not.toHaveBeenCalled();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Owner's Carry");
+  expect(screen.queryByText("Owner's Carry")).toBeNull();
+  expect(client.getQueryData(["custom-exercises", "another-owner"])).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "late" })]));
+});
+
+test("retry saves successfully without losing the entered definition", async () => {
+  jest.mocked(saveCustomExercise).mockRejectedValueOnce(new Error("Offline"));
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom retry");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  const buttons = jest.mocked(Alert.alert).mock.calls[0][2]!;
+  act(() => buttons.find((button) => button.text === "Retry")!.onPress!());
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+  expect(saveCustomExercise).toHaveBeenCalledTimes(2);
+  expect(onAdd.mock.calls[0][0][0].name).toBe("Custom retry");
+});
+
+test("saved definitions identical to built-in options are not shown twice", async () => {
+  saved = [{ id: "duplicate", name: "Bench Press", type: "strength", metricType: "weight_reps" }];
+  render(sheet());
+  await waitFor(() => expect(getCustomExercises).toHaveBeenCalled());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Bench Press");
+  expect(screen.getAllByText("Bench Press")).toHaveLength(1);
 });

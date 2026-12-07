@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import { prepareMilestoneFinalization, prepareModeScoreMilestone } from "../../functions/milestone.js";
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "../../lib/firebaseAdmin.js";
 import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
@@ -6,6 +7,7 @@ import { finalizeWeekAggregate } from "../../scheduled/finalizeExpiredWeeks.js";
 jest.mock("../../lib/firebaseAdmin.js", () => ({
   db: { doc: jest.fn(), collection: jest.fn(), runTransaction: jest.fn() },
 }));
+jest.mock("../../functions/milestone.js", () => ({ prepareMilestoneFinalization: jest.fn(async () => jest.fn()), prepareModeScoreMilestone: jest.fn(async () => jest.fn()) }));
 jest.mock("firebase-functions/v2/scheduler", () => ({ onSchedule: jest.fn() }));
 
 const timestamp = (iso: string) => Timestamp.fromDate(new Date(iso));
@@ -17,6 +19,7 @@ describe("finalizeWeekAggregate", () => {
   let tx: { get: jest.Mock; getAll: jest.Mock; update: jest.Mock; set: jest.Mock };
 
   beforeEach(() => {
+    jest.clearAllMocks();
     documents = {
       "users/u1": {
         homeTimezone: "America/New_York", officialWeekStatus: "official",
@@ -53,6 +56,8 @@ describe("finalizeWeekAggregate", () => {
     expect(await finalizeWeekAggregate(aggregatePath, now)).toEqual({
       status: "finalized", uid: "u1", weekId: "2026-11-23",
     });
+    expect(prepareMilestoneFinalization).toHaveBeenCalledWith(tx, expect.objectContaining({ weekId: "2026-11-23" }), now);
+    expect(prepareModeScoreMilestone).toHaveBeenCalledWith(tx, expect.objectContaining({ score: 70, scoreVersion: 2, weekId: "2026-11-23" }));
     expect(documents[aggregatePath]).toMatchObject({ modeScore: 70, scoreVersion: 2, streakWeeks: 4 });
     expect(documents["userStats/u1"]).toMatchObject({ modeScore: 70, currentWeekStreak: 4, activity30DayRate: 0 });
     expect(documents["leaderboardEntries/u1"]).toMatchObject({ modeScore: 70, streakWeeks: 4 });
@@ -111,6 +116,7 @@ describe("finalizeWeekAggregate", () => {
     Object.assign(documents[aggregatePath], { isDeloadWeek: true, activeDaysThisWeek, scoreVersion: 1 });
     await finalizeWeekAggregate(aggregatePath, now);
     expect(documents["userStats/u1"]).toMatchObject({ modeScore: 70, currentWeekStreak: 4 });
+    expect(prepareModeScoreMilestone).not.toHaveBeenCalled();
     expect(documents[aggregatePath].scoreVersion).toBe(1); // No recalculation during deload.
     expect(documents["leaderboardEntries/u1"]).toMatchObject({ modeScore: 70, streakWeeks: 4 });
   });
@@ -120,6 +126,7 @@ describe("finalizeWeekAggregate", () => {
     await finalizeWeekAggregate(aggregatePath, now);
     expect(documents["userStats/u1"]).toEqual({ modeScore: 70, currentWeekStreak: 4, bestWeekStreak: 4 });
     expect(tx.set).not.toHaveBeenCalled();
+    expect(prepareModeScoreMilestone).not.toHaveBeenCalled();
   });
 
   test("does not penalize an unfinished week", async () => {

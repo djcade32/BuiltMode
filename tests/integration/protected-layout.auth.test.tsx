@@ -1,3 +1,4 @@
+jest.mock("@/components/system/PendingMilestoneNotification", () => () => null);
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import ProtectedLayout from "../../app/(protected)/_layout";
 import { acceptCurrentTerms, hasAcceptedCurrentTerms } from "@/services/legal-service";

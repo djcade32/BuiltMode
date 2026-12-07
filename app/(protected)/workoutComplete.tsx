@@ -1,8 +1,16 @@
+import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
+import SupersetSummary from "@/components/workout/SupersetSummary";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
-import { Colors, Typography } from "@/constants/theme";
+import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
+import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
+import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { getWorkoutCompleteSteps, WORKOUT_COMPLETE_TOUR_TARGETS } from "@/lib/tours/workoutCompleteTours";
 import { uploadImageAsync } from "@/lib/firestorage";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
@@ -14,6 +22,7 @@ import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-
 import { useUserStore } from "@/stores/user-store";
 import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -88,6 +97,17 @@ const WorkoutComplete = () => {
     queryFn: fetchUserStats,
     params: { uid: uid ?? "" },
     enabled: !!uid,
+  });
+
+  const scrollRef = useRef<ScrollView>(null);
+  const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
+  const tourSteps = useMemo(() => getWorkoutCompleteSteps(Boolean(isPracticeWeek)), [isPracticeWeek]);
+
+  // Called before the early returns below, because hooks must run on every render.
+  useFirstVisitTour(TOUR_IDS.workoutComplete, tourSteps, {
+    enabled: Boolean(completeWorkoutResponse && user) && !isOpeningCamera,
+    scrollRef,
+    getCurrentScrollOffset,
   });
 
   const durationStr = useMemo(() => {
@@ -198,9 +218,12 @@ const WorkoutComplete = () => {
 
   return (
     <ScrollView
+      ref={scrollRef}
       contentContainerStyle={{ flexGrow: 1 }}
       showsVerticalScrollIndicator={false}
       style={{ backgroundColor: Colors.background.primary }}
+      onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
     >
       <ThemedView style={styles.container}>
         <View style={{ gap: 8, paddingBottom: 32 }}>
@@ -208,6 +231,9 @@ const WorkoutComplete = () => {
             Workout Complete
           </ThemedText>
           <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>SESSION LOGGED.</ThemedText>
+          {user?.uid && activeWorkoutDraft?.uid === user.uid && canShareWorkout && (
+            <WorkoutMilestoneAnnouncements uid={user.uid} sessionId={completeWorkoutResponse.sessionId} />
+          )}
           {Platform.OS === "ios" && healthExport ? (
             <View style={{ alignItems: "center", gap: 8 }}>
               <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>
@@ -239,247 +265,257 @@ const WorkoutComplete = () => {
 
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>{isPracticeWeek ? "PRACTICE WEEK" : "MODE SCORE"}</ThemedText>
-          {isPracticeWeek ? (
-            <View style={styles.modeScoreContainer}>
-              <ThemedText
-                style={{
-                  fontFamily: Typography.family.primary.bold,
-                  fontSize: 20,
-                  lineHeight: 28,
-                  letterSpacing: -0.5,
-                }}
-              >
-                Official tracking starts soon
-              </ThemedText>
-              <ThemedText
-                style={{
-                  fontSize: 14,
-                  lineHeight: 22.8,
-                  color: Colors.gray,
-                }}
-              >
-                This workout is saved, but it won&apos;t affect your Mode Score or Week Streak yet.
-              </ThemedText>
-              <ThemedText
-                style={{
-                  fontSize: 12,
-                  lineHeight: 16,
-                  color: Colors.icon,
-                }}
-              >
-                Your first official week begins Monday at 4:00 AM.
-              </ThemedText>
-            </View>
-          ) : (
-            <View style={styles.modeScoreContainer}>
-              <View
-                style={{
-                  justifyContent: "space-between",
-                  flexDirection: "row",
-                  alignItems: "center",
-                }}
-              >
-                <ThemedText style={styles.modeScoreText}>{completeWorkoutResponse.modeScore ?? 0}</ThemedText>
-                {completeWorkoutResponse.modeScoreDifference ? (
-                  <ThemedText
-                    style={{
-                      fontFamily: Typography.family.secondary.semibold,
-                      fontSize: 14,
-                      color: Colors.accent.primary,
-                    }}
-                  >
-                    {completeWorkoutResponse.modeScoreDifference >= 1 ? "+" : "-"}
-                    {Math.abs(completeWorkoutResponse.modeScoreDifference)} today
-                  </ThemedText>
-                ) : (
-                  <></>
-                )}
+          <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.score} style={styles.cardTourTarget}>
+            {isPracticeWeek ? (
+              <View style={styles.modeScoreContainer}>
+                <ThemedText
+                  style={{
+                    fontFamily: Typography.family.primary.bold,
+                    fontSize: 20,
+                    lineHeight: 28,
+                    letterSpacing: -0.5,
+                  }}
+                >
+                  Official tracking starts soon
+                </ThemedText>
+                <ThemedText
+                  style={{
+                    fontSize: 14,
+                    lineHeight: 22.8,
+                    color: Colors.gray,
+                  }}
+                >
+                  This workout is saved, but it won&apos;t affect your Mode Score or Week Streak yet.
+                </ThemedText>
+                <ThemedText
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 16,
+                    color: Colors.icon,
+                  }}
+                >
+                  Your first official week begins Monday at 4:00 AM.
+                </ThemedText>
               </View>
+            ) : (
+              <View style={styles.modeScoreContainer}>
+                <View
+                  style={{
+                    justifyContent: "space-between",
+                    flexDirection: "row",
+                    alignItems: "center",
+                  }}
+                >
+                  <ThemedText style={styles.modeScoreText}>{completeWorkoutResponse.modeScore ?? 0}</ThemedText>
+                  {completeWorkoutResponse.modeScoreDifference ? (
+                    <ThemedText
+                      style={{
+                        fontFamily: Typography.family.secondary.semibold,
+                        fontSize: 14,
+                        color: Colors.accent.primary,
+                      }}
+                    >
+                      {completeWorkoutResponse.modeScoreDifference >= 1 ? "+" : "-"}
+                      {Math.abs(completeWorkoutResponse.modeScoreDifference)} today
+                    </ThemedText>
+                  ) : (
+                    <></>
+                  )}
+                </View>
 
-              <ThemedText style={styles.modeScoreInfoText}>Based on recent activity and adherence.</ThemedText>
-            </View>
-          )}
+                <ThemedText style={styles.modeScoreInfoText}>Based on recent activity and adherence.</ThemedText>
+              </View>
+            )}
+          </TourTarget>
         </View>
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>{isPracticeWeek ? "PREPARATION" : "WEEK PROGRESS"}</ThemedText>
-          {isPracticeWeek ? (
-            <View style={styles.modeScoreContainer}>
-              <View
-                style={{
-                  borderBottomColor: Colors.inputBorder,
-                  borderBottomWidth: 1,
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  paddingBottom: 10,
-                }}
-              >
-                <View>
-                  <ThemedText
-                    style={{
-                      fontFamily: Typography.family.primary.semibold,
-                      fontSize: 12,
-                      lineHeight: 16,
-                      letterSpacing: 0.6,
-                      color: Colors.icon,
-                      marginBottom: 5,
-                    }}
-                  >
-                    TOTAL WORKOUTS
-                  </ThemedText>
-                  <ThemedText
-                    style={{
-                      fontFamily: Typography.family.secondary.bold,
-                      fontSize: 30,
-                      lineHeight: 36,
-                    }}
-                  >
-                    {userStats?.totalWorkoutsLogged ?? 0}
-                  </ThemedText>
-                </View>
-
+          <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.weekProgress} style={styles.cardTourTarget}>
+            {isPracticeWeek ? (
+              <View style={styles.modeScoreContainer}>
                 <View
                   style={{
-                    height: 50,
-                    width: 1,
-                    backgroundColor: Colors.inputBorder,
+                    borderBottomColor: Colors.inputBorder,
+                    borderBottomWidth: 1,
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    paddingBottom: 10,
                   }}
-                />
+                >
+                  <View>
+                    <ThemedText
+                      style={{
+                        fontFamily: Typography.family.primary.semibold,
+                        fontSize: 12,
+                        lineHeight: 16,
+                        letterSpacing: 0.6,
+                        color: Colors.icon,
+                        marginBottom: 5,
+                      }}
+                    >
+                      TOTAL WORKOUTS
+                    </ThemedText>
+                    <ThemedText
+                      style={{
+                        fontFamily: Typography.family.secondary.bold,
+                        fontSize: 30,
+                        lineHeight: 36,
+                      }}
+                    >
+                      {userStats?.totalWorkoutsLogged ?? 0}
+                    </ThemedText>
+                  </View>
 
-                <View>
-                  <ThemedText
+                  <View
                     style={{
-                      fontFamily: Typography.family.primary.semibold,
-                      fontSize: 12,
-                      lineHeight: 16,
-                      letterSpacing: 0.6,
-                      color: Colors.icon,
-                      marginBottom: 5,
+                      height: 50,
+                      width: 1,
+                      backgroundColor: Colors.inputBorder,
                     }}
-                  >
-                    OFFICIAL START
-                  </ThemedText>
-                  <ThemedText
-                    style={{
-                      fontFamily: Typography.family.secondary.bold,
-                      fontSize: 30,
-                      lineHeight: 36,
-                    }}
-                  >
-                    Monday
-                  </ThemedText>
+                  />
+
+                  <View>
+                    <ThemedText
+                      style={{
+                        fontFamily: Typography.family.primary.semibold,
+                        fontSize: 12,
+                        lineHeight: 16,
+                        letterSpacing: 0.6,
+                        color: Colors.icon,
+                        marginBottom: 5,
+                      }}
+                    >
+                      OFFICIAL START
+                    </ThemedText>
+                    <ThemedText
+                      style={{
+                        fontFamily: Typography.family.secondary.bold,
+                        fontSize: 30,
+                        lineHeight: 36,
+                      }}
+                    >
+                      Monday
+                    </ThemedText>
+                  </View>
                 </View>
-              </View>
-              <ThemedText
-                style={{
-                  fontSize: 12,
-                  lineHeight: 16,
-                  color: Colors.icon,
-                  textAlign: "center",
-                }}
-              >
-                Build rhythm before the standard begins.
-              </ThemedText>
-            </View>
-          ) : (
-            <View style={[styles.modeScoreContainer, isTrainingTargetMet ? styles.targetMet : null]}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <ThemedText style={styles.progressText}>
-                  <ThemedText
-                    style={[styles.progressText, isTrainingTargetMet ? { color: Colors.accent.primary } : null]}
-                  >
-                    {completeWorkoutResponse?.activeDaysThisWeek}
-                  </ThemedText>
-                  /{completeWorkoutResponse?.weeklyTargetDays}
+                <ThemedText
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 16,
+                    color: Colors.icon,
+                    textAlign: "center",
+                  }}
+                >
+                  Build rhythm before the standard begins.
                 </ThemedText>
-                <ThemedText style={styles.daysCompletedText}>DAYS COMPLETED</ThemedText>
               </View>
-
-              {isTrainingTargetMet && (
-                <ThemedText style={{ fontSize: 12, color: Colors.gray }}>
-                  You met your standard for the week.
-                </ThemedText>
-              )}
-              <View style={{ backgroundColor: Colors.background.primary, height: 6, borderRadius: 3 }}>
+            ) : (
+              <View style={[styles.modeScoreContainer, isTrainingTargetMet ? styles.targetMet : null]}>
                 <View
                   style={{
-                    backgroundColor: Colors.accent.primary,
-                    height: 6,
-                    width: `${completeWorkoutResponse.weeklyTargetDays > 0 ? Math.min(100, (completeWorkoutResponse.activeDaysThisWeek / completeWorkoutResponse.weeklyTargetDays) * 100) : 0}%`,
-                    borderRadius: 3,
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                   }}
-                />
+                >
+                  <ThemedText style={styles.progressText}>
+                    <ThemedText
+                      style={[styles.progressText, isTrainingTargetMet ? { color: Colors.accent.primary } : null]}
+                    >
+                      {completeWorkoutResponse?.activeDaysThisWeek}
+                    </ThemedText>
+                    /{completeWorkoutResponse?.weeklyTargetDays}
+                  </ThemedText>
+                  <ThemedText style={styles.daysCompletedText}>DAYS COMPLETED</ThemedText>
+                </View>
+
+                {isTrainingTargetMet && (
+                  <ThemedText style={{ fontSize: 12, color: Colors.gray }}>
+                    You met your standard for the week.
+                  </ThemedText>
+                )}
+                <View style={{ backgroundColor: Colors.background.primary, height: 6, borderRadius: 3 }}>
+                  <View
+                    style={{
+                      backgroundColor: Colors.accent.primary,
+                      height: 6,
+                      width: `${completeWorkoutResponse.weeklyTargetDays > 0 ? Math.min(100, (completeWorkoutResponse.activeDaysThisWeek / completeWorkoutResponse.weeklyTargetDays) * 100) : 0}%`,
+                      borderRadius: 3,
+                    }}
+                  />
+                </View>
+                {isTrainingTargetMet && (
+                  <ThemedText style={{ fontSize: 12, color: Colors.icon }}>
+                    Additional workouts still count toward your history.
+                  </ThemedText>
+                )}
               </View>
-              {isTrainingTargetMet && (
-                <ThemedText style={{ fontSize: 12, color: Colors.icon }}>
-                  Additional workouts still count toward your history.
-                </ThemedText>
-              )}
-            </View>
-          )}
+            )}
+          </TourTarget>
         </View>
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>SESSION BREAKDOWN</ThemedText>
           <View style={{ gap: 12 }}>
-            {activeWorkoutDraft?.exercises.map((exercise, index) => (
-              <View key={exercise.id} style={styles.exerciseContainer}>
-                <View style={styles.listNumContainer}>
-                  <ThemedText style={styles.listNumText}>{index + 1}</ThemedText>
+            {getWorkoutGroups(activeWorkoutDraft?.exercises ?? []).map((group) => {
+              const rows = group.exercises.map((exercise, index) => (
+                <View key={exercise.id} style={styles.exerciseContainer}>
+                  <View style={styles.listNumContainer}>
+                    <ThemedText style={styles.listNumText}>{group.kind === "superset" ? `${group.label}${index + 1}`
+                      : (activeWorkoutDraft?.exercises.findIndex((item) => item.id === exercise.id) ?? 0) + 1}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
+                    <ThemedText style={styles.exerciseSet}>{`${exercise.sets.length} ${group.kind === "superset" ? "set" : getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}</ThemedText>
+                  </View>
                 </View>
-                <View>
-                  <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
-                  <ThemedText
-                    style={styles.exerciseSet}
-                  >{`${exercise.sets.length} ${getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}</ThemedText>
-                </View>
-              </View>
-            ))}
+              ));
+              return group.kind === "superset"
+                ? <SupersetSummary key={group.id} label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
+                : <View key={group.id}>{rows}</View>;
+            })}
           </View>
         </View>
 
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>POST-WORKOUT PHOTO</ThemedText>
-          <View style={styles.photoCard}>
-            {workoutPhotoUri ? (
-              <>
-                <Image source={{ uri: workoutPhotoUri }} style={styles.workoutPhotoPreview} />
-                <View style={styles.photoActions}>
-                  <Pressable
-                    accessibilityRole="button"
+          <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.photo} style={styles.cardTourTarget}>
+            <View style={styles.photoCard}>
+              {workoutPhotoUri ? (
+                <>
+                  <Image source={{ uri: workoutPhotoUri }} style={styles.workoutPhotoPreview} />
+                  <View style={styles.photoActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={handleTakeWorkoutPhoto}
+                      style={styles.secondaryPhotoButton}
+                    >
+                      <ThemedText style={styles.secondaryPhotoButtonText}>RETAKE</ThemedText>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={handleRemoveWorkoutPhoto}
+                      style={styles.secondaryPhotoButton}
+                    >
+                      <ThemedText style={styles.secondaryPhotoButtonText}>REMOVE</ThemedText>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.photoEmptyState}>
+                    <ThemedText style={styles.photoEmptyTitle}>Show the work.</ThemedText>
+                    <ThemedText style={styles.photoEmptyText}>
+                      Add an optional photo to appear with this completed workout in the feed.
+                    </ThemedText>
+                  </View>
+                  <ThemedButton
+                    title={isOpeningCamera ? "OPENING CAMERA..." : "TAKE PHOTO"}
                     onPress={handleTakeWorkoutPhoto}
-                    style={styles.secondaryPhotoButton}
-                  >
-                    <ThemedText style={styles.secondaryPhotoButtonText}>RETAKE</ThemedText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={handleRemoveWorkoutPhoto}
-                    style={styles.secondaryPhotoButton}
-                  >
-                    <ThemedText style={styles.secondaryPhotoButtonText}>REMOVE</ThemedText>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={styles.photoEmptyState}>
-                  <ThemedText style={styles.photoEmptyTitle}>Show the work.</ThemedText>
-                  <ThemedText style={styles.photoEmptyText}>
-                    Add an optional photo to appear with this completed workout in the feed.
-                  </ThemedText>
-                </View>
-                <ThemedButton
-                  title={isOpeningCamera ? "OPENING CAMERA..." : "TAKE PHOTO"}
-                  onPress={handleTakeWorkoutPhoto}
-                />
-              </>
-            )}
-          </View>
+                  />
+                </>
+              )}
+            </View>
+          </TourTarget>
         </View>
 
         {isPracticeWeek ? (
@@ -511,30 +547,41 @@ const WorkoutComplete = () => {
         )}
 
         <View style={styles.footContainer}>
-          <View ref={shareButtonRef} collapsable={false}>
+          <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.shareWorkout} style={styles.buttonTourTarget}>
+            <View ref={shareButtonRef} collapsable={false}>
+              <ThemedButton
+                title="SHARE WORKOUT"
+                accessibilityLabel="Share workout"
+                onPress={handleShareWorkout}
+                disabled={!canShareWorkout || isSharingWorkout || isPublishingWorkout}
+                isLoading={isSharingWorkout}
+                style={styles.shareWorkoutButton}
+                textStyle={{ color: Colors.accent.primary }}
+              />
+            </View>
+          </TourTarget>
+          <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.shareToFeed} style={styles.buttonTourTarget}>
             <ThemedButton
-              title="SHARE WORKOUT"
-              accessibilityLabel="Share workout"
-              onPress={handleShareWorkout}
-              disabled={!canShareWorkout || isSharingWorkout || isPublishingWorkout}
-              isLoading={isSharingWorkout}
-              style={styles.shareWorkoutButton}
-              textStyle={{ color: Colors.accent.primary }}
+              title="SHARE TO FEED"
+              onPress={handleShareToFeed}
+              isLoading={isPublishingWorkout}
+              disabled={isPublishingWorkout || isSharingWorkout}
             />
-          </View>
-          <ThemedButton
-            title="SHARE TO FEED"
-            onPress={handleShareToFeed}
-            isLoading={isPublishingWorkout}
-            disabled={isPublishingWorkout || isSharingWorkout}
-          />
+          </TourTarget>
         </View>
       </ThemedView>
     </ScrollView>
   );
 };
 
-export default WorkoutComplete;
+// Workout Complete is a native full-screen modal, so it needs its own tour overlay.
+const WorkoutCompleteScreen = () => (
+  <ModalScreenTourProvider>
+    <WorkoutComplete />
+  </ModalScreenTourProvider>
+);
+
+export default WorkoutCompleteScreen;
 
 const styles = StyleSheet.create({
   container: {
@@ -547,6 +594,15 @@ const styles = StyleSheet.create({
     letterSpacing: 1.8,
     color: Colors.icon,
   },
+  // Border radius here shapes the tour spotlight to match the wrapped card or button.
+  cardTourTarget: {
+    borderRadius: 16,
+  },
+
+  buttonTourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
   section: {
     flex: 1,
     paddingVertical: 32,

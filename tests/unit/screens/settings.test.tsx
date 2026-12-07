@@ -1,19 +1,21 @@
 import Settings from "@/app/(protected)/(tabs)/(profile)/settings";
-import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek } from "@/services/user-service";
+import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek, updateMetrics } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { Alert, Platform } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
+import { useAppVersionStore } from "@/stores/app-version-store";
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.1.1" }));
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
 
 jest.mock("@/services/user-service", () => ({
   cancelDeloadWeek: jest.fn(), startDeloadWeek: jest.fn(),
-  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(),
+  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(), updateMetrics: jest.fn(),
 }));
 jest.mock("@/stores/auth-store", () => ({
   useAuthStore: Object.assign(() => ({ signout: jest.fn(), user: null }), { getState: () => ({ reset: jest.fn() }) }),
@@ -29,6 +31,10 @@ jest.mock("@/components/settings/AppleHealthSetting", () => {
   const { Text } = require("react-native");
   return ({ uid }: { uid: string }) => <Text>{`Apple Health: ${uid}`}</Text>;
 });
+jest.mock("@/components/settings/MilestoneSharingSetting", () => {
+  const { Text } = require("react-native");
+  return ({ uid }: { uid: string }) => <Text>{`Automatically Share Milestones: ${uid}`}</Text>;
+});
 jest.mock("@/components/settings/NotificationSetting", () => {
   const { Text } = require("react-native");
   return ({ uid }: { uid: string }) => <Text>{`Allow Notifications: ${uid}`}</Text>;
@@ -36,6 +42,12 @@ jest.mock("@/components/settings/NotificationSetting", () => {
 jest.mock("@/components/settings/ChangeEmailModal", () => () => null);
 jest.mock("@/components/settings/ChangePasswordModal", () => () => null);
 jest.mock("@/components/settings/ChangeWeeklyTargetModal", () => () => null);
+const testMetrics = { gender: "FEMALE", height: 65, weight: 140, bodyFatPercentage: 22, system: "IMPERIAL" };
+jest.mock("@/components/settings/ChangeMetricsModal", () => {
+  const { Button } = require("react-native");
+  return ({ visible, onSave }: any) => visible
+    ? <Button title="Save Test Metrics" onPress={() => onSave(testMetrics)} /> : null;
+});
 jest.mock("@/components/settings/DeleteAccountModal", () => {
   const React = require("react");
   const { Button } = require("react-native");
@@ -63,6 +75,7 @@ describe("Settings deload refresh", () => {
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
     jest.clearAllMocks();
+    useAppVersionStore.setState({ policies: {}, dismissals: {}, promptVisible: false });
     useUserStore.getState().setUser(profile);
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
     (startDeloadWeek as jest.Mock).mockResolvedValue({ success: true, msg: "Scheduled." });
@@ -80,6 +93,11 @@ describe("Settings deload refresh", () => {
     </QueryClientProvider>,
   );
 
+  test("shows milestone sharing for the signed-in account", () => {
+    renderSettings();
+    expect(screen.getByText("Automatically Share Milestones: u1")).toBeTruthy();
+  });
+
   const confirm = async (label: string) => {
     const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
     await act(async () => { await buttons.find((button: { text: string }) => button.text === label).onPress(); });
@@ -92,9 +110,60 @@ describe("Settings deload refresh", () => {
     else expect(screen.queryByText("Apple Health: u1")).toBeNull();
   });
 
+  const updatePolicy = {
+    latestVersion: "0.1.2", minimumSupportedVersion: "0.1.1",
+    storeUrl: "https://apps.apple.com/us/app/builtmode/id6785689135",
+  };
+
+  test.each(["ios", "android"] as const)("opens the update store on %s even after optional dismissal", async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    const policy = { ...updatePolicy, storeUrl: platform === "ios" ? updatePolicy.storeUrl
+      : "https://play.google.com/store/apps/details?id=com.djcade32.BuiltMode" };
+    useAppVersionStore.getState().setPolicy(platform, policy);
+    useAppVersionStore.getState().dismiss(platform, policy.latestVersion);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    renderSettings();
+    expect(screen.getByText("Version 0.1.2 • Tap to update BuiltMode")).toBeTruthy();
+    fireEvent.press(screen.getByText("Update Available"));
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith(policy.storeUrl));
+  });
+
+  test("hides the update row for missing, invalid, current, and older policies", () => {
+    renderSettings();
+    expect(screen.queryByText("Update Available")).toBeNull();
+    for (const policy of [
+      { ...updatePolicy, storeUrl: "https://example.com" },
+      { ...updatePolicy, latestVersion: "0.1.1" },
+      { ...updatePolicy, latestVersion: "0.1.0", minimumSupportedVersion: "0.1.0" },
+    ]) {
+      act(() => useAppVersionStore.getState().setPolicy("ios", policy));
+      expect(screen.queryByText("Update Available")).toBeNull();
+    }
+    act(() => useAppVersionStore.getState().setPolicy("ios", updatePolicy));
+    expect(screen.getByText("Update Available")).toBeTruthy();
+    act(() => useAppVersionStore.getState().setPolicy("ios", null));
+    expect(screen.queryByText("Update Available")).toBeNull();
+  });
+
+  test("alerts when the store cannot open", async () => {
+    useAppVersionStore.getState().setPolicy("ios", updatePolicy);
+    jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("Unavailable"));
+    renderSettings();
+    fireEvent.press(screen.getByText("Update Available"));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith(
+      "Unable to open store", "Please try again to update BuiltMode.",
+    ));
+  });
+
   test("shows notification preferences for the signed-in profile", () => {
     renderSettings();
     expect(screen.getByText("Allow Notifications: u1")).toBeTruthy();
+  });
+
+  test("opens created exercises from Settings", () => {
+    renderSettings();
+    fireEvent.press(screen.getByText("Created Exercises"));
+    expect(mockPush).toHaveBeenLastCalledWith("/(protected)/(tabs)/(profile)/createdExercises");
   });
 
   test("opens legal documents from Settings", () => {
@@ -168,5 +237,18 @@ describe("Settings deload refresh", () => {
     expect(queryClient.getQueryData(["private-user-data"])).toBeUndefined();
     expect(signOutUser).toHaveBeenCalledTimes(1);
     expect(Alert.alert).toHaveBeenLastCalledWith(status === "completed" ? "Account Deleted" : "Account Deletion Started", expect.any(String));
+  });
+
+  test("saves body metrics and shows the new summary", async () => {
+    (updateMetrics as jest.Mock).mockResolvedValue(testMetrics);
+    renderSettings();
+    expect(screen.getByText("Add your body metrics")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Body Metrics"));
+    await act(async () => { fireEvent.press(screen.getByText("Save Test Metrics")); });
+
+    expect((updateMetrics as jest.Mock).mock.calls[0][0]).toEqual(testMetrics);
+    expect(useUserStore.getState().user?.metrics).toEqual(testMetrics);
+    expect(await screen.findByText(`Female · 5'5" · 140 lbs · 22%`)).toBeTruthy();
   });
 });

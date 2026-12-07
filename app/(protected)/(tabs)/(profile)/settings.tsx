@@ -1,8 +1,13 @@
+import MilestoneSharingSetting from "@/components/settings/MilestoneSharingSetting";
+import { nativeApplicationVersion } from "expo-application";
+import { getUpdateStatus, parseVersionPolicy } from "@/lib/app-version";
+import { getVersionPlatform, useAppVersionStore } from "@/stores/app-version-store";
 import AppleHealthSetting from "@/components/settings/AppleHealthSetting";
 import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
+import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
 import ChangePasswordModal from "@/components/settings/ChangePasswordModal";
 import ChangeWeeklyTargetModal, { type WeeklyTargetDays } from "@/components/settings/ChangeWeeklyTargetModal";
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";
@@ -12,12 +17,20 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { useUpdateProfileAvatar } from "@/hooks/user/useUpdateProfileAvatar";
 import dayjs from "@/lib/dayjs";
 import { handleGetWeekId } from "@/lib/utils/weekId";
+import { resetAllTours } from "@/lib/tours/tourConfig";
 // import { getWeekId } from "@/packages/shared/src";
 import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
-import { cancelDeloadWeek, changeWeeklyTarget, checkForUserProfile, startDeloadWeek } from "@/services/user-service";
+import {
+  cancelDeloadWeek,
+  changeWeeklyTarget,
+  checkForUserProfile,
+  startDeloadWeek,
+  updateMetrics,
+} from "@/services/user-service";
+import { Metrics } from "@/packages/shared/src";
 import { useAuthStore } from "@/stores/auth-store";
 import { useUserStore } from "@/stores/user-store";
 import { Entypo, Feather, FontAwesome, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
@@ -37,18 +50,41 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
 
-const settings = () => {
+/** Short summary shown under the Body Metrics row, e.g. "Male · 5'10\" · 180 lbs · 15%". */
+const formatMetricsSummary = (metrics: Metrics | null | undefined) => {
+  if (!metrics) return "Add your body metrics";
+  const gender = metrics.gender ? `${metrics.gender[0]}${metrics.gender.slice(1).toLowerCase()} · ` : "";
+  const height = `${Math.floor(metrics.height / 12)}'${metrics.height % 12}"`;
+  return `${gender}${height} · ${metrics.weight} lbs · ${metrics.bodyFatPercentage}%`;
+};
+
+const Settings = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useUserStore();
   const { signout, user: authUser } = useAuthStore();
   const uid = user?.uid ?? "";
+  const versionPolicies = useAppVersionStore((state) => state.policies);
+  const versionPlatform = getVersionPlatform();
+  const versionPolicy = versionPlatform ? parseVersionPolicy(versionPolicies[versionPlatform], versionPlatform) : null;
+  const hasAppUpdate = getUpdateStatus(nativeApplicationVersion, versionPolicy) !== "up_to_date";
+
+  const openAppUpdate = async () => {
+    if (!versionPolicy || !hasAppUpdate) return;
+    try {
+      await Linking.openURL(versionPolicy.storeUrl);
+    } catch {
+      Alert.alert("Unable to open store", "Please try again to update BuiltMode.");
+    }
+  };
 
   const [isChangeEmailVisible, setIsChangeEmailVisible] = useState(false);
   const [isChangePasswordVisible, setIsChangePasswordVisible] = useState(false);
   const [isChangeWeeklyTargetVisible, setIsChangeWeeklyTargetVisible] = useState(false);
   const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
+  const [isChangeMetricsVisible, setIsChangeMetricsVisible] = useState(false);
   const { mutateAsync: handleDeleteAccount, isPending: isDeletingAccount } = useMutation({
     mutationFn: deleteBuiltModeAccount,
   });
@@ -57,6 +93,20 @@ const settings = () => {
   const { mutateAsync: handleChangingWeeklyTarget, isPending: isChangingWeeklyTarget } = useMutation({
     mutationFn: changeWeeklyTarget,
   });
+  const { mutateAsync: handleUpdatingMetrics, isPending: isUpdatingMetrics } = useMutation({
+    mutationFn: updateMetrics,
+  });
+
+  const saveMetrics = async (metrics: Metrics) => {
+    const savedMetrics = await handleUpdatingMetrics(metrics);
+    const currentUser = useUserStore.getState().user;
+    // Only update the store if the same account is still signed in.
+    if (currentUser?.uid === uid) {
+      useUserStore.getState().setUser({ ...currentUser, metrics: savedMetrics });
+    }
+    Toast.show({ type: "success", text1: "Body metrics updated" });
+  };
+
   const runDeloadWeekAction = async (action: typeof startDeloadWeek) => {
     const actionUid = useUserStore.getState().user?.uid;
     const result = await action();
@@ -252,6 +302,11 @@ const settings = () => {
     ]);
   };
 
+  const handleReplayTips = () => {
+    resetAllTours();
+    Toast.show({ type: "success", text1: "Tips will show again as you use the app" });
+  };
+
   const showDeleteAccountWarning = () => {
     Alert.alert(
       "Delete BuiltMode Account?",
@@ -416,12 +471,45 @@ const settings = () => {
               }}
               onPress={() => setIsChangePasswordVisible(true)}
             />
+
+            <View style={styles.separator} />
+
+            <SettingsRow
+              title="Body Metrics"
+              subtitle={formatMetricsSummary(user?.metrics)}
+              preIcon={{
+                familyIcon: FontAwesome5,
+                name: "weight",
+              }}
+              onPress={() => setIsChangeMetricsVisible(true)}
+            />
           </View>
         </View>
 
         <View style={{ gap: 8 }}>
           <ThemedText style={styles.settingsSectionTitle}>APP PREFERENCES</ThemedText>
           <View style={styles.settingsSection}>
+            {hasAppUpdate && versionPolicy ? (
+              <>
+                <SettingsRow
+                  title="Update Available"
+                  subtitle={`Version ${versionPolicy.latestVersion} • Tap to update BuiltMode`}
+                  preIcon={{ familyIcon: Feather, name: "download", color: Colors.accent.primary }}
+                  titleStyle={{ color: Colors.accent.primary }}
+                  onPress={openAppUpdate}
+                />
+                <View style={styles.separator} />
+              </>
+            ) : null}
+            <SettingsRow
+              title="Created Exercises"
+              subtitle="Manage your saved exercises"
+              preIcon={{ familyIcon: FontAwesome6, name: "dumbbell" }}
+              onPress={() => router.push("/(protected)/(tabs)/(profile)/createdExercises")}
+            />
+            <View style={styles.separator} />
+            <MilestoneSharingSetting uid={uid} />
+            <View style={styles.separator} />
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />
             {Platform.OS === "ios" ? (
@@ -498,6 +586,18 @@ const settings = () => {
         </View>
 
         <View style={{ gap: 8 }}>
+          <ThemedText style={styles.settingsSectionTitle}>HELP</ThemedText>
+          <View style={styles.settingsSection}>
+            <SettingsRow
+              title="Replay Tips"
+              subtitle="Show the app walkthroughs again"
+              onPress={handleReplayTips}
+              preIcon={{ familyIcon: MaterialIcons, name: "lightbulb-outline" }}
+            />
+          </View>
+        </View>
+
+        <View style={{ gap: 8 }}>
           <ThemedText style={styles.settingsSectionTitle}>LEGAL & DATA</ThemedText>
           <View style={styles.settingsSection}>
             <SettingsRow
@@ -570,6 +670,14 @@ const settings = () => {
         pendingWeeklyTargetChange={user?.pendingWeeklyTargetDays ?? null}
       />
 
+      <ChangeMetricsModal
+        visible={isChangeMetricsVisible}
+        currentMetrics={user?.metrics}
+        isSubmitting={isUpdatingMetrics}
+        onClose={() => setIsChangeMetricsVisible(false)}
+        onSave={saveMetrics}
+      />
+
       <DeleteAccountModal
         visible={isDeleteAccountVisible}
         isDeleting={isDeletingAccount}
@@ -580,7 +688,7 @@ const settings = () => {
   );
 };
 
-export default settings;
+export default Settings;
 
 const styles = StyleSheet.create({
   container: {

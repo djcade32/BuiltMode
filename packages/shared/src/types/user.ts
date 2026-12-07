@@ -8,7 +8,10 @@ export type Goal =
   | "IMPROVE CONDITIONING"
   | "GENERAL DISCIPLINE";
 
+export type Gender = "MALE" | "FEMALE";
+
 export type Metrics = {
+  gender?: Gender;
   height: number; // in inches
   weight: number;
   bodyFatPercentage: number;
@@ -92,6 +95,7 @@ export type UserMonthAggregate = {
 };
 
 export type CreateUserProfileRequest = {
+  automaticallyShareMilestones?: boolean;
   username: string;
   goal: Goal;
   metrics?: Metrics;

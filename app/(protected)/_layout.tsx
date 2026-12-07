@@ -1,3 +1,4 @@
+import PendingMilestoneNotification from "@/components/system/PendingMilestoneNotification";
 import AppleHealthSync from "@/components/system/AppleHealthSync";
 import ActiveWorkoutKeepAwake from "@/components/system/ActiveWorkoutKeepAwake";
 import AppReviewPrompt from "@/components/system/AppReviewPrompt";
@@ -96,6 +97,7 @@ const AcceptedApp = () => {
       {activeWorkoutDraft?.status === "active" && activeWorkoutDraft.uid === user?.uid
         ? <ActiveWorkoutKeepAwake /> : null}
       <PendingAppLink />
+      <PendingMilestoneNotification />
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
       <AppReviewPrompt uid={user!.uid} />

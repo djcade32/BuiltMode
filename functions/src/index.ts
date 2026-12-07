@@ -1,3 +1,4 @@
+import { handleDeleteCustomExercise, handleSaveCustomExercise } from "./functions/customExercise.js";
 /**
  * Import function triggers from their respective submodules:
  *
@@ -8,10 +9,15 @@
  */
 
 import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
-import { createUserProfileRequestSchema, weeklyTargetDaysSchema, updateHomeTimezoneRequestSchema } from "@builtmode/shared/schemas/user";
+import {
+  createUserProfileRequestSchema,
+  updateHomeTimezoneRequestSchema,
+  updateMetricsRequestSchema,
+  weeklyTargetDaysSchema,
+} from "@builtmode/shared/schemas/user";
 import { completeWorkoutRequestSchema } from "@builtmode/shared/schemas/workout";
 import { SaveAsTemplateRequest } from "@builtmode/shared/types/template";
-import { CreateUserProfileRequest } from "@builtmode/shared/types/user";
+import { CreateUserProfileRequest, Metrics } from "@builtmode/shared/types/user";
 import { CompleteWorkoutRequest } from "@builtmode/shared/types/workout";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
@@ -31,6 +37,7 @@ import {
   handleCreateUserProfile,
   handleFetchingUserHomeTimezone,
   handleStartDeloadWeek,
+  handleUpdateMetrics,
 } from "./functions/user.js";
 import { handleUpdateHomeTimezone } from "./functions/homeTimezone.js";
 import { handleCompleteWorkout, handlePublishCompletedWorkoutToFeed } from "./functions/workout.js";
@@ -280,6 +287,21 @@ export const changeWeeklyTarget = onCall(async (request: CallableRequest<{ weekl
   return await handleChangingWeeklyTarget(request.auth.uid, parsed.data);
 });
 
+export const updateMetrics = onCall(async (request: CallableRequest<{ metrics: Metrics }>) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "User must be signed in.");
+  }
+  await assertAccountActive(request.auth.uid);
+
+  const parsed = updateMetricsRequestSchema.safeParse(request.data);
+
+  if (!parsed.success) {
+    throw new HttpsError("invalid-argument", "Invalid updateMetrics payload.");
+  }
+
+  return await handleUpdateMetrics(request.auth.uid, parsed.data.metrics);
+});
+
 export const startDeloadWeek = onCall(async (request: CallableRequest<void>) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "User must be signed in.");
@@ -336,3 +358,20 @@ export { reportFeedPost } from "./functions/reportPost.js";
 export { blockUser, unblockUser, cleanUpBlockedUserFeed } from "./functions/blocking.js";
 
 export { acceptTerms } from "./functions/legal.js";
+
+
+export const saveCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleSaveCustomExercise(request.auth.uid, request.data);
+});
+
+
+export const deleteCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleDeleteCustomExercise(request.auth.uid, request.data);
+});
+
+export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";
+export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";
+
+export { notifyMilestoneAchieved } from "./triggers/notifyMilestoneAchieved.js";
