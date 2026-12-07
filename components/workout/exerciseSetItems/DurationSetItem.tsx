@@ -8,9 +8,9 @@ import {
   cancelDurationTimerNotification,
   scheduleDurationTimerExpiredNotification,
 } from "@/services/notification-service";
+import { playTimerBell } from "@/services/timer-audio";
 import { PersistedDurationSetTimer, useWorkoutStore } from "@/stores/workout-store";
 import { Feather, FontAwesome6 } from "@expo/vector-icons";
-import { useAudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TouchableOpacity, View, ViewStyle } from "react-native";
@@ -85,8 +85,6 @@ const getNearestTouchedDurationAbove = (
   }, null);
 };
 
-const timer_sound = require("@/assets/sounds/double_bell.mp3");
-
 const DurationSetItem = ({
   exerciseId,
   set,
@@ -129,8 +127,6 @@ const DurationSetItem = ({
       (currentDurationSetTimer?.status === "running" && initialTimerSeconds <= 0),
   );
 
-  const timerCompletePlayer = useAudioPlayer(timer_sound);
-
   const persistDurationSetTimer = (nextTimer: PersistedDurationSetTimer | null) => {
     setDurationSetTimer(nextTimer);
   };
@@ -144,18 +140,9 @@ const DurationSetItem = ({
     );
   };
 
-  const playTimerCompleteSound = () => {
-    try {
-      timerCompletePlayer.seekTo(0);
-      timerCompletePlayer.play();
-    } catch (error) {
-      console.warn("Unable to play timer complete sound", error);
-    }
-  };
-
   const handleTimerExpire = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    playTimerCompleteSound();
+    playTimerBell();
     cancelDurationTimerNotification(currentDurationSetTimer?.notificationId);
     persistDurationSetTimer(null);
     setIsTimerStarted(false);

@@ -247,7 +247,8 @@ export async function scheduleDurationTimerExpiredNotification(input: { secondsU
       content: {
         title: "Round complete",
         body: "Great work!",
-        sound: "double_bell.mp3",
+        // Silent banner: the app plays the bell itself (see services/timer-audio.ts).
+        sound: false,
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -274,7 +275,8 @@ export async function scheduleWorkoutTimerNotification(input: {
       content: {
         title: input.kind === "rest" ? "Rest complete" : "Timer complete",
         body: input.kind === "rest" ? `${input.label} · Ready for your next set.` : "Your workout timer has finished.",
-        sound: "double_bell.mp3",
+        // Silent banner: the app plays the bell itself (see services/timer-audio.ts).
+        sound: false,
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

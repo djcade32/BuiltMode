@@ -346,5 +346,4 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
 
-const mockTimerPlayer = { seekTo: jest.fn().mockResolvedValue(undefined), play: jest.fn() };
-jest.mock("expo-audio", () => ({ useAudioPlayer: () => mockTimerPlayer }));
+jest.mock("@/services/timer-audio", () => ({ playTimerBell: jest.fn() }));
