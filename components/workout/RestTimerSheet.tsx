@@ -7,6 +7,7 @@ import { ThemedText } from "../themed-text";
 import ThemedButton from "../ui/ThemedButton";
 
 type Props = {
+  mode?: "configure" | "manual";
   name: string;
   seconds?: number;
   isSuperset: boolean;
@@ -15,7 +16,7 @@ type Props = {
 };
 
 // Mount only while open so canceled edits never survive reopening the sheet.
-export default function RestTimerSheet({ name, seconds, isSuperset, onSave, onClose }: Props) {
+export default function RestTimerSheet({ mode = "configure", name, seconds, isSuperset, onSave, onClose }: Props) {
   const [duration, setDuration] = useState(seconds ?? 60);
   const insets = useSafeAreaInsets();
   const save = (value: number | undefined) => {
@@ -30,13 +31,13 @@ export default function RestTimerSheet({ name, seconds, isSuperset, onSave, onCl
           <View style={styles.handle} />
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.header}>
-              <ThemedText style={styles.title}>Rest Timer</ThemedText>
+              <ThemedText style={styles.title}>{mode === "manual" ? "Workout Timer" : "Rest Timer"}</ThemedText>
               <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12}>
                 <ThemedText style={styles.accent}>CLOSE</ThemedText>
               </Pressable>
             </View>
             <ThemedText type="defaultSemiBold">{name}</ThemedText>
-            <ThemedText style={styles.muted}>Configure rest between {isSuperset ? "rounds" : "sets"}.</ThemedText>
+            <ThemedText style={styles.muted}>{mode === "manual" ? "Choose a duration to start your timer." : `Configure rest between ${isSuperset ? "rounds" : "sets"}.`}</ThemedText>
             <View style={styles.controls}>
               <Pressable accessibilityRole="button" accessibilityLabel="Decrease rest by 15 seconds"
                 disabled={duration <= 15} accessibilityState={{ disabled: duration <= 15 }}
@@ -46,7 +47,7 @@ export default function RestTimerSheet({ name, seconds, isSuperset, onSave, onCl
               </Pressable>
               <View style={styles.duration}>
                 <ThemedText style={styles.time}>{formatRestDuration(duration)}</ThemedText>
-                <ThemedText style={styles.muted}>REST DURATION</ThemedText>
+                <ThemedText style={styles.muted}>{mode === "manual" ? "TIMER DURATION" : "REST DURATION"}</ThemedText>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Increase rest by 15 seconds"
                 style={styles.control} onPress={() => setDuration((value) => value + 15)}>
@@ -64,14 +65,15 @@ export default function RestTimerSheet({ name, seconds, isSuperset, onSave, onCl
                 </Pressable>
               ))}
             </View>
-            <ThemedButton title="SAVE REST TIMER" onPress={() => save(duration)} />
-            {seconds !== undefined && (
+            <ThemedButton title={mode === "manual" ? "START TIMER" : "SAVE REST TIMER"} onPress={() => save(duration)} />
+            {mode === "configure" && seconds !== undefined && (
               <Pressable accessibilityRole="button" style={styles.clear} onPress={() => save(undefined)}>
                 <ThemedText style={styles.accent}>CLEAR REST TIMER</ThemedText>
               </Pressable>
             )}
             <ThemedText style={styles.muted}>
-              Applies to this {isSuperset ? "superset" : "exercise"} for the current workout.
+              {mode === "manual" ? "Configured rest will replace this timer after a set or round."
+                : `Applies to this ${isSuperset ? "superset" : "exercise"} for the current workout.`}
             </ThemedText>
           </ScrollView>
         </View>

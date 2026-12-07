@@ -1,4 +1,4 @@
-import { configureRestTimer, formatRestDuration } from "@/lib/utils/restTimer";
+import { configureRestTimer, formatRestDuration, getTimerRemainingSeconds, getAutomaticRestSeconds, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { workoutExercisesSchema, activeWorkoutDraftSchema } from "@builtmode/shared/schemas/workout";
 import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
 import { makeExercise, makeActiveWorkoutDraft } from "../../test-utils/workout-fixtures";
@@ -46,4 +46,20 @@ it("rejects inconsistent group rest and group rest on a standalone exercise", ()
 
 it("formats minutes and padded seconds", () => {
   expect([15, 60, 90, 300].map(formatRestDuration)).toEqual(["0:15", "1:00", "1:30", "5:00"]);
+});
+
+it("calculates countdowns from deadlines and clamps expired time to zero", () => {
+  const timer: WorkoutTimer = { id: "timer", revision: 0, workoutId: "workout", kind: "manual", label: "Manual", endsAtMs: 10500, pausedSeconds: 0 };
+  expect(getTimerRemainingSeconds(timer, 10000)).toBe(1);
+  expect(getTimerRemainingSeconds(timer, 11000)).toBe(0);
+  expect(getTimerRemainingSeconds({ ...timer, endsAtMs: null, pausedSeconds: 25 }, 99999)).toBe(25);
+});
+
+it("recognizes rounds completed in either exercise order", () => {
+  const exercises = [makeExercise({ id: "a", supersetId: "pair", supersetRestSeconds: 90, sets: [{ id: "a1" }, { id: "a2" }] }),
+    makeExercise({ id: "b", supersetId: "pair", supersetRestSeconds: 90, sets: [{ id: "b1" }, { id: "b2" }] })];
+  const progress = { a: { sets: [{ id: "a1" }], completed: false }, b: { sets: [{ id: "b2" }], completed: false } };
+  expect(getAutomaticRestSeconds(exercises, "a", "a1", progress)).toBeUndefined();
+  progress.b.sets.push({ id: "b1" });
+  expect(getAutomaticRestSeconds(exercises, "a", "a1", progress)).toBe(90);
 });

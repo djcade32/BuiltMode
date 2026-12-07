@@ -48,6 +48,7 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 
 jest.mock("@expo/vector-icons", () => ({
   MaterialIcons: "MaterialIcons",
+  MaterialCommunityIcons: "MaterialCommunityIcons",
   Entypo: "Entypo",
   FontAwesome6: "FontAwesome6",
   FontAwesome5: "FontAwesome5",

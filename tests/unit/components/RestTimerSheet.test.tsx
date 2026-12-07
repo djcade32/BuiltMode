@@ -48,3 +48,14 @@ jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
+
+it("starts a manual countdown without offering configuration clearing", () => {
+  const onSave = jest.fn();
+  const view = render(<RestTimerSheet mode="manual" name="Manual timer" seconds={90} isSuperset={false} onSave={onSave} onClose={jest.fn()} />);
+  expect(view.queryByText("SAVE REST TIMER")).toBeNull();
+  expect(view.queryByText("CLEAR REST TIMER")).toBeNull();
+  fireEvent.press(view.getByText("START TIMER"));
+  expect(onSave).toHaveBeenCalledWith(90);
+});
+
+jest.mock("@expo/vector-icons", () => ({ MaterialIcons: "MaterialIcons", MaterialCommunityIcons: "MaterialCommunityIcons" }));

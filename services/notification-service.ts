@@ -258,6 +258,33 @@ export async function scheduleDurationTimerExpiredNotification(input: { secondsU
   });
 }
 
+export async function scheduleWorkoutTimerNotification(input: {
+  endsAtMs: number;
+  kind: "manual" | "rest";
+  label: string;
+}) {
+  const uid = getAuth().currentUser?.uid;
+  if (!uid) return null;
+  return runNotificationOperation(async () => {
+    if (!(await areNotificationsEnabled(uid))) return null;
+    // Permission checks can be slow; schedule against the original deadline.
+    const seconds = Math.ceil((input.endsAtMs - Date.now()) / 1000);
+    if (seconds <= 0) return null;
+    return Notifications.scheduleNotificationAsync({
+      content: {
+        title: input.kind === "rest" ? "Rest complete" : "Timer complete",
+        body: input.kind === "rest" ? `${input.label} · Ready for your next set.` : "Your workout timer has finished.",
+        sound: "double_bell.mp3",
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+        channelId: "workout-timers",
+      },
+    });
+  });
+}
+
 export async function cancelDurationTimerNotification(notificationId?: string | null) {
   if (!notificationId) return;
 
