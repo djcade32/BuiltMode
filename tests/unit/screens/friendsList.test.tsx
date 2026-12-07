@@ -1,3 +1,4 @@
+import { FlatList } from 'react-native';
 import FriendsList from '@/app/(protected)/(tabs)/(feed)/friendsList';
 import { getUserFriends } from '@/services/social-service';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -129,4 +130,32 @@ test('cancels the debounce when leaving the screen', async () => {
   view.unmount();
   await advance(300);
   expect(getUserFriends).toHaveBeenCalledTimes(1);
+});
+
+test('hides friend requests immediately while typing and restores them when cleared', async () => {
+  await show();
+  const originalInput = input();
+  expect(screen.getByText('FRIEND REQUESTS')).toBeTruthy();
+  fireEvent.changeText(input(), 'c');
+  expect(screen.queryByText('FRIEND REQUESTS')).toBeNull();
+  expect(getUserFriends).toHaveBeenCalledTimes(1);
+  expect(input()).toBe(originalInput);
+  await advance(300);
+  expect(screen.queryByText('FRIEND REQUESTS')).toBeNull();
+  fireEvent.changeText(input(), '');
+  expect(screen.getByText('FRIEND REQUESTS')).toBeTruthy();
+  expect(input()).toBe(originalInput);
+});
+
+test('keeps the search input outside the scrolling friends list', async () => {
+  await show();
+  const list = screen.UNSAFE_getByType(FlatList);
+  expect(list.findAllByProps({ placeholder: 'Search by username' })).toHaveLength(0);
+  const originalInput = input();
+  fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 200, x: 0 },
+    contentSize: { height: 1000, width: 390 }, layoutMeasurement: { height: 400, width: 390 } } });
+  expect(input()).toBe(originalInput);
+  fireEvent.changeText(input(), 'cade');
+  await advance(300);
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: 'cade' } });
 });
