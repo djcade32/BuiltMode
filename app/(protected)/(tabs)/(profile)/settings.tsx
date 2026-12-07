@@ -646,6 +646,18 @@ const Settings = () => {
         </View>
 
         <View style={styles.settingsSection}>
+          <View
+            style={styles.settingsSectionRow}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={`App Version, ${nativeApplicationVersion ?? "Unavailable"}`}
+          >
+            <ThemedText style={styles.settingsRowTitle}>App Version</ThemedText>
+            <ThemedText style={styles.settingsInfoText}>{nativeApplicationVersion ?? "Unavailable"}</ThemedText>
+          </View>
+        </View>
+
+        <View style={styles.settingsSection}>
           <SettingsRow
             title="Sign Out"
             onPress={signout}
