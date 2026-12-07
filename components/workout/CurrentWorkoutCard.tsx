@@ -4,7 +4,7 @@ import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -19,6 +19,7 @@ import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
+import RestTimerLabel from "./RestTimerLabel";
 
 type ExerciseSetItemProps = {
   exerciseId: string;
@@ -163,6 +164,7 @@ type Props = {
   exercise: Exercise;
   index: number;
   supersetLabel?: string;
+  onConfigureRest?: () => void;
   onCreateSuperset?: () => void;
   onAddRound?: () => void;
   onDeleteExercise: (exerciseId: string) => void;
@@ -176,6 +178,7 @@ const CurrentWorkoutCard = ({
   exercise,
   index,
   supersetLabel,
+  onConfigureRest,
   onCreateSuperset,
   onAddRound,
   onDeleteExercise,
@@ -372,6 +375,15 @@ const CurrentWorkoutCard = ({
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(() => {
     const options: DropdownMenuOption[] = [
+      ...(onConfigureRest
+        ? [
+            {
+              text: "Rest Timer",
+              onSelect: onConfigureRest,
+              icon: <MaterialCommunityIcons name="timer-outline" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: () => setIsNotesSheetVisible(true),
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -403,6 +415,7 @@ const CurrentWorkoutCard = ({
     return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
   }, [
     hasNotes,
+    onConfigureRest,
     exercise.id,
     exercise.supersetId,
     onDeleteExercise,
@@ -417,12 +430,15 @@ const CurrentWorkoutCard = ({
     <View style={styles.container}>
       <View style={styles.topSection}>
         {supersetLabel && (
-          <View style={styles.supersetHeader}>
-            <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
-            <ThemedText style={styles.supersetHeaderText}>
-              Superset {supersetLabel.slice(0, -1)} ·{" "}
-              {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
-            </ThemedText>
+          <View>
+            <View style={styles.supersetHeader}>
+              <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
+              <ThemedText style={styles.supersetHeaderText}>
+                Superset {supersetLabel.slice(0, -1)} ·{" "}
+                {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
+              </ThemedText>
+            </View>
+            <RestTimerLabel seconds={exercise.supersetRestSeconds} isSuperset />
           </View>
         )}
         <View style={styles.headerContainer}>
@@ -452,6 +468,7 @@ const CurrentWorkoutCard = ({
       <View style={styles.exercisesContainer}>
         <View style={{ gap: 10, paddingTop: 10 }}>
           <ThemedText style={styles.exerciseName}>{name}</ThemedText>
+          {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
           {hasNotes ? (
             <TouchableOpacity
               activeOpacity={0.85}

@@ -1,7 +1,7 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
-import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { ReactNode, useMemo, useState } from "react";
 import {
@@ -27,6 +27,7 @@ import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
+import RestTimerLabel from "./RestTimerLabel";
 
 export type TransactionMetricTypes = "weight" | "reps" | "distanceMiles" | "durationSec";
 export type SetUpdateTransaction = {
@@ -56,6 +57,7 @@ const MaybeTourTarget = ({ id, enabled, style, children }: MaybeTourTargetProps)
 type Props = {
   exercise: Exercise;
   supersetLabel?: string;
+  onConfigureRest?: () => void;
   onCreateSuperset?: (exercise: Exercise) => void;
   /** Marks this card's controls as targets for the Build Workout tour. */
   isTourTarget?: boolean;
@@ -73,6 +75,7 @@ type Props = {
 const BuildExerciseItem = ({
   exercise,
   supersetLabel,
+  onConfigureRest,
   onCreateSuperset,
   isTourTarget = false,
   onDeleteExercise,
@@ -119,6 +122,15 @@ const BuildExerciseItem = ({
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(() => {
     const options: DropdownMenuOption[] = [
+      ...(onConfigureRest
+        ? [
+            {
+              text: "Rest Timer",
+              onSelect: onConfigureRest,
+              icon: <MaterialCommunityIcons name="timer-outline" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: openNotesSheet,
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -149,7 +161,7 @@ const BuildExerciseItem = ({
       });
     }
     return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
-  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit, onCreateSuperset]);
+  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit, onCreateSuperset, onConfigureRest]);
 
   const handleAddSet = () => {
     const setId = `${uuidv4()}-set`;
@@ -281,6 +293,7 @@ const BuildExerciseItem = ({
               ) : null}
             </View>
 
+            {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
             <ThemedText style={styles.metricLabel}>{metricType.replace("_", " ").toUpperCase()}</ThemedText>
           </View>
 

@@ -1,3 +1,5 @@
+import RestTimerSheet from "@/components/workout/RestTimerSheet";
+import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Switch from "@/components/ui/Switch";
@@ -73,8 +75,11 @@ const BuildWorkout = () => {
   const [workoutName, setWorkoutName] = useState<string | undefined>(initialWorkout?.name ?? undefined);
   const [workoutNotes, setWorkoutNotes] = useState<string>(initialWorkout?.notes ?? "");
 
+  const [restExerciseId, setRestExerciseId] = useState<string | null>(null);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
+  const restExercise = exercises.find((exercise) => exercise.id === restExerciseId);
   const workoutGroups = useMemo(() => getWorkoutGroups(exercises), [exercises]);
+  const restGroup = workoutGroups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
   const supersetSource = exercises.find((exercise) => exercise.id === supersetSourceId);
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
@@ -88,6 +93,7 @@ const BuildWorkout = () => {
 
   const isExerciseEditingMode =
     isEditingExerciseInput &&
+    !restExerciseId &&
     !supersetSource &&
     !isAddExerciseSheetOpen &&
     !isWorkoutNameSheetVisible &&
@@ -101,6 +107,7 @@ const BuildWorkout = () => {
 
   // Only run tours when no sheet or keyboard is covering the screen.
   const isScreenUnobstructed =
+    !restExerciseId &&
     !supersetSource &&
     !isAddExerciseSheetOpen &&
     !isWorkoutNameSheetVisible &&
@@ -536,6 +543,7 @@ const BuildWorkout = () => {
       <BuildExerciseItem
         key={exercise.id}
         exercise={exercise}
+        onConfigureRest={!exercise.supersetId ? () => setRestExerciseId(exercise.id) : undefined}
         supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
         isTourTarget={exercise.id === firstExerciseId}
         onCreateSuperset={handleOpenSuperset}
@@ -555,6 +563,8 @@ const BuildWorkout = () => {
         {item.kind === "superset" ? (
           <BuildSupersetItem
             label={item.label}
+            restSeconds={item.exercises[0].supersetRestSeconds}
+            onConfigureRest={() => setRestExerciseId(item.exercises[0].id)}
             rounds={item.exercises[0].sets.length}
             isTourTarget={item.exercises[0].id === firstExerciseId}
             onAddRound={() => handleAddRound(item)}
@@ -755,6 +765,15 @@ const BuildWorkout = () => {
               />
             )}
 
+            {restExercise && (
+              <RestTimerSheet
+                name={restGroup?.kind === "superset" ? `Superset ${restGroup.label}` : restExercise.name}
+                seconds={restExercise.supersetId ? restExercise.supersetRestSeconds : restExercise.restSeconds}
+                isSuperset={!!restExercise.supersetId}
+                onSave={(seconds) => setExercises((current) => configureRestTimer(current, restExercise.id, seconds))}
+                onClose={() => setRestExerciseId(null)}
+              />
+            )}
             <AddExerciseSheet
               visible={isAddExerciseSheetOpen}
               onClose={() => {

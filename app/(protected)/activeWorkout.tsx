@@ -1,3 +1,5 @@
+import RestTimerSheet from "@/components/workout/RestTimerSheet";
+import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
@@ -86,7 +88,9 @@ const ActiveWorkout = () => {
     setIsWorkoutComplete,
     updateWorkoutProgress,
   } = useWorkoutStore();
+  const [restExerciseId, setRestExerciseId] = useState<string | null>(null);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
+  const restExercise = activeWorkoutDraft?.exercises.find((exercise) => exercise.id === restExerciseId);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
   const [isDropdownOpened, setIsDropdownOpened] = useState<boolean>(false);
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
@@ -104,6 +108,7 @@ const ActiveWorkout = () => {
   useFirstVisitTour(TOUR_IDS.activeWorkout, activeWorkoutSteps, {
     enabled:
       Boolean(activeWorkoutDraft?.exercises.length) &&
+      !restExerciseId &&
       !supersetSourceId &&
       !isAddExerciseSheetOpen &&
       !isNotesSheetVisible &&
@@ -231,6 +236,7 @@ const ActiveWorkout = () => {
   if (!activeWorkoutDraft) return null;
 
   const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
+  const restGroup = groups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
   const eligibleExercises = activeWorkoutDraft.exercises.filter(
     (exercise) =>
       !exercise.supersetId &&
@@ -620,6 +626,7 @@ const ActiveWorkout = () => {
                   exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                   index={currentExerciseIndex + 1}
                   supersetLabel={currentSupersetLabel}
+                  onConfigureRest={() => setRestExerciseId(currentExercise.id)}
                   onCreateSuperset={
                     eligibleExercises.some((exercise) => exercise.id === currentExercise?.id)
                       ? () => setSupersetSourceId(currentExercise.id)
@@ -727,6 +734,8 @@ const ActiveWorkout = () => {
                           <ActiveSupersetGroup
                             key={group.id}
                             label={group.label}
+                            restSeconds={group.exercises[0].supersetRestSeconds}
+                            onConfigureRest={() => setRestExerciseId(group.exercises[0].id)}
                             {...progress}
                             canRemoveRound={canRemoveRound(group.exercises)}
                             onRemoveRound={() => handleRemoveRound(group.supersetId)}
@@ -833,6 +842,20 @@ const ActiveWorkout = () => {
           />
         )}
 
+        {restExercise && (
+          <RestTimerSheet
+            name={restGroup?.kind === "superset" ? `Superset ${restGroup.label}` : restExercise.name}
+            seconds={restExercise.supersetId ? restExercise.supersetRestSeconds : restExercise.restSeconds}
+            isSuperset={!!restExercise.supersetId}
+            onSave={(seconds) => {
+              const draft = useWorkoutStore.getState().activeWorkoutDraft;
+              if (!draft || draft.sessionId !== activeWorkoutDraft.sessionId) return;
+              updateWorkout({ sessionId: draft.sessionId, uid: draft.uid,
+                exercises: configureRestTimer(draft.exercises, restExercise.id, seconds) });
+            }}
+            onClose={() => setRestExerciseId(null)}
+          />
+        )}
         <AddExerciseSheet
           visible={isAddExerciseSheetOpen}
           onClose={() => {
