@@ -1,9 +1,8 @@
 import { Border, Colors, Typography } from "@/constants/theme";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +23,7 @@ type ExerciseNoteSheetProps = {
 
 const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }: ExerciseNoteSheetProps) => {
   const [draftNote, setDraftNote] = useState(initialValue);
+  const noteInputRef = useRef<TextInput>(null);
 
   const hasExistingNote = Boolean(initialValue.trim());
 
@@ -56,6 +56,7 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
       animationType="slide"
       presentationStyle="overFullScreen"
       onRequestClose={handleClose}
+      onShow={() => noteInputRef.current?.focus()}
     >
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={handleClose} />
@@ -63,7 +64,7 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
         <KeyboardAvoidingView
           pointerEvents="box-none"
           style={styles.keyboardAvoidingSheetContainer}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior="padding"
           keyboardVerticalOffset={0}
         >
           <View style={styles.sheet}>
@@ -100,6 +101,7 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
                 <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
 
                 <TextInput
+                  ref={noteInputRef}
                   value={draftNote}
                   onChangeText={setDraftNote}
                   placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
@@ -107,7 +109,6 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
                   multiline
                   textAlignVertical="top"
                   style={styles.notesInput}
-                  autoFocus
                 />
               </View>
 
