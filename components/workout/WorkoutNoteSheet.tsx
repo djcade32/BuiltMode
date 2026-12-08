@@ -1,9 +1,10 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { FontAwesome5 } from "@expo/vector-icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,28 +25,6 @@ type WorkoutNoteSheetProps = {
 
 const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, onSave }: WorkoutNoteSheetProps) => {
   const [draftNote, setDraftNote] = useState(initialValue);
-  const noteInputRef = useRef<TextInput>(null);
-  const focusFrameRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (focusFrameRef.current !== null) {
-        cancelAnimationFrame(focusFrameRef.current);
-        focusFrameRef.current = null;
-      }
-    };
-  }, [visible]);
-
-  const handleShow = () => {
-    if (focusFrameRef.current !== null) {
-      cancelAnimationFrame(focusFrameRef.current);
-    }
-    // Give the modal window a frame to become ready for keyboard focus.
-    focusFrameRef.current = requestAnimationFrame(() => {
-      focusFrameRef.current = null;
-      noteInputRef.current?.focus();
-    });
-  };
 
   const hasExistingNote = Boolean(initialValue.trim());
 
@@ -78,7 +57,6 @@ const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, on
       animationType="slide"
       presentationStyle="overFullScreen"
       onRequestClose={handleClose}
-      onShow={handleShow}
     >
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={handleClose} />
@@ -127,7 +105,7 @@ const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, on
                 <ThemedText style={styles.noteSectionSubtitle}>WORKOUT NOTE</ThemedText>
 
                 <TextInput
-                  ref={noteInputRef}
+                  autoFocus={Platform.OS === "ios"}
                   value={draftNote}
                   onChangeText={setDraftNote}
                   placeholder="Add the goal for this session, warm-up reminders, pacing notes, or anything you want to remember."
