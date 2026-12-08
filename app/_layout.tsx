@@ -1,3 +1,4 @@
+import WorkoutNotificationLifecycle from "@/components/system/WorkoutNotificationLifecycle";
 import AppUpdateGate from "@/components/system/AppUpdateGate";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
@@ -163,6 +164,7 @@ export default function RootLayout() {
   }
   return (
     <KeyboardProvider preload={false}>
+    <WorkoutNotificationLifecycle />
     <ThemeProvider value={DarkTheme}>
       <QueryClientProvider client={queryClient}>
         <TourGuideProvider>
