@@ -142,8 +142,8 @@ const DurationSetItem = ({
 
   const handleTimerExpire = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // Keep the notification: on Android it is what rings while the app is in the background.
     playTimerBell();
-    cancelDurationTimerNotification(currentDurationSetTimer?.notificationId);
     persistDurationSetTimer(null);
     setIsTimerStarted(false);
     setIsTimerExpired(true);

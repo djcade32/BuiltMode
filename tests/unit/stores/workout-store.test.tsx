@@ -528,3 +528,22 @@ describe("floating workout timer", () => {
     expect(store().workoutTimer).toBeNull();
   });
 });
+
+describe("ending a workout timer", () => {
+  const timerWithNotification = { id: "t1", revision: 0, workoutId: "w1", kind: "rest" as const, label: "Rest",
+    endsAtMs: 1000, pausedSeconds: 0, notificationId: "rest-note" };
+
+  it("finishWorkoutTimer clears a timer that ran out but keeps its notification", () => {
+    useWorkoutStore.setState({ workoutTimer: timerWithNotification });
+    useWorkoutStore.getState().finishWorkoutTimer();
+    expect(useWorkoutStore.getState().workoutTimer).toBeNull();
+    expect(cancelDurationTimerNotification).not.toHaveBeenCalled();
+  });
+
+  it("stopWorkoutTimer cancels the notification of a timer the user stopped", () => {
+    useWorkoutStore.setState({ workoutTimer: timerWithNotification });
+    useWorkoutStore.getState().stopWorkoutTimer();
+    expect(useWorkoutStore.getState().workoutTimer).toBeNull();
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("rest-note");
+  });
+});
