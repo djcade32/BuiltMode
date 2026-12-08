@@ -3,10 +3,11 @@ import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleProp,
@@ -93,29 +94,7 @@ const BuildExerciseItem = ({
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
   const [isNotesSheetVisible, setIsNotesSheetVisible] = useState(false);
   const [draftNotes, setDraftNotes] = useState(notes ?? "");
-  const noteInputRef = useRef<TextInput>(null);
-  const focusFrameRef = useRef<number | null>(null);
   const [setUpdateTransactions, setSetUpdateTransactions] = useState<SetUpdateTransaction[] | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (focusFrameRef.current !== null) {
-        cancelAnimationFrame(focusFrameRef.current);
-        focusFrameRef.current = null;
-      }
-    };
-  }, [isNotesSheetVisible]);
-
-  const handleNotesSheetShow = () => {
-    if (focusFrameRef.current !== null) {
-      cancelAnimationFrame(focusFrameRef.current);
-    }
-    // Give the modal window a frame to become ready for keyboard focus.
-    focusFrameRef.current = requestAnimationFrame(() => {
-      focusFrameRef.current = null;
-      noteInputRef.current?.focus();
-    });
-  };
 
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
@@ -383,7 +362,6 @@ const BuildExerciseItem = ({
         animationType="slide"
         presentationStyle="overFullScreen"
         onRequestClose={closeNotesSheet}
-        onShow={handleNotesSheetShow}
       >
         <View style={styles.modalRoot}>
           <Pressable style={styles.backdrop} onPress={closeNotesSheet} />
@@ -428,7 +406,7 @@ const BuildExerciseItem = ({
                   <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
 
                   <TextInput
-                    ref={noteInputRef}
+                    autoFocus={Platform.OS === "ios"}
                     value={draftNotes}
                     onChangeText={setDraftNotes}
                     placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
