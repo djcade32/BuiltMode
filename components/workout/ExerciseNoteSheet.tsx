@@ -63,7 +63,7 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
         <KeyboardAvoidingView
           pointerEvents="box-none"
           style={styles.keyboardAvoidingSheetContainer}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior="padding"
           keyboardVerticalOffset={0}
         >
           <View style={styles.sheet}>
@@ -100,6 +100,7 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
                 <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
 
                 <TextInput
+                  autoFocus={Platform.OS === "ios"}
                   value={draftNote}
                   onChangeText={setDraftNote}
                   placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
@@ -107,7 +108,6 @@ const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }
                   multiline
                   textAlignVertical="top"
                   style={styles.notesInput}
-                  autoFocus
                 />
               </View>
 

@@ -39,13 +39,14 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAvoidingView as AndroidKeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -55,6 +56,10 @@ import Animated, {
 } from "react-native-reanimated";
 import { useStopwatch } from "react-timer-hook";
 import { v4 as uuidv4 } from "uuid";
+
+// Android uses keyboard animation progress so spacing resets when the keyboard closes.
+const KeyboardAvoidingView =
+  Platform.OS === "android" ? AndroidKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 const getStopwatchOffsetFromStartedAtMs = (startedAtMs?: number | null) => {
   const elapsedMs = startedAtMs ? Math.max(0, Date.now() - startedAtMs) : 0;
@@ -500,7 +505,7 @@ const ActiveWorkout = () => {
           backgroundColor: Colors.background.primary,
           position: "relative",
         }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior="padding"
       >
         {isDropdownOpened && (
           <View

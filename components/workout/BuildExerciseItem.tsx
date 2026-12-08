@@ -369,7 +369,7 @@ const BuildExerciseItem = ({
           <KeyboardAvoidingView
             pointerEvents="box-none"
             style={styles.keyboardAvoidingSheetContainer}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            behavior="padding"
             keyboardVerticalOffset={0}
           >
             <View style={styles.sheet}>
@@ -406,6 +406,7 @@ const BuildExerciseItem = ({
                   <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
 
                   <TextInput
+                    autoFocus={Platform.OS === "ios"}
                     value={draftNotes}
                     onChangeText={setDraftNotes}
                     placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
@@ -413,7 +414,6 @@ const BuildExerciseItem = ({
                     multiline
                     textAlignVertical="top"
                     style={styles.notesInput}
-                    autoFocus
                   />
                 </View>
 
