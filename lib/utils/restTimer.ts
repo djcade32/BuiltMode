@@ -43,13 +43,24 @@ export function getTimerRemainingSeconds(timer: WorkoutTimer | null, nowMs = Dat
   return timer.endsAtMs === null ? timer.pausedSeconds : Math.max(0, Math.ceil((timer.endsAtMs - nowMs) / 1000));
 }
 
+type WorkoutProgress = Record<string, { sets: { id: string }[]; completed: boolean }>;
+
+/** True when the exercise, or every member of its superset, has all of its sets done. */
+export function isExerciseFinished(exercises: readonly Exercise[], exerciseId: string, progress: WorkoutProgress): boolean {
+  const exercise = exercises.find((item) => item.id === exerciseId);
+  if (!exercise) return false;
+  const group = exercise.supersetId ? exercises.filter((item) => item.supersetId === exercise.supersetId) : [exercise];
+  return group.every((member) => progress[member.id]?.completed === true);
+}
+
 /** Called only after a newly completed set has been recorded. */
 export function getAutomaticRestSeconds(
-  exercises: readonly Exercise[], exerciseId: string, setId: string,
-  progress: Record<string, { sets: { id: string }[]; completed: boolean }>,
+  exercises: readonly Exercise[], exerciseId: string, setId: string, progress: WorkoutProgress,
 ): number | undefined {
   const exercise = exercises.find((item) => item.id === exerciseId);
   if (!exercise) return undefined;
+  // No rest after the last set: the next exercise starts when the user is ready.
+  if (isExerciseFinished(exercises, exerciseId, progress)) return undefined;
   if (!exercise.supersetId) return exercise.restSeconds;
   const roundIndex = exercise.sets.findIndex((set) => set.id === setId);
   const members = exercises.filter((item) => item.supersetId === exercise.supersetId);

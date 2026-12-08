@@ -443,6 +443,7 @@ describe("floating workout timer", () => {
   test("configured rest replaces manual timer and ignores duplicate completions", () => {
     const draft = makeActiveWorkoutDraft();
     draft.exercises[0].restSeconds = 90;
+    draft.exercises[0].sets = [draft.exercises[0].sets[0], { ...draft.exercises[0].sets[0], id: "set-2" }];
     useWorkoutStore.setState({ activeWorkoutDraft: draft });
     store().startManualTimer(300);
     const manual = store().workoutTimer!;
@@ -456,6 +457,29 @@ describe("floating workout timer", () => {
     store().adjustWorkoutTimer(15);
     expect(store().workoutTimer!.endsAtMs).toBe(205000);
     expect(store().activeWorkoutDraft!.exercises[0].restSeconds).toBe(90);
+  });
+
+  test("finishing an exercise ends its rest without starting another", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises[0].restSeconds = 90;
+    draft.exercises[0].sets = [draft.exercises[0].sets[0], { ...draft.exercises[0].sets[0], id: "set-2" }];
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    complete("exercise-1", "set-1");
+    const rest = store().workoutTimer!;
+    store().attachTimerNotification(rest.id, rest.revision, "rest-alert");
+    complete("exercise-1", "set-2");
+    expect(store().workoutTimer).toBeNull();
+    expect(cancelDurationTimerNotification).toHaveBeenCalledWith("rest-alert");
+  });
+
+  test("finishing an exercise keeps a manual timer running", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises[0].restSeconds = 90;
+    useWorkoutStore.setState({ activeWorkoutDraft: draft });
+    store().startManualTimer(300);
+    const manual = store().workoutTimer;
+    complete("exercise-1", "set-1");
+    expect(store().workoutTimer).toBe(manual);
   });
 
   test("only a complete superset round replaces the timer", () => {

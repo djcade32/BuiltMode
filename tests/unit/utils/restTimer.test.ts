@@ -1,4 +1,4 @@
-import { configureRestTimer, formatRestDuration, getTimerRemainingSeconds, getAutomaticRestSeconds, type WorkoutTimer } from "@/lib/utils/restTimer";
+import { configureRestTimer, formatRestDuration, getTimerRemainingSeconds, getAutomaticRestSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { workoutExercisesSchema, activeWorkoutDraftSchema } from "@builtmode/shared/schemas/workout";
 import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
 import { makeExercise, makeActiveWorkoutDraft } from "../../test-utils/workout-fixtures";
@@ -62,4 +62,20 @@ it("recognizes rounds completed in either exercise order", () => {
   expect(getAutomaticRestSeconds(exercises, "a", "a1", progress)).toBeUndefined();
   progress.b.sets.push({ id: "b1" });
   expect(getAutomaticRestSeconds(exercises, "a", "a1", progress)).toBe(90);
+});
+
+it("skips rest after the set that finishes an exercise, even when sets were done out of order", () => {
+  const exercises = [makeExercise({ id: "a", restSeconds: 60, sets: [{ id: "a1" }, { id: "a2" }] } as any)];
+  expect(getAutomaticRestSeconds(exercises, "a", "a2", { a: { sets: [{ id: "a2" }], completed: false } })).toBe(60);
+  const finished = { a: { sets: [{ id: "a2" }, { id: "a1" }], completed: true } };
+  expect(getAutomaticRestSeconds(exercises, "a", "a1", finished)).toBeUndefined();
+  expect(isExerciseFinished(exercises, "a", finished)).toBe(true);
+});
+
+it("skips rest after a superset's last round", () => {
+  const exercises = [makeExercise({ id: "a", supersetId: "pair", supersetRestSeconds: 90, sets: [{ id: "a1" }] } as any),
+    makeExercise({ id: "b", supersetId: "pair", supersetRestSeconds: 90, sets: [{ id: "b1" }] } as any)];
+  const progress = { a: { sets: [{ id: "a1" }], completed: true }, b: { sets: [{ id: "b1" }], completed: true } };
+  expect(getAutomaticRestSeconds(exercises, "b", "b1", progress)).toBeUndefined();
+  expect(isExerciseFinished(exercises, "a", { ...progress, b: { sets: [], completed: false } })).toBe(false);
 });
