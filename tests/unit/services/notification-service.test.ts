@@ -3,7 +3,7 @@ import { subscribeToNotificationOpens, handleInitialNotification } from "@/servi
 import { onNotificationOpenedApp, getInitialNotification } from "@react-native-firebase/messaging";
 import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
 import Toast from "react-native-toast-message";
-import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification, scheduleWorkoutTimerNotification } from "@/services/notification-service";
+import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification, scheduleWorkoutTimerNotification, ensureTimerNotificationChannel } from "@/services/notification-service";
 import * as Notifications from "expo-notifications";
 import { getAuth } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -29,8 +29,11 @@ jest.mock("expo-notifications", () => ({
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
   setNotificationChannelAsync: jest.fn(),
+  deleteNotificationChannelAsync: jest.fn(),
   IosAuthorizationStatus: { PROVISIONAL: 3 },
-  AndroidImportance: { DEFAULT: 3 },
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  AndroidAudioUsage: { ALARM: 4 },
+  AndroidAudioContentType: { SONIFICATION: 4 },
 }));
 jest.mock("react-native-toast-message", () => ({ show: jest.fn(), hide: jest.fn() }));
 
@@ -98,7 +101,7 @@ test("Android creates a channel before asking permission", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValueOnce(undecided).mockResolvedValue(allowed);
   await requestNotificationPermission();
-  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timers", expect.objectContaining({ name: "Workout timers" }));
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timer-alerts", expect.objectContaining({ name: "Workout timers" }));
   expect((Notifications.setNotificationChannelAsync as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
     (Notifications.requestPermissionsAsync as jest.Mock).mock.invocationCallOrder[0],
   );
@@ -229,8 +232,37 @@ test.each(["manual", "rest"] as const)("schedules %s timers with the appropriate
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
     // The app plays the bell itself, so the banner must stay silent.
     content: expect.objectContaining({ title: kind === "rest" ? "Rest complete" : "Timer complete", sound: false }),
-    trigger: expect.objectContaining({ seconds: 60, channelId: "workout-timers" }),
+    trigger: expect.objectContaining({ seconds: 60, channelId: "workout-timer-alerts" }),
   }));
+});
+
+test("Android timer notifications ring the bell themselves", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() + 60000, kind: "rest", label: "Bench Press" });
+  await scheduleDurationTimerExpiredNotification({ secondsUntilExpiration: 5 });
+  for (const [request] of (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls) {
+    expect(request.content.sound).toBe("double_bell.mp3");
+  }
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+});
+
+test("Android timer channel uses the alarm stream so Silent Mode does not mute it", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await ensureTimerNotificationChannel();
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timer-alerts", expect.objectContaining({
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "double_bell.mp3",
+    audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+  }));
+  // The old channel's sound can't be changed, so it is removed.
+  expect(Notifications.deleteNotificationChannelAsync).toHaveBeenCalledWith("workout-timers");
+});
+
+test("iOS has no timer channel to create", async () => {
+  await ensureTimerNotificationChannel();
+  expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
 });
 
 test("workout timers respect disabled notifications and never prompt", async () => {

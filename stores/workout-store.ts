@@ -75,6 +75,7 @@ export interface WorkoutState {
   pauseWorkoutTimer: () => void;
   resumeWorkoutTimer: () => void;
   stopWorkoutTimer: () => void;
+  finishWorkoutTimer: () => void;
   attachTimerNotification: (id: string, revision: number, notificationId: string) => void;
   completeWorkoutResponse?: CompleteWorkoutResponse;
   startWorkout: (payload: {
@@ -211,6 +212,9 @@ export const useWorkoutStore = create<WorkoutState>()(
         cancelWorkoutTimerNotification(get().workoutTimer);
         set({ workoutTimer: null });
       },
+
+      // A timer that ran out keeps its notification: it may be about to ring in the background.
+      finishWorkoutTimer: () => set({ workoutTimer: null }),
 
       attachTimerNotification: (id, revision, notificationId) => {
         const timer = get().workoutTimer;

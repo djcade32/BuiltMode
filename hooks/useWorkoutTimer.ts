@@ -46,7 +46,7 @@ export function useWorkoutTimer() {
       const timestamp = Date.now();
       setNow(timestamp);
       if (!current || current.endsAtMs === null || getTimerRemainingSeconds(current, timestamp) > 0) return;
-      useWorkoutStore.getState().stopWorkoutTimer();
+      useWorkoutStore.getState().finishWorkoutTimer();
       // Only ring on time. A timer that ended while the app was suspended stays quiet on return.
       if (!allowFeedback || timestamp - current.endsAtMs >= 1500) return;
       // The keep-alive audio lets this run while backgrounded or locked.

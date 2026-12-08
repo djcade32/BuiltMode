@@ -20,6 +20,7 @@ import {
 
 import { ThemedText } from "@/components/themed-text";
 import { configureTimerAudio, watchTimerAudio } from "@/services/timer-audio";
+import { ensureTimerNotificationChannel } from "@/services/notification-service";
 import "@/lib/intl-polyfills";
 import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { FontAwesome5, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -153,6 +154,7 @@ export default function RootLayout() {
   // Timer bells must ring on Silent Mode and while the app is backgrounded or locked.
   useEffect(() => {
     void configureTimerAudio();
+    void ensureTimerNotificationChannel().catch((error) => console.warn("Unable to create timer notification channel", error));
     return watchTimerAudio();
   }, []);
 

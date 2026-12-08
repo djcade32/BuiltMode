@@ -1,4 +1,5 @@
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { AppState, Platform } from "react-native";
 import { configureTimerAudio, getLatestTimerDeadline, playTimerBell, watchTimerAudio } from "@/services/timer-audio";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { makeActiveWorkoutDraft } from "../../test-utils/workout-fixtures";
@@ -22,7 +23,7 @@ beforeEach(() => {
   resetWorkoutStore();
   useWorkoutStore.setState({ activeWorkoutDraft: makeActiveWorkoutDraft() });
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 it("lets timer audio play on Silent Mode and in the background without stopping music", async () => {
   await configureTimerAudio();
@@ -71,4 +72,29 @@ it("stops the loop after the deadline even if no screen clears the timer", () =>
   jest.advanceTimersByTime(10000 + 3000);
   expect(mockPlayer.pause).toHaveBeenCalledTimes(1);
   unwatch();
+});
+
+describe("on Android", () => {
+  const originalAppState = AppState.currentState;
+  beforeEach(() => jest.replaceProperty(Platform, "OS", "android"));
+  afterEach(() => { AppState.currentState = originalAppState; });
+
+  it("rings in the foreground only, leaving the background to the alarm notification", async () => {
+    AppState.currentState = "background";
+    playTimerBell();
+    await Promise.resolve();
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+
+    AppState.currentState = "active";
+    playTimerBell();
+    await Promise.resolve();
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("never starts the silent loop", () => {
+    const unwatch = watchTimerAudio();
+    useWorkoutStore.getState().startManualTimer(60);
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+    unwatch();
+  });
 });

@@ -45,6 +45,17 @@ it("expires once in the foreground with feedback", async () => {
   view.unmount();
 });
 
+it("keeps the notification of a timer that ran out, since it may still need to ring", async () => {
+  jest.mocked(scheduleWorkoutTimerNotification).mockResolvedValueOnce("scheduled");
+  store().startManualTimer(1);
+  renderHook(useWorkoutTimer);
+  await act(async () => {});
+  expect(store().workoutTimer!.notificationId).toBe("scheduled");
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(store().workoutTimer).toBeNull();
+  expect(cancelDurationTimerNotification).not.toHaveBeenCalled();
+});
+
 it("rest toasts show the timer icon when rest starts and ends", async () => {
   renderHook(useWorkoutTimer);
   act(() => useWorkoutStore.setState({ workoutTimer: { id: "rest-1", revision: 0, workoutId: store().activeWorkoutDraft!.sessionId,
