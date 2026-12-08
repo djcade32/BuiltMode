@@ -19,10 +19,11 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 
 import { ThemedText } from "@/components/themed-text";
+import { configureTimerAudio, watchTimerAudio } from "@/services/timer-audio";
 import "@/lib/intl-polyfills";
 import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { FontAwesome5, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TouchableOpacity, View } from "react-native";
 import { TourGuideOverlay, TourGuideProvider } from "@wrack/react-native-tour-guide";
 import "react-native-get-random-values";
@@ -148,6 +149,12 @@ export default function RootLayout() {
     JetBrainsMono_700Bold,
     ArchivoBlack_400Regular,
   });
+
+  // Timer bells must ring on Silent Mode and while the app is backgrounded or locked.
+  useEffect(() => {
+    void configureTimerAudio();
+    return watchTimerAudio();
+  }, []);
 
   if (!fontsLoaded) {
     return null;

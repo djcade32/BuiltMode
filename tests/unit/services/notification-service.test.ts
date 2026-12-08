@@ -227,7 +227,8 @@ test.each(["manual", "rest"] as const)("schedules %s timers with the appropriate
   jest.spyOn(Date, "now").mockReturnValue(100000);
   await scheduleWorkoutTimerNotification({ endsAtMs: 160000, kind, label: "Bench Press" });
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
-    content: expect.objectContaining({ title: kind === "rest" ? "Rest complete" : "Timer complete" }),
+    // The app plays the bell itself, so the banner must stay silent.
+    content: expect.objectContaining({ title: kind === "rest" ? "Rest complete" : "Timer complete", sound: false }),
     trigger: expect.objectContaining({ seconds: 60, channelId: "workout-timers" }),
   }));
 });

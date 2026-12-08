@@ -4,11 +4,11 @@ import Toast from "react-native-toast-message";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { cancelDurationTimerNotification, scheduleWorkoutTimerNotification } from "@/services/notification-service";
+import { playTimerBell } from "@/services/timer-audio";
 import { makeActiveWorkoutDraft } from "../../test-utils/workout-fixtures";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
-const mockPlayer = { seekTo: jest.fn().mockResolvedValue(undefined), play: jest.fn() };
-jest.mock("expo-audio", () => ({ useAudioPlayer: () => mockPlayer }));
+jest.mock("@/services/timer-audio", () => ({ playTimerBell: jest.fn() }));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn().mockResolvedValue(undefined), NotificationFeedbackType: { Success: "success" } }));
 jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 jest.mock("@/services/notification-service", () => ({
@@ -38,10 +38,10 @@ it("expires once in the foreground with feedback", async () => {
   const view = renderHook(useWorkoutTimer);
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(store().workoutTimer).toBeNull();
-  expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  expect(playTimerBell).toHaveBeenCalledTimes(1);
   expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "Timer complete", props: { icon: "timer" } }));
   await act(async () => { jest.advanceTimersByTime(2000); });
-  expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  expect(playTimerBell).toHaveBeenCalledTimes(1);
   view.unmount();
 });
 
@@ -64,7 +64,17 @@ it("recovers remaining time after backgrounding without replaying an expired ale
   act(() => { AppState.currentState = "background"; jest.setSystemTime(170000); });
   act(() => { AppState.currentState = "active"; resume("active"); });
   expect(store().workoutTimer).toBeNull();
-  expect(mockPlayer.play).not.toHaveBeenCalled();
+  expect(playTimerBell).not.toHaveBeenCalled();
+});
+
+it("rings on time while the app is in the background, without a toast", async () => {
+  store().startManualTimer(1);
+  renderHook(useWorkoutTimer);
+  act(() => { AppState.currentState = "background"; });
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(store().workoutTimer).toBeNull();
+  expect(playTimerBell).toHaveBeenCalledTimes(1);
+  expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ text1: "Timer complete" }));
 });
 
 it("cancels a notification that finishes scheduling after the timer stopped", async () => {
