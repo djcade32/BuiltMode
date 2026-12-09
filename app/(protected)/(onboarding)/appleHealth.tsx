@@ -3,6 +3,7 @@ import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors } from "@/constants/theme";
 import { requestAppleHealthWorkoutAuthorization } from "@/services/apple-health-service";
+import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
@@ -16,6 +17,8 @@ export default function AppleHealth() {
   const router = useRouter();
   const { nextScreen } = useOnboardingStore();
   const { user } = useAuthStore();
+  const appName = getHealthAppName();
+  const isAndroid = Platform.OS === "android";
   const uid = user?.uid;
   const [isRequesting, setIsRequesting] = useState(false);
   const busy = useRef(false);
@@ -47,10 +50,12 @@ export default function AppleHealth() {
         continueOnboarding();
       } else if (result === "denied" || result === "unavailable") {
         Alert.alert(
-          result === "denied" ? "Apple Health access is off" : "Apple Health unavailable",
+          result === "denied" ? `${appName} access is off` : `${appName} unavailable`,
           result === "denied"
-            ? "You can allow BuiltMode to write workouts in the Health app later, then connect through BuiltMode Settings. You can continue onboarding without connecting."
-            : "Apple Health is not available on this device or in this app build. You can continue without connecting.",
+            ? `You can allow BuiltMode to write workouts in ${isAndroid ? "Health Connect settings" : "the Health app"} later, then connect through BuiltMode Settings. You can continue onboarding without connecting.`
+            : isAndroid
+              ? "Health Connect is not installed or needs an update. You can install it from Google Play later and connect through BuiltMode Settings."
+              : "Apple Health is not available on this device or in this app build. You can continue without connecting.",
           [{ text: "Continue", onPress: continueOnboarding }],
         );
       } else {
@@ -58,7 +63,7 @@ export default function AppleHealth() {
       }
     } catch {
       if (isCurrentAccount()) {
-        Alert.alert("Unable to connect Apple Health", "Please try again, or choose Not now to continue onboarding.");
+        Alert.alert(`Unable to connect ${appName}`, "Please try again, or choose Not now to continue onboarding.");
       }
     } finally {
       busy.current = false;
@@ -66,7 +71,7 @@ export default function AppleHealth() {
     }
   };
 
-  if (Platform.OS !== "ios") return <Redirect href="/(protected)/(onboarding)/milestoneSharing" />;
+  if (!isHealthExportPlatform()) return <Redirect href="/(protected)/(onboarding)/milestoneSharing" />;
 
   return (
     <OnboardingView>
@@ -78,7 +83,7 @@ export default function AppleHealth() {
             start={{ x: 1, y: 0.5 }} end={{ x: 0, y: 0.5 }} style={styles.titleUnderline}
           />
           <ThemedText style={styles.description}>
-            Automatically save workouts you complete in BuiltMode to Apple Health, including workout type, time, and duration.
+            Automatically save workouts you complete in BuiltMode to {appName}, including workout type, time, and duration.
           </ThemedText>
         </View>
 
@@ -91,16 +96,16 @@ export default function AppleHealth() {
             </ThemedText>
           </View>
           <ThemedText style={styles.description}>
-            This connects your BuiltMode account to this device’s Apple Health. Only connect if these workouts belong in your health history.
+            This connects your BuiltMode account to this device’s {appName}. Only connect if these workouts belong in your health history.
           </ThemedText>
         </View>
 
         <View style={styles.footer}>
           <ThemedText style={styles.hint}>
-            You can turn this off in BuiltMode Settings anytime. Turning it off won’t delete workouts already saved to Apple Health.
+            You can turn this off in BuiltMode Settings anytime. Turning it off won’t delete workouts already saved to {appName}.
           </ThemedText>
           <ThemedButton
-            title="CONNECT APPLE HEALTH" accessibilityLabel="Connect Apple Health"
+            title={`CONNECT ${appName.toUpperCase()}`} accessibilityLabel={`Connect ${appName}`}
             onPress={handleConnect} disabled={isRequesting || !uid}
           />
           <TouchableOpacity

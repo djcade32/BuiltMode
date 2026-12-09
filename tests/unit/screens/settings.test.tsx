@@ -114,11 +114,11 @@ describe("Settings deload refresh", () => {
     await act(async () => { await buttons.find((button: { text: string }) => button.text === label).onPress(); });
   };
 
-  test.each(["ios", "android"] as const)("Apple Health visibility on %s", (platform) => {
+  test.each(["ios", "android", "web"] as const)("health setting visibility on %s", (platform) => {
     jest.replaceProperty(Platform, "OS", platform);
     renderSettings();
-    if (platform === "ios") expect(screen.getByText("Apple Health: u1")).toBeTruthy();
-    else expect(screen.queryByText("Apple Health: u1")).toBeNull();
+    if (platform === "web") expect(screen.queryByText("Apple Health: u1")).toBeNull();
+    else expect(screen.getByText("Apple Health: u1")).toBeTruthy();
   });
 
   const updatePolicy = {

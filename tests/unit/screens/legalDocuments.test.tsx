@@ -43,7 +43,7 @@ test("privacy policy renders subheadings and opens the supplied documentation li
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   render(<PrivacyPolicy />);
   expect(screen.getByText("Information you provide")).toBeTruthy();
-  expect(screen.getByText("Apple Health")).toBeTruthy();
+  expect(screen.getByText("Apple Health and Health Connect")).toBeTruthy();
   fireEvent.press(screen.getByText("Firebase’s Privacy and Security documentation"));
   expect(openURL).toHaveBeenCalledWith("https://firebase.google.com/support/privacy");
   openURL.mockRestore();

@@ -236,16 +236,22 @@ test.each(["manual", "rest"] as const)("schedules %s timers with the appropriate
   }));
 });
 
-test("Android timer notifications ring the bell themselves", async () => {
+test("Android duration timer notifications ring the bell themselves", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
   useNotificationPreferencesStore.getState().setEnabled("alice", true);
-  await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() + 60000, kind: "rest", label: "Bench Press" });
   await scheduleDurationTimerExpiredNotification({ secondsUntilExpiration: 5 });
-  for (const [request] of (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls) {
-    expect(request.content.sound).toBe("double_bell.mp3");
-  }
-  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+    content: expect.objectContaining({ sound: "double_bell.mp3" }),
+  }));
+});
+
+test("Android leaves rest and manual timer bells to the workout card's native countdown", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  expect(await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() + 60000, kind: "rest", label: "Bench Press" })).toBeNull();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
 });
 
 test("Android timer channel uses the alarm stream so Silent Mode does not mute it", async () => {

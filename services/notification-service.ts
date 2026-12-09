@@ -284,6 +284,8 @@ export async function scheduleWorkoutTimerNotification(input: {
   kind: "manual" | "rest";
   label: string;
 }) {
+  // Android's workout card rings the bell itself (WorkoutTimerService), on time even in Doze.
+  if (Platform.OS === "android") return null;
   const uid = getAuth().currentUser?.uid;
   if (!uid) return null;
   return runNotificationOperation(async () => {

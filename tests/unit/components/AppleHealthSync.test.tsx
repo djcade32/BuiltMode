@@ -51,8 +51,15 @@ test("opting in retries blocked work, while opting out does not retry it", () =>
   expect(retryPendingAppleHealthExports).toHaveBeenCalledWith("alice");
 });
 
-test("Android never starts export processing", () => {
+test("Android processes exports for Health Connect", () => {
   jest.replaceProperty(Platform, "OS", "android");
+  render(<AppleHealthSync uid="alice" />);
+  expect(processAppleHealthExports).toHaveBeenCalledWith("alice");
+  expect(retryPendingAppleHealthExports).toHaveBeenCalledWith("alice");
+});
+
+test("web never starts export processing", () => {
+  jest.replaceProperty(Platform, "OS", "web");
   render(<AppleHealthSync uid="alice" />);
   expect(processAppleHealthExports).not.toHaveBeenCalled();
 });

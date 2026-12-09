@@ -344,7 +344,7 @@ describe("onboarding store", () => {
 });
 
 
-test.each([["ios", 11], ["android", 10], ["web", 10]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
+test.each([["ios", 11], ["android", 11], ["web", 10]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
   jest.replaceProperty(Platform, "OS", platform);
   useOnboardingStore.getState().resetState();
   expect(useOnboardingStore.getState().numOfScreens).toBe(expected);

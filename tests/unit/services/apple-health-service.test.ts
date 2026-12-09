@@ -26,7 +26,37 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-test.each(["android", "web"] as const)("%s never loads HealthKit or requests access", async (platform) => {
+test("iOS uses the HealthKit module", async () => {
+  nativeModule.getWorkoutAuthorizationStatus.mockResolvedValue("authorized");
+  await getAppleHealthWorkoutAuthorizationStatus();
+  expect(requireOptionalNativeModule).toHaveBeenCalledWith("BuiltModeHealthKit");
+});
+
+test("Android uses the Health Connect module", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  nativeModule.getWorkoutAuthorizationStatus.mockResolvedValue("authorized");
+  expect(await getAppleHealthWorkoutAuthorizationStatus()).toBe("authorized");
+  expect(requireOptionalNativeModule).toHaveBeenCalledWith("BuiltModeHealthConnect");
+});
+
+test("Android queues and saves completed workouts to Health Connect", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  nativeModule.getWorkoutAuthorizationStatus.mockResolvedValue("authorized");
+  queue();
+  await processAppleHealthExports("alice");
+  expect(nativeModule.saveWorkout).toHaveBeenCalledWith(expect.objectContaining({ syncIdentifier: "builtmode:session-1" }));
+  expect(useAppleHealthExportStore.getState().jobs[jobKey].status).toBe("saved");
+});
+
+test("Android names Health Connect in blocked messages", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  nativeModule.getWorkoutAuthorizationStatus.mockResolvedValue("notDetermined");
+  queue();
+  await processAppleHealthExports("alice");
+  expect(useAppleHealthExportStore.getState().jobs[jobKey].message).toBe("Allow workout access in Health Connect to export this workout.");
+});
+
+test.each(["web"] as const)("%s never loads a health module or requests access", async (platform) => {
   jest.replaceProperty(Platform, "OS", platform);
   expect(await getAppleHealthWorkoutAuthorizationStatus()).toBe("unavailable");
   expect(await requestAppleHealthWorkoutAuthorization()).toBe("unavailable");
@@ -99,7 +129,7 @@ test("opt-out and unsupported platforms do not queue workouts", () => {
   queue();
   expect(useAppleHealthExportStore.getState().jobs).toEqual({});
   useAppleHealthPreferencesStore.getState().setEnabled("alice", true);
-  jest.replaceProperty(Platform, "OS", "android");
+  jest.replaceProperty(Platform, "OS", "web");
   queue();
   expect(useAppleHealthExportStore.getState().jobs).toEqual({});
 });

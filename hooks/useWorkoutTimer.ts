@@ -5,6 +5,7 @@ import Toast from "react-native-toast-message";
 import { getTimerRemainingSeconds } from "@/lib/utils/restTimer";
 import { scheduleWorkoutTimerNotification } from "@/services/notification-service";
 import { playTimerBell } from "@/services/timer-audio";
+import { ringsTimerBellNatively } from "@/services/widgets/native-timer-bell";
 import { useWorkoutStore } from "@/stores/workout-store";
 
 export function useWorkoutTimer() {
@@ -50,7 +51,7 @@ export function useWorkoutTimer() {
       // Only ring on time. A timer that ended while the app was suspended stays quiet on return.
       if (!allowFeedback || timestamp - current.endsAtMs >= 1500) return;
       // The keep-alive audio lets this run while backgrounded or locked.
-      playTimerBell();
+      if (!ringsTimerBellNatively(current.id)) playTimerBell();
       if (AppState.currentState === "active") {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         Toast.show({

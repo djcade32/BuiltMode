@@ -1,4 +1,4 @@
-import { getAutomaticRestSeconds, getTimerRemainingSeconds, type WorkoutTimer } from "@/lib/utils/restTimer";
+import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
 import { createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
 import type { ExerciseMetricType } from "@/packages/shared/src";
@@ -176,7 +176,8 @@ export const useWorkoutStore = create<WorkoutState>()(
         if (!Number.isSafeInteger(seconds) || seconds <= 0) return;
         cancelWorkoutTimerNotification(state.workoutTimer);
         set({ workoutTimer: { id: uuidv4(), revision: 0, workoutId: draft.sessionId,
-          kind: "manual", label: "Manual timer", endsAtMs: Date.now() + seconds * 1000, pausedSeconds: 0 } });
+          kind: "manual", label: "Manual timer", endsAtMs: Date.now() + seconds * 1000, pausedSeconds: 0,
+          totalSeconds: seconds } });
       },
 
       adjustWorkoutTimer: (seconds) => {
@@ -188,7 +189,8 @@ export const useWorkoutStore = create<WorkoutState>()(
         cancelWorkoutTimerNotification(timer);
         set({ workoutTimer: { ...timer, revision: timer.revision + 1, notificationId: null,
           endsAtMs: timer.endsAtMs === null ? null : timer.endsAtMs + seconds * 1000,
-          pausedSeconds: timer.endsAtMs === null ? remaining + seconds : 0 } });
+          pausedSeconds: timer.endsAtMs === null ? remaining + seconds : 0,
+          totalSeconds: timer.totalSeconds === undefined ? undefined : timer.totalSeconds + seconds } });
       },
 
       pauseWorkoutTimer: () => {
@@ -434,13 +436,18 @@ export const useWorkoutStore = create<WorkoutState>()(
 
         const seconds = getAutomaticRestSeconds(activeWorkoutDraft.exercises, exerciseId, setId, updatedWorkoutProgress);
         let workoutTimer = get().workoutTimer;
-        if (completedWorkout || seconds !== undefined) {
+        // Finishing an exercise early ends its own rest. A manual timer keeps running.
+        const restBelongsToExercise = workoutTimer?.kind === "rest" && (currentExercise.supersetId
+          ? workoutTimer.supersetId === currentExercise.supersetId : workoutTimer.exerciseId === exerciseId);
+        const endsOwnRest = restBelongsToExercise
+          && isExerciseFinished(activeWorkoutDraft.exercises, exerciseId, updatedWorkoutProgress);
+        if (completedWorkout || endsOwnRest || seconds !== undefined) {
           cancelWorkoutTimerNotification(workoutTimer);
-          workoutTimer = completedWorkout ? null : {
+          workoutTimer = completedWorkout || seconds === undefined ? null : {
             id: uuidv4(), revision: 0, workoutId, kind: "rest", label: currentExercise.supersetId
               ? "Superset rest" : currentExercise.name,
             exerciseId, supersetId: currentExercise.supersetId,
-            endsAtMs: Date.now() + seconds! * 1000, pausedSeconds: 0,
+            endsAtMs: Date.now() + seconds * 1000, pausedSeconds: 0, totalSeconds: seconds,
           };
         }
         set({

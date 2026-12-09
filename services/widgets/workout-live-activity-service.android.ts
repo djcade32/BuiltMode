@@ -1,7 +1,8 @@
 import { auth } from "@/lib/firebase";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
-import { getWorkoutNotificationModule } from "@/modules/builtmode-workout-notification";
-import type { WorkoutLiveActivityState } from "@/packages/shared/src";
+import { setNativeTimerBell } from "@/services/widgets/native-timer-bell";
+import { getWorkoutNotificationModule, type WorkoutNotificationTimer } from "@/modules/builtmode-workout-notification";
+import type { ActiveWorkoutDraft, ExerciseSet, WorkoutLiveActivityState } from "@/packages/shared/src";
 import { wantsNotifications } from "@/stores/notification-preferences-store";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -18,9 +19,36 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   return result;
 }
 
+function formatSetTarget(set: ExerciseSet, units: string | null | undefined): string | null {
+  if (set.weight != null && set.reps != null) return `${set.weight} ${units ?? "lbs"} × ${set.reps}`;
+  if (set.reps != null) return `${set.reps} reps`;
+  return null;
+}
+
+/**
+ * The rest view, shown instead of the exercise view while a rest or manual
+ * timer runs. Native code switches back to the exercise view when it ends.
+ */
+function getTimerView(workout: ActiveWorkoutDraft, nextText: string): WorkoutNotificationTimer | null {
+  const state = useWorkoutStore.getState();
+  const timer = state.workoutTimer;
+  if (!timer || timer.workoutId !== workout.sessionId || state.isWorkoutComplete) return null;
+  const exercise = workout.exercises[state.currentExerciseIndex];
+  const kindLabel = timer.kind === "rest" ? "Rest" : "Timer";
+  return {
+    timerId: timer.id,
+    endsAtMs: timer.endsAtMs,
+    pausedSeconds: timer.pausedSeconds,
+    totalSeconds: timer.totalSeconds ?? null,
+    title: exercise ? `${kindLabel} · ${exercise.name}` : kindLabel,
+    text: nextText,
+  };
+}
+
 async function dismiss() {
   lastSignature = null;
   timerSnapshot = null;
+  setNativeTimerBell(null);
   await getWorkoutNotificationModule()?.dismiss();
 }
 
@@ -59,10 +87,17 @@ export function reconcileWorkoutNotification(force = false): Promise<void> {
       setId: canComplete ? set.id : null,
       actionLabel: set && setIndex + 1 >= exercise.sets.length ? "Finish Exercise" : "Complete Set",
     };
-    const signature = JSON.stringify(payload);
+    const target = set ? formatSetTarget(set, exercise.units) : null;
+    const nextText = set
+      ? `Next: Set ${setIndex + 1} of ${exercise.sets.length}${target ? ` · ${target}` : ""}`
+      : text;
+    const payloadWithTimer = { ...payload, timer: getTimerView(workout, nextText) };
+    const signature = JSON.stringify(payloadWithTimer);
     if (!force && signature === lastSignature) return;
-    const shown = await getWorkoutNotificationModule()?.show(payload);
+    const shown = await getWorkoutNotificationModule()?.show(payloadWithTimer);
     lastSignature = shown ? signature : null;
+    const timer = payloadWithTimer.timer;
+    setNativeTimerBell(shown && timer?.endsAtMs != null ? timer.timerId : null);
   });
 }
 
@@ -82,3 +117,14 @@ export const workoutLiveActivityService = {
     return enqueue(dismiss);
   },
 };
+
+/*
+ * Starting, adjusting, pausing, skipping, or finishing a timer only changes
+ * the store, so refresh the card whenever the timer changes.
+ */
+useWorkoutStore.subscribe((current, previous) => {
+  if (current.workoutTimer === previous.workoutTimer) return;
+  void reconcileWorkoutNotification().catch((error) => {
+    console.error("Failed to refresh the workout notification timer:", error);
+  });
+});
