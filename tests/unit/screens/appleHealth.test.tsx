@@ -104,8 +104,17 @@ test.each(["account change", "unmount"])("%s during a request cannot save consen
   expect(mockNextScreen).not.toHaveBeenCalled();
 });
 
-test("Android redirects without advancing an extra step or requesting access", () => {
+test("Android offers Health Connect and saves opt-in after authorization", async () => {
   jest.replaceProperty(Platform, "OS", "android");
+  render(<AppleHealth />);
+  expect(mockRedirect).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText("Connect Health Connect"));
+  await waitFor(() => expect(mockNextScreen).toHaveBeenCalledTimes(1));
+  expect(useAppleHealthPreferencesStore.getState().enabledByUid).toEqual({ alice: true });
+});
+
+test("web redirects without advancing an extra step or requesting access", () => {
+  jest.replaceProperty(Platform, "OS", "web");
   render(<AppleHealth />);
   expect(mockRedirect).toHaveBeenCalledWith({ href: "/(protected)/(onboarding)/milestoneSharing" });
   expect(mockNextScreen).not.toHaveBeenCalled();

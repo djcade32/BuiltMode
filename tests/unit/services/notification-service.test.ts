@@ -3,7 +3,7 @@ import { subscribeToNotificationOpens, handleInitialNotification } from "@/servi
 import { onNotificationOpenedApp, getInitialNotification } from "@react-native-firebase/messaging";
 import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
 import Toast from "react-native-toast-message";
-import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification } from "@/services/notification-service";
+import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification, scheduleWorkoutTimerNotification, ensureTimerNotificationChannel } from "@/services/notification-service";
 import * as Notifications from "expo-notifications";
 import { getAuth } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -29,8 +29,11 @@ jest.mock("expo-notifications", () => ({
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
   setNotificationChannelAsync: jest.fn(),
+  deleteNotificationChannelAsync: jest.fn(),
   IosAuthorizationStatus: { PROVISIONAL: 3 },
-  AndroidImportance: { DEFAULT: 3 },
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  AndroidAudioUsage: { ALARM: 4 },
+  AndroidAudioContentType: { SONIFICATION: 4 },
 }));
 jest.mock("react-native-toast-message", () => ({ show: jest.fn(), hide: jest.fn() }));
 
@@ -98,7 +101,7 @@ test("Android creates a channel before asking permission", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValueOnce(undecided).mockResolvedValue(allowed);
   await requestNotificationPermission();
-  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timers", expect.objectContaining({ name: "Workout timers" }));
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timer-alerts", expect.objectContaining({ name: "Workout timers" }));
   expect((Notifications.setNotificationChannelAsync as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
     (Notifications.requestPermissionsAsync as jest.Mock).mock.invocationCallOrder[0],
   );
@@ -218,4 +221,67 @@ test("a milestone notification for a different account is ignored", () => {
   subscribeToNotificationOpens();
   (onNotificationOpenedApp as jest.Mock).mock.calls[0][1]({ data: { type: "milestone_achieved", recipientUid: "bob", milestoneId: "mode_score_90" } });
   expect(usePendingMilestoneNotificationStore.getState().pending).toBeNull();
+});
+
+
+test.each(["manual", "rest"] as const)("schedules %s timers with the appropriate notification", async (kind) => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  jest.spyOn(Date, "now").mockReturnValue(100000);
+  await scheduleWorkoutTimerNotification({ endsAtMs: 160000, kind, label: "Bench Press" });
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+    // The app plays the bell itself, so the banner must stay silent.
+    content: expect.objectContaining({ title: kind === "rest" ? "Rest complete" : "Timer complete", sound: false }),
+    trigger: expect.objectContaining({ seconds: 60, channelId: "workout-timer-alerts" }),
+  }));
+});
+
+test("Android duration timer notifications ring the bell themselves", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  await scheduleDurationTimerExpiredNotification({ secondsUntilExpiration: 5 });
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+    content: expect.objectContaining({ sound: "double_bell.mp3" }),
+  }));
+});
+
+test("Android leaves rest and manual timer bells to the workout card's native countdown", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  expect(await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() + 60000, kind: "rest", label: "Bench Press" })).toBeNull();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+});
+
+test("Android timer channel uses the alarm stream so Silent Mode does not mute it", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await ensureTimerNotificationChannel();
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith("workout-timer-alerts", expect.objectContaining({
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "double_bell.mp3",
+    audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+  }));
+  // The old channel's sound can't be changed, so it is removed.
+  expect(Notifications.deleteNotificationChannelAsync).toHaveBeenCalledWith("workout-timers");
+});
+
+test("iOS has no timer channel to create", async () => {
+  await ensureTimerNotificationChannel();
+  expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+});
+
+test("workout timers respect disabled notifications and never prompt", async () => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", false);
+  expect(await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() + 60000, kind: "manual", label: "Manual" })).toBeNull();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+});
+
+test("does not schedule an alert after its deadline has elapsed", async () => {
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(allowed);
+  useNotificationPreferencesStore.getState().setEnabled("alice", true);
+  expect(await scheduleWorkoutTimerNotification({ endsAtMs: Date.now() - 1000, kind: "rest", label: "Press" })).toBeNull();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
 });

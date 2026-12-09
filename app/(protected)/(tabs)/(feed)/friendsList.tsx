@@ -83,6 +83,7 @@ const FriendsList = () => {
   const [removeFriendUid, setRemoveFriendUid] = useState<string | null>(null);
 
   const isSearching = submittedSearch.trim().length > 0;
+  const hasSearchText = searchQuery.trim().length > 0;
 
   const clearSearch = () => {
     setSubmittedSearch("");
@@ -192,8 +193,8 @@ const FriendsList = () => {
     return () => clearTimeout(timer);
   }, [normalizedSearch]);
 
-  const listHeaderComponent = (
-    <View>
+  const searchHeader = (
+    <View style={styles.searchHeader}>
       <View style={styles.circleHeader}>
         <ThemedText style={styles.sectionTitle}>YOUR CIRCLE</ThemedText>
 
@@ -254,7 +255,7 @@ const FriendsList = () => {
 
         <View style={styles.content}>
           {/* REQUESTS */}
-          <View style={styles.requestsSection}>
+          {!hasSearchText && <View style={styles.requestsSection}>
             <ThemedText style={styles.sectionTitle}>FRIEND REQUESTS</ThemedText>
 
             <IncomingRequestsButton
@@ -266,9 +267,10 @@ const FriendsList = () => {
               onPress={() => handleOpenRequestsSheet("sent")}
               count={sentRequests?.length ?? 0}
             />
-          </View>
+          </View>}
 
           <View style={styles.circleSection}>
+            {searchHeader}
             <FlatList
               keyboardShouldPersistTaps="handled"
               data={friendsError ? [] : friends?.friends ?? []}
@@ -282,7 +284,6 @@ const FriendsList = () => {
                   isPending={isPendingRemoveFriend && removeFriendUid === item.uid}
                 />
               )}
-              ListHeaderComponent={listHeaderComponent}
               ListEmptyComponent={
                 isLoadingFriends ? (
                   <View style={styles.centerState}>
@@ -386,11 +387,16 @@ const styles = StyleSheet.create({
   content: {
     paddingVertical: 16,
     gap: 24,
-    flexGrow: 1,
+    flex: 1,
   },
 
   requestsSection: {
     paddingHorizontal: 24,
+  },
+
+  searchHeader: {
+    paddingHorizontal: 24,
+    backgroundColor: Colors.background.primary,
   },
 
   circleSection: {

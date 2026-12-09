@@ -85,7 +85,14 @@ test("a request failure permits retry or skipping", async () => {
 });
 
 
-test.each(["android", "web"] as const)("%s continues to milestone sharing", (platform) => {
+test.each(["ios", "android"] as const)("%s continues to the health connection step", (platform) => {
+  jest.replaceProperty(Platform, "OS", platform);
+  render(<Notifications />);
+  fireEvent.press(screen.getByText("Not now"));
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/appleHealth");
+});
+
+test.each(["web"] as const)("%s continues to milestone sharing", (platform) => {
   jest.replaceProperty(Platform, "OS", platform);
   render(<Notifications />);
   fireEvent.press(screen.getByText("Not now"));

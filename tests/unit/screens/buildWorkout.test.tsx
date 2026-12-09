@@ -123,6 +123,30 @@ describe("BuildWorkout", () => {
     useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises });
     return exercises;
   };
+  it("configures rest through the menu and clears the display", () => {
+    setupExercises();
+    const view = render(<BuildWorkout />);
+    expect(view.queryByText(/Rest between sets:/)).toBeNull();
+    fireEvent.press(view.getAllByText("Rest Timer")[0]);
+    fireEvent.press(view.getByLabelText("Set rest to 1:30"));
+    fireEvent.press(view.getByText("SAVE REST TIMER"));
+    expect(view.getByText("Rest between sets: 1:30")).toBeTruthy();
+    fireEvent.press(view.getAllByText("Rest Timer")[0]);
+    fireEvent.press(view.getByText("CLEAR REST TIMER"));
+    expect(view.queryByText(/Rest between sets:/)).toBeNull();
+  });
+
+  it("sets rest once at the superset level", () => {
+    setupExercises(true);
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Rest Timer")[0]);
+    expect(view.getByText("Configure rest between rounds.")).toBeTruthy();
+    fireEvent.press(view.getByLabelText("Set rest to 2:00"));
+    fireEvent.press(view.getByText("SAVE REST TIMER"));
+    expect(view.getAllByText("Rest between rounds: 2:00")).toHaveLength(1);
+    expect(view.queryByText(/Rest between sets:/)).toBeNull();
+  });
+
   const savedExercises = () => useWorkoutStore.getState().initialWorkout!.exercises;
 
   it("pairs existing exercises, adds a round to both, and preserves data when separated", () => {

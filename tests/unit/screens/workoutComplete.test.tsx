@@ -1,6 +1,7 @@
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
 import WorkoutComplete from "@/app/(protected)/workoutComplete";
+import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import { useQuery } from "@/hooks/useQuery";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
@@ -39,6 +40,8 @@ jest.mock("expo-router", () => ({
 jest.mock("@/hooks/useQuery", () => ({
   useQuery: jest.fn(),
 }));
+
+jest.mock("@/components/workout/WorkoutMilestoneAnnouncements", () => jest.fn(() => null));
 
 jest.mock("@/services/workout-service", () => ({
   publishCompletedWorkoutToFeed: jest.fn(),
@@ -79,6 +82,10 @@ describe("workoutComplete", () => {
       ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "active",
     } as any });
     const view = render(<WorkoutComplete />);
+    expect((WorkoutMilestoneAnnouncements as jest.Mock).mock.calls[0][0]).toEqual({
+      uid: defaultUser.uid,
+      sessionId: response.sessionId,
+    });
     expect(useAppReviewStore.getState().pending).toBeNull();
     act(() => useWorkoutStore.setState({ activeWorkoutDraft: {
       ...draft, uid: defaultUser.uid, sessionId: response.sessionId, status: "finishing",
@@ -106,6 +113,20 @@ describe("workoutComplete", () => {
       expect(retryAppleHealthExport).toHaveBeenCalledWith(defaultUser.uid, response.sessionId);
       expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
     }
+  });
+  test("shows Health Connect status on Android", () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const response = makeCompleteWorkoutResponse();
+    useUserStore.setState({ user: defaultUser as any });
+    useWorkoutStore.setState({ completeWorkoutResponse: response as any });
+    useAppleHealthExportStore.setState({ jobs: {
+      [appleHealthExportKey(defaultUser.uid, response.sessionId)]: {
+        uid: defaultUser.uid, sessionId: response.sessionId, status: "saved",
+        workout: { syncIdentifier: "s1", activityType: "other", startedAtMs: 1000, completedAtMs: 61000, durationSeconds: 60 },
+      },
+    } });
+    const view = render(<WorkoutComplete />);
+    expect(view.getByText("Saved to Health Connect")).toBeTruthy();
   });
 
   beforeEach(() => {

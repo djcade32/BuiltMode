@@ -435,3 +435,24 @@ export function subscribeToPendingFriendRequestCount(
   );
   return onSnapshot(pendingRequests, (snapshot) => onCount(snapshot.size), onError);
 }
+
+/** Cached friendship records must not grant access to another user's profile. */
+export function subscribeToFriendshipStatus(
+  uid: string,
+  friendUid: string,
+  onStatus: (status: "checking" | "friends" | "unavailable") => void,
+  onError: () => void,
+) {
+  return onSnapshot(
+    doc(db, "users", uid, "friends", friendUid),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onStatus("unavailable");
+      } else {
+        onStatus(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites ? "checking" : "friends");
+      }
+    },
+    onError,
+  );
+}

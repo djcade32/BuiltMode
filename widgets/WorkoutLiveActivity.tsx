@@ -1,14 +1,16 @@
 import { ExerciseUnit } from "@/packages/shared/src";
-import { Button, HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { Button, HStack, Image, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
   background,
   border,
   buttonStyle,
+  clipped,
   controlSize,
   cornerRadius,
   font,
   foregroundStyle,
   frame,
+  labelsHidden,
   multilineTextAlignment,
   padding,
   resizable,
@@ -106,6 +108,21 @@ export type WorkoutLiveActivityProps = {
    */
   isResting: boolean;
   isPaused: boolean;
+
+  /**
+   * The workout's rest or manual timer, or null when none is running.
+   * While one runs, the Live Activity shows the rest view instead of the
+   * exercise view. timerEndsAtMs is null while the timer is paused, and
+   * timerPausedSeconds then holds the frozen remaining time.
+   */
+  timerId: string | null;
+  timerKind: "rest" | "manual" | null;
+  timerEndsAtMs: number | null;
+  timerPausedSeconds: number;
+  /**
+   * Full timer length including adjustments. Null hides the progress bar.
+   */
+  timerTotalSeconds: number | null;
 
   /**
    * Shared App Group URI for the BuiltMode logo.
@@ -216,11 +233,196 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     ? new Date(props.timerStartedAtMs + Math.max(0, props.elapsedSeconds) * 1000)
     : undefined;
 
+  /**
+   * Logo and workout duration, shared by the exercise and rest views.
+   */
+  const header = (
+    <HStack alignment="center">
+      <Image
+        uiImage={props.logoUri}
+        modifiers={[
+          resizable(),
+          widgetAccentedRenderingMode("fullColor"),
+          frame({
+            width: 105,
+            height: 18,
+          }),
+        ]}
+      />
+
+      <Spacer />
+
+      <VStack
+        alignment="trailing"
+        spacing={2}
+        modifiers={[
+          frame({
+            width: 92,
+            alignment: "trailing",
+          }),
+        ]}
+      >
+        <Text
+          modifiers={[
+            font({
+              size: 9,
+              family: "JetBrainsMono-Medium",
+            }),
+            foregroundStyle(mutedColor),
+            multilineTextAlignment("trailing"),
+            frame({
+              width: 92,
+              alignment: "trailing",
+            }),
+          ]}
+        >
+          DURATION
+        </Text>
+
+        <Text
+          timerInterval={{
+            lower: timerLowerDate,
+            upper: timerUpperDate,
+          }}
+          countsDown={false}
+          pauseTime={timerPauseDate}
+          modifiers={[
+            font({
+              design: "monospaced",
+              size: 16,
+              weight: "bold",
+            }),
+            foregroundStyle(props.isPaused ? mutedColor : goldColor),
+            multilineTextAlignment("trailing"),
+            frame({
+              width: 92,
+              alignment: "trailing",
+            }),
+          ]}
+        />
+      </VStack>
+    </HStack>
+  );
+
+  /*
+   * Rest view: replaces the exercise view while a rest or manual timer runs.
+   */
+  const hasTimer = props.timerId !== null && props.timerKind !== null;
+  const isTimerPaused = hasTimer && props.timerEndsAtMs === null;
+  const timerEndsAtMs = props.timerEndsAtMs ?? 0;
+  const timerStatusLabel = isTimerPaused ? "PAUSED" : props.timerKind === "rest" ? "REST" : "TIMER";
+  const timerColor = isTimerPaused ? mutedColor : goldColor;
+  const statusIcon = hasTimer ? "timer" : "figure.strengthtraining.traditional";
+
+  const nextSetLabel =
+    props.isWorkoutComplete || !props.canCompleteCurrentSet
+      ? exerciseTrackerLabel
+      : `NEXT · SET ${displayedSetNumber} OF ${props.totalSets} · ${metricLabel}`;
+
+  // Handled by workout-live-activity-service. Format: action|workoutId|timerId[|seconds].
+  const adjustTimerAction = "builtmode.adjust-timer";
+  const skipTimerAction = "builtmode.skip-timer";
+  const timerTarget = (action: string, ...values: string[]) =>
+    [action, props.workoutId, props.timerId ?? "", ...values].map(encodeURIComponent).join("|");
+
+  /*
+   * iOS draws the countdown and the bar itself, so both keep moving without
+   * app updates. The countdown stops at 0:00 if the app cannot clear it.
+   */
+  const renderCountdown = (size: number, width: number) => {
+    const modifiers = [
+      font({ design: "monospaced", size, weight: "bold" }),
+      foregroundStyle(timerColor),
+      multilineTextAlignment("center"),
+      frame({ width, alignment: "center" }),
+    ];
+
+    return isTimerPaused ? (
+      <Text modifiers={modifiers}>{formatDuration(props.timerPausedSeconds)}</Text>
+    ) : (
+      <Text
+        timerInterval={{ lower: new Date(timerEndsAtMs - 24 * 60 * 60 * 1000), upper: new Date(timerEndsAtMs) }}
+        countsDown
+        modifiers={modifiers}
+      />
+    );
+  };
+
+  /*
+   * A timer-driven ProgressView also draws its own time label under the bar.
+   * Clipping to the top 4pt keeps only the bar.
+   */
+  const progressModifiers = [tint(timerColor), labelsHidden(), frame({ height: 4, alignment: "top" }), clipped()];
+  const totalSeconds = props.timerTotalSeconds ?? 0;
+  const progressBar =
+    totalSeconds <= 0 ? null : isTimerPaused ? (
+      <ProgressView
+        value={Math.min(1, Math.max(0, 1 - props.timerPausedSeconds / totalSeconds))}
+        modifiers={progressModifiers}
+      />
+    ) : (
+      <ProgressView
+        timerInterval={{ lower: new Date(timerEndsAtMs - totalSeconds * 1000), upper: new Date(timerEndsAtMs) }}
+        countsDown={false}
+        modifiers={progressModifiers}
+      />
+    );
+
+  const smallButtonModifiers = [buttonStyle("bordered"), controlSize("mini"), tint(whiteColor)];
+
+  const renderTimerControls = (countdownSize: number) => (
+    <HStack alignment="center" spacing={6}>
+      <Button target={timerTarget(adjustTimerAction, "-15")} label="-15s" modifiers={smallButtonModifiers} />
+      <Spacer />
+      {renderCountdown(countdownSize, 96)}
+      <Spacer />
+      <Button target={timerTarget(adjustTimerAction, "15")} label="+15s" modifiers={smallButtonModifiers} />
+      <Button
+        target={timerTarget(skipTimerAction)}
+        label="SKIP"
+        modifiers={[buttonStyle("borderedProminent"), controlSize("mini"), tint(goldColor)]}
+      />
+    </HStack>
+  );
+
+  const renderTimerSummary = (titleSize: number) => (
+    <VStack alignment="leading" spacing={3}>
+      <HStack alignment="center">
+        <Text modifiers={[font({ size: titleSize, weight: "bold" }), foregroundStyle(whiteColor)]}>{exerciseLabel}</Text>
+        <Spacer />
+        <Text modifiers={[font({ size: 11, family: "JetBrainsMono-Medium" }), foregroundStyle(timerColor)]}>
+          {timerStatusLabel}
+        </Text>
+      </HStack>
+      <Text modifiers={[font({ size: 11, family: "JetBrainsMono-Medium" }), foregroundStyle(mutedColor)]}>
+        {nextSetLabel}
+      </Text>
+    </VStack>
+  );
+
+  const restBanner = (
+    <VStack
+      alignment="leading"
+      spacing={8}
+      modifiers={[
+        padding({ horizontal: 16, vertical: 12 }),
+        background(backgroundColor),
+        border({ color: borderColor, width: 1 }),
+        cornerRadius(18),
+      ]}
+    >
+      {header}
+      {renderTimerSummary(18)}
+      {progressBar}
+      {renderTimerControls(26)}
+    </VStack>
+  );
+
   return {
     /**
      * Lock Screen Live Activity.
      */
-    banner: (
+    banner: hasTimer ? restBanner : (
       <VStack
         alignment="leading"
         spacing={8}
@@ -237,71 +439,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
           cornerRadius(18),
         ]}
       >
-        <HStack alignment="center">
-          <Image
-            uiImage={props.logoUri}
-            modifiers={[
-              resizable(),
-              widgetAccentedRenderingMode("fullColor"),
-              frame({
-                width: 105,
-                height: 18,
-              }),
-            ]}
-          />
-
-          <Spacer />
-
-          <VStack
-            alignment="trailing"
-            spacing={2}
-            modifiers={[
-              frame({
-                width: 92,
-                alignment: "trailing",
-              }),
-            ]}
-          >
-            <Text
-              modifiers={[
-                font({
-                  size: 9,
-                  family: "JetBrainsMono-Medium",
-                }),
-                foregroundStyle(mutedColor),
-                multilineTextAlignment("trailing"),
-                frame({
-                  width: 92,
-                  alignment: "trailing",
-                }),
-              ]}
-            >
-              DURATION
-            </Text>
-
-            <Text
-              timerInterval={{
-                lower: timerLowerDate,
-                upper: timerUpperDate,
-              }}
-              countsDown={false}
-              pauseTime={timerPauseDate}
-              modifiers={[
-                font({
-                  design: "monospaced",
-                  size: 16,
-                  weight: "bold",
-                }),
-                foregroundStyle(props.isPaused ? mutedColor : goldColor),
-                multilineTextAlignment("trailing"),
-                frame({
-                  width: 92,
-                  alignment: "trailing",
-                }),
-              ]}
-            />
-          </VStack>
-        </HStack>
+        {header}
 
         <VStack alignment="leading" spacing={3}>
           <Text
@@ -389,12 +527,12 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island compact leading region.
      */
-    compactLeading: <Image systemName="figure.strengthtraining.traditional" color={goldColor} />,
+    compactLeading: <Image systemName={statusIcon} color={goldColor} />,
 
     /**
      * Dynamic Island compact trailing region.
      */
-    compactTrailing: (
+    compactTrailing: hasTimer ? renderCountdown(12, 44) : (
       <Text
         timerInterval={{
           lower: timerLowerDate,
@@ -416,7 +554,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island minimal region.
      */
-    minimal: <Image systemName="figure.strengthtraining.traditional" color={goldColor} />,
+    minimal: <Image systemName={statusIcon} color={goldColor} />,
 
     /**
      * Dynamic Island expanded leading region.
@@ -488,7 +626,13 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island expanded bottom region.
      */
-    expandedBottom: (
+    expandedBottom: hasTimer ? (
+      <VStack alignment="leading" spacing={6} modifiers={[padding({ all: 8 })]}>
+        {renderTimerSummary(15)}
+        {progressBar}
+        {renderTimerControls(20)}
+      </VStack>
+    ) : (
       <VStack
         alignment="leading"
         spacing={6}

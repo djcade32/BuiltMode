@@ -5,14 +5,16 @@ import {
   getAppleHealthWorkoutAuthorizationStatus,
   requestAppleHealthWorkoutAuthorization,
 } from "@/services/apple-health-service";
+import { getHealthAppName } from "@/services/health-platform";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Alert, AppState, Pressable, StyleSheet, Switch, View } from "react-native";
+import { Alert, AppState, Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 
 export default function AppleHealthSetting({ uid }: { uid: string }) {
+  const appName = getHealthAppName();
   const optedIn = useAppleHealthPreferencesStore((state) => state.enabledByUid[uid] === true);
   const [status, setStatus] = useState<AppleHealthWorkoutAuthorizationStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,18 +72,22 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
         useAppleHealthPreferencesStore.getState().setEnabled(uid, true);
       } else if (result === "denied") {
         Alert.alert(
-          "Apple Health access is off",
-          "Manage BuiltMode’s workout write access in the Health app. After allowing access, return here and turn on Apple Health.",
+          `${appName} access is off`,
+          Platform.OS === "android"
+            ? "Allow BuiltMode to write exercise in Health Connect settings. After allowing access, return here and turn on Health Connect."
+            : "Manage BuiltMode’s workout write access in the Health app. After allowing access, return here and turn on Apple Health.",
         );
       } else if (result === "unavailable") {
         Alert.alert(
-          "Apple Health unavailable",
-          "Apple Health is not available on this device or in this app build.",
+          `${appName} unavailable`,
+          Platform.OS === "android"
+            ? "Health Connect is not installed or needs an update. Install or update it from Google Play, then try again."
+            : "Apple Health is not available on this device or in this app build.",
         );
       }
     } catch {
       if (isCurrentAccount())
-        Alert.alert("Unable to connect Apple Health", "Your connection could not be confirmed. Please try again.");
+        Alert.alert(`Unable to connect ${appName}`, "Your connection could not be confirmed. Please try again.");
     } finally {
       finishChange();
     }
@@ -97,8 +103,8 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
     changing.current = true;
     setBusy(true);
     Alert.alert(
-      "Connect Apple Health?",
-      "Allow BuiltMode to save workouts from this account to this device’s Apple Health, including workout type, time, and duration. Only connect if this account’s workouts belong in your health history. Turning this off later won’t delete saved workouts.",
+      `Connect ${appName}?`,
+      `Allow BuiltMode to save workouts from this account to this device’s ${appName}, including workout type, time, and duration. Only connect if this account’s workouts belong in your health history. Turning this off later won’t delete saved workouts.`,
       [
         { text: "Cancel", style: "cancel", onPress: finishChange },
         { text: "Continue", onPress: enable },
@@ -111,14 +117,14 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
   const disabled = busy || status === null || failed || status === "unavailable" || !uid;
   const subtitle =
     status === null
-      ? "Checking Apple Health access..."
+      ? `Checking ${appName} access...`
       : status === "unavailable"
         ? "Unavailable on this device or app build"
         : status === "denied"
-          ? "Workout access is off in Apple Health"
+          ? `Workout access is off in ${appName}`
           : enabled
             ? "Workout access enabled for this account"
-            : "Connect this account to Apple Health";
+            : `Connect this account to ${appName}`;
 
   return (
     <View style={styles.row}>
@@ -126,7 +132,7 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
         <Ionicons name="heart" size={16} color={Colors.gray} />
       </View>
       <View style={styles.copy}>
-        <ThemedText style={styles.title}>Apple Health</ThemedText>
+        <ThemedText style={styles.title}>{appName}</ThemedText>
         {failed ? (
           <Pressable accessibilityRole="button" onPress={() => void refresh()}>
             <ThemedText style={styles.subtitle}>Unable to check access. Tap to retry.</ThemedText>
@@ -136,7 +142,7 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
         )}
       </View>
       <Switch
-        accessibilityLabel="Apple Health"
+        accessibilityLabel={appName}
         accessibilityState={{ disabled, checked: enabled }}
         value={enabled}
         disabled={disabled}

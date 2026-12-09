@@ -2,7 +2,7 @@ import FriendProfile from "@/app/(protected)/(tabs)/(feed)/(friendProfile)/[id]"
 import BlockedUsers from "@/app/(protected)/(tabs)/(profile)/blockedUsers";
 import { useBlockedUsers } from "@/hooks/social/useBlockedUsers";
 import { useUserFeedInfinite } from "@/hooks/social/useUserFeedInfinite";
-import { blockUser, unblockUser, subscribeToBlockedUsers, getUserFeed } from "@/services/social-service";
+import { blockUser, unblockUser, subscribeToBlockedUsers, subscribeToFriendshipStatus, getUserFeed } from "@/services/social-service";
 import { useUserStore } from "@/stores/user-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
@@ -10,7 +10,7 @@ import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import { Alert } from "react-native";
 
-jest.mock("@/services/social-service", () => ({ blockUser: jest.fn(), unblockUser: jest.fn(), subscribeToBlockedUsers: jest.fn(), getUserFeed: jest.fn(), removeFriend: jest.fn() }));
+jest.mock("@/services/social-service", () => ({ blockUser: jest.fn(), unblockUser: jest.fn(), subscribeToBlockedUsers: jest.fn(), subscribeToFriendshipStatus: jest.fn(), getUserFeed: jest.fn(), removeFriend: jest.fn() }));
 jest.mock("@/services/user-service", () => ({}));
 jest.mock("@/hooks/useQuery", () => ({ useQuery: () => ({ data: { usernameLower: "bob", displayName: "Bob" }, isLoading: false }) }));
 jest.mock("@/hooks/workouts/useUserWorkoutsInfinite", () => ({ useUserWorkoutsInfinite: () => ({ data: { pages: [] }, isLoading: false }) }));
@@ -49,6 +49,11 @@ beforeEach(() => {
     const sub = { uid, next, error, active: true };
     subscriptions.push(sub);
     return () => { sub.active = false; };
+  });
+  // The profile only renders for confirmed friends.
+  (subscribeToFriendshipStatus as jest.Mock).mockImplementation((_uid, _friendUid, onStatus) => {
+    onStatus("friends");
+    return () => {};
   });
   (blockUser as jest.Mock).mockResolvedValue({ status: "blocked" });
   (unblockUser as jest.Mock).mockResolvedValue({ status: "unblocked" });

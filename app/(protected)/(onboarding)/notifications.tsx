@@ -21,7 +21,7 @@ export default function Notifications() {
     if (continued.current) return;
     continued.current = true;
     nextScreen();
-    router.replace(Platform.OS === "ios"
+    router.replace(Platform.OS === "ios" || Platform.OS === "android"
       ? "/(protected)/(onboarding)/appleHealth"
       : "/(protected)/(onboarding)/milestoneSharing");
   };

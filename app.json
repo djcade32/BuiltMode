@@ -2,7 +2,7 @@
   "expo": {
     "name": "BuiltMode",
     "slug": "BuiltMode",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/ios-icon.png",
     "scheme": "builtmode",
@@ -28,12 +28,13 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#0F1113",
-        "foregroundImage": "./assets/images/full_logo.png",
-        "backgroundImage": "./assets/images/full_logo.png",
-        "monochromeImage": "./assets/images/full_logo.png"
+        "foregroundImage": "./assets/images/android-icon.png",
+        "backgroundImage": "./assets/images/android-icon.png",
+        "monochromeImage": "./assets/images/android-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.CAMERA"],
+      "permissions": ["android.permission.CAMERA", "android.permission.SCHEDULE_EXACT_ALARM"],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.RECORD_AUDIO"],
       "googleServicesFile": "./google-services.json",
       "package": "com.djcade32.BuiltMode"
     },
@@ -111,7 +112,7 @@
         {
           "microphonePermission": false,
           "recordAudioAndroid": false,
-          "enableBackgroundPlayback": false,
+          "enableBackgroundPlayback": true,
           "enableBackgroundRecording": false
         }
       ],
@@ -119,7 +120,15 @@
       "@react-native-firebase/messaging",
       "expo-widgets",
       "expo-image",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

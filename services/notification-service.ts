@@ -24,6 +24,33 @@ import Toast from "react-native-toast-message";
 
 type NotificationData = FirebaseMessagingTypes.RemoteMessage["data"];
 
+// Android won't change a channel's sound after creation, so a new sound setup needs a new id.
+const TIMER_CHANNEL_ID = "workout-timer-alerts";
+const LEGACY_TIMER_CHANNEL_ID = "workout-timers";
+
+/**
+ * iOS banners stay silent because the app plays the bell itself (services/timer-audio.ts).
+ * Android rings from the notification, on the alarm stream that Silent Mode does not mute.
+ */
+function getTimerNotificationSound() {
+  return Platform.OS === "android" ? "double_bell.mp3" : false;
+}
+
+/** Creates the Android timer channel. Safe to call repeatedly; does nothing on iOS. */
+export async function ensureTimerNotificationChannel(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await Notifications.setNotificationChannelAsync(TIMER_CHANNEL_ID, {
+    name: "Workout timers",
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "double_bell.mp3",
+    audioAttributes: {
+      usage: Notifications.AndroidAudioUsage.ALARM,
+      contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+    },
+  });
+  await Notifications.deleteNotificationChannelAsync(LEGACY_TIMER_CHANNEL_ID);
+}
+
 function hasNotificationPermission(permission: Notifications.NotificationPermissionsStatus): boolean {
   return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 }
@@ -75,14 +102,8 @@ export async function requestNotificationPermission(): Promise<"enabled" | "deni
   if (!hasNotificationPermission(permission)) {
     if (!permission.canAskAgain) return "settings";
 
-    if (Platform.OS === "android") {
-      // Android needs a channel before requesting notification permission.
-      await Notifications.setNotificationChannelAsync("workout-timers", {
-        name: "Workout timers",
-        importance: Notifications.AndroidImportance.DEFAULT,
-        sound: "double_bell.mp3",
-      });
-    }
+    // Android needs a channel before requesting notification permission.
+    await ensureTimerNotificationChannel();
     permission = await Notifications.requestPermissionsAsync({
       ios: { allowAlert: true, allowBadge: true, allowSound: true },
     });
@@ -247,12 +268,41 @@ export async function scheduleDurationTimerExpiredNotification(input: { secondsU
       content: {
         title: "Round complete",
         body: "Great work!",
-        sound: "double_bell.mp3",
+        sound: getTimerNotificationSound(),
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
         seconds: Math.max(1, input.secondsUntilExpiration),
-        channelId: "workout-timers",
+        channelId: TIMER_CHANNEL_ID,
+      },
+    });
+  });
+}
+
+export async function scheduleWorkoutTimerNotification(input: {
+  endsAtMs: number;
+  kind: "manual" | "rest";
+  label: string;
+}) {
+  // Android's workout card rings the bell itself (WorkoutTimerService), on time even in Doze.
+  if (Platform.OS === "android") return null;
+  const uid = getAuth().currentUser?.uid;
+  if (!uid) return null;
+  return runNotificationOperation(async () => {
+    if (!(await areNotificationsEnabled(uid))) return null;
+    // Permission checks can be slow; schedule against the original deadline.
+    const seconds = Math.ceil((input.endsAtMs - Date.now()) / 1000);
+    if (seconds <= 0) return null;
+    return Notifications.scheduleNotificationAsync({
+      content: {
+        title: input.kind === "rest" ? "Rest complete" : "Timer complete",
+        body: input.kind === "rest" ? `${input.label} · Ready for your next set.` : "Your workout timer has finished.",
+        sound: getTimerNotificationSound(),
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+        channelId: TIMER_CHANNEL_ID,
       },
     });
   });

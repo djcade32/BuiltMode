@@ -64,7 +64,7 @@ const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, on
         <KeyboardAvoidingView
           pointerEvents="box-none"
           style={styles.keyboardAvoidingSheetContainer}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior="padding"
           keyboardVerticalOffset={0}
         >
           <View style={styles.sheet}>
@@ -105,6 +105,7 @@ const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, on
                 <ThemedText style={styles.noteSectionSubtitle}>WORKOUT NOTE</ThemedText>
 
                 <TextInput
+                  autoFocus={Platform.OS === "ios"}
                   value={draftNote}
                   onChangeText={setDraftNote}
                   placeholder="Add the goal for this session, warm-up reminders, pacing notes, or anything you want to remember."
@@ -112,7 +113,6 @@ const WorkoutNoteSheet = ({ visible, workoutName, initialValue = "", onClose, on
                   multiline
                   textAlignVertical="top"
                   style={styles.notesInput}
-                  autoFocus
                 />
               </View>
 

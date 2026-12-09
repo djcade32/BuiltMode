@@ -65,6 +65,8 @@ export const exerciseSchema = z
   .object({
     id: z.string().min(1),
     supersetId: z.string().trim().min(1).optional(),
+    restSeconds: z.number().int().positive().optional(),
+    supersetRestSeconds: z.number().int().positive().optional(),
     name: z.string().min(1),
     metricType: exerciseMetricTypeSchema,
     sets: z.array(exerciseSetSchema),

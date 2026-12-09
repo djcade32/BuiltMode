@@ -1,3 +1,4 @@
+import WorkoutNotificationLifecycle from "@/components/system/WorkoutNotificationLifecycle";
 import AppUpdateGate from "@/components/system/AppUpdateGate";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
@@ -19,10 +20,12 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 
 import { ThemedText } from "@/components/themed-text";
+import { configureTimerAudio, watchTimerAudio } from "@/services/timer-audio";
+import { ensureTimerNotificationChannel } from "@/services/notification-service";
 import "@/lib/intl-polyfills";
 import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
-import { FontAwesome5, Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { FontAwesome5, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useEffect, useState } from "react";
 import { TouchableOpacity, View } from "react-native";
 import { TourGuideOverlay, TourGuideProvider } from "@wrack/react-native-tour-guide";
 import "react-native-get-random-values";
@@ -36,7 +39,7 @@ const toastConfig = {
     Overwrite 'success' type,
     by modifying the existing `BaseToast` component
   */
-  success: (props: BaseToastProps & { props: { action?: () => void; actionText?: string } }) => (
+  success: (props: BaseToastProps & { props: { action?: () => void; actionText?: string; icon?: "timer" } }) => (
     <View
       style={{
         backgroundColor: Colors.background.secondary,
@@ -56,7 +59,11 @@ const toastConfig = {
     >
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <View style={{ justifyContent: "center", alignItems: "center", paddingHorizontal: 10 }}>
-          <Ionicons name="checkmark-circle" size={24} color={Colors.accent.primary} />
+          {props.props?.icon === "timer" ? (
+            <MaterialCommunityIcons name="timer-outline" size={24} color={Colors.accent.primary} />
+          ) : (
+            <Ionicons name="checkmark-circle" size={24} color={Colors.accent.primary} />
+          )}
         </View>
 
         <ThemedText
@@ -145,11 +152,19 @@ export default function RootLayout() {
     ArchivoBlack_400Regular,
   });
 
+  // Timer bells must ring on Silent Mode and while the app is backgrounded or locked.
+  useEffect(() => {
+    void configureTimerAudio();
+    void ensureTimerNotificationChannel().catch((error) => console.warn("Unable to create timer notification channel", error));
+    return watchTimerAudio();
+  }, []);
+
   if (!fontsLoaded) {
     return null;
   }
   return (
     <KeyboardProvider preload={false}>
+    <WorkoutNotificationLifecycle />
     <ThemeProvider value={DarkTheme}>
       <QueryClientProvider client={queryClient}>
         <TourGuideProvider>
