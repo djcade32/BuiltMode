@@ -33,6 +33,8 @@ export type WorkoutTimer = {
   label: string;
   endsAtMs: number | null;
   pausedSeconds: number;
+  /** Full length including adjustments, for progress bars. Missing on timers saved by older versions. */
+  totalSeconds?: number;
   exerciseId?: string;
   supersetId?: string;
   notificationId?: string | null;
