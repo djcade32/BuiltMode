@@ -5,10 +5,12 @@ import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { cancelDurationTimerNotification, scheduleWorkoutTimerNotification } from "@/services/notification-service";
 import { playTimerBell } from "@/services/timer-audio";
+import { ringsTimerBellNatively } from "@/services/widgets/native-timer-bell";
 import { makeActiveWorkoutDraft } from "../../test-utils/workout-fixtures";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
 jest.mock("@/services/timer-audio", () => ({ playTimerBell: jest.fn() }));
+jest.mock("@/services/widgets/native-timer-bell", () => ({ ringsTimerBellNatively: jest.fn(() => false) }));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn().mockResolvedValue(undefined), NotificationFeedbackType: { Success: "success" } }));
 jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 jest.mock("@/services/notification-service", () => ({
@@ -42,6 +44,16 @@ it("expires once in the foreground with feedback", async () => {
   expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "Timer complete", props: { icon: "timer" } }));
   await act(async () => { jest.advanceTimersByTime(2000); });
   expect(playTimerBell).toHaveBeenCalledTimes(1);
+  view.unmount();
+});
+
+it("leaves the bell to the Android workout card when it is counting the timer down", async () => {
+  jest.mocked(ringsTimerBellNatively).mockReturnValueOnce(true);
+  store().startManualTimer(1);
+  const view = renderHook(useWorkoutTimer);
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(store().workoutTimer).toBeNull();
+  expect(playTimerBell).not.toHaveBeenCalled();
   view.unmount();
 });
 

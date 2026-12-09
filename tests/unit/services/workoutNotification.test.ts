@@ -4,10 +4,10 @@ import { useUserStore } from "@/stores/user-store";
 import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
 import { makeActiveWorkoutDraft, makeExercise } from "../../test-utils/workout-fixtures";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
-import { completeSetFromNotification } from "@/services/workout-notification-task";
+import { completeSetFromNotification, controlTimerFromNotification } from "@/services/workout-notification-task";
 import { reconcileWorkoutNotification, workoutLiveActivityService } from "@/services/widgets/workout-live-activity-service.android";
+import { ringsTimerBellNatively } from "@/services/widgets/native-timer-bell";
 import { auth } from "@/lib/firebase";
-import { scheduleWorkoutTimerNotification } from "@/services/notification-service";
 
 const mockShow = jest.fn().mockResolvedValue(true);
 const mockDismiss = jest.fn().mockResolvedValue(undefined);
@@ -21,8 +21,6 @@ jest.mock("@/services/template-service", () => ({ saveAsTemplate: jest.fn() }));
 jest.mock("@/services/workout-service", () => ({ createCompleteWorkout: jest.fn() }));
 jest.mock("@/services/notification-service", () => ({
   cancelDurationTimerNotification: jest.fn().mockResolvedValue(undefined),
-  ensureTimerNotificationChannel: jest.fn().mockResolvedValue(undefined),
-  scheduleWorkoutTimerNotification: jest.fn().mockResolvedValue("alarm-1"),
 }));
 let session = 0;
 function action(exerciseId = "a", setId = "a1") {
@@ -104,13 +102,64 @@ test("ending invalidates pending sync and prevents resurrection of the ended wor
   expect(mockDismiss).toHaveBeenCalled();
 });
 
-test("schedules configured rest after a headless set completion", async () => {
+function startRest() {
   const workout = useWorkoutStore.getState().activeWorkoutDraft!;
   useWorkoutStore.setState({ activeWorkoutDraft: { ...workout, exercises: [makeExercise({ id: "a", restSeconds: 60,
     sets: [{ id: "a1", reps: 8 }, { id: "a2", reps: 8 }] })] } });
-  await completeSetFromNotification(action());
-  expect(scheduleWorkoutTimerNotification).toHaveBeenCalledWith(expect.objectContaining({ kind: "rest" }));
-  expect(useWorkoutStore.getState().workoutTimer?.notificationId).toBe("alarm-1");
+  return completeSetFromNotification(action());
+}
+function timerTap(timerAction: string, extra: object = {}) {
+  const timer = useWorkoutStore.getState().workoutTimer!;
+  return controlTimerFromNotification({ action: timerAction, uid: "user-1", workoutId: timer.workoutId, timerId: timer.id, ...extra });
+}
+
+test("a headless set completion shows the rest view, whose native countdown rings the bell", async () => {
+  await startRest();
+  const timer = useWorkoutStore.getState().workoutTimer!;
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({
+    setId: "a2",
+    timer: { timerId: timer.id, endsAtMs: timer.endsAtMs, pausedSeconds: 0, totalSeconds: 60,
+      title: "Rest · Bench Press", text: "Next: Set 2 of 2 · 8 reps" },
+  }));
+  expect(ringsTimerBellNatively(timer.id)).toBe(true);
+});
+
+test("the app rings the bell itself when the card could not be shown", async () => {
+  mockShow.mockResolvedValue(false);
+  await startRest();
+  expect(ringsTimerBellNatively(useWorkoutStore.getState().workoutTimer!.id)).toBe(false);
+});
+
+test("timer changes refresh the card, and a stopped timer returns to the exercise view", async () => {
+  await startRest();
+  const timerId = useWorkoutStore.getState().workoutTimer!.id;
+  useWorkoutStore.getState().pauseWorkoutTimer();
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ timer: expect.objectContaining({ endsAtMs: null, pausedSeconds: 60 }) }));
+  // A paused timer cannot end, so nothing rings it.
+  expect(ringsTimerBellNatively(timerId)).toBe(false);
+  useWorkoutStore.getState().stopWorkoutTimer();
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ setId: "a2", timer: null }));
+});
+
+test("rest view taps adjust and skip only the timer they were drawn for", async () => {
+  await startRest();
+  const endsAtMs = useWorkoutStore.getState().workoutTimer!.endsAtMs!;
+  await timerTap("adjust-timer", { seconds: "15" });
+  expect(useWorkoutStore.getState().workoutTimer!.endsAtMs).toBe(endsAtMs + 15000);
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ timer: expect.objectContaining({ endsAtMs: endsAtMs + 15000 }) }));
+  await timerTap("adjust-timer", { seconds: "-15" });
+  expect(useWorkoutStore.getState().workoutTimer!.endsAtMs).toBe(endsAtMs);
+
+  await timerTap("adjust-timer", { seconds: "600" });
+  await timerTap("adjust-timer", { seconds: "15", timerId: "an-older-timer" });
+  await timerTap("skip-timer", { uid: "someone-else" });
+  expect(useWorkoutStore.getState().workoutTimer!.endsAtMs).toBe(endsAtMs);
+
+  await timerTap("skip-timer");
+  expect(useWorkoutStore.getState().workoutTimer).toBeNull();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ timer: null }));
 });
 
 test("recovers after a failed native update", async () => {
