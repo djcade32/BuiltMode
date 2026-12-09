@@ -1,6 +1,6 @@
 {
   "name": "builtmode",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "beta.0.1.0",
   "scripts": {
     "start": "expo start",
