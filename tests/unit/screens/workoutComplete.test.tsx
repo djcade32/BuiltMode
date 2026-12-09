@@ -114,6 +114,20 @@ describe("workoutComplete", () => {
       expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
     }
   });
+  test("shows Health Connect status on Android", () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const response = makeCompleteWorkoutResponse();
+    useUserStore.setState({ user: defaultUser as any });
+    useWorkoutStore.setState({ completeWorkoutResponse: response as any });
+    useAppleHealthExportStore.setState({ jobs: {
+      [appleHealthExportKey(defaultUser.uid, response.sessionId)]: {
+        uid: defaultUser.uid, sessionId: response.sessionId, status: "saved",
+        workout: { syncIdentifier: "s1", activityType: "other", startedAtMs: 1000, completedAtMs: 61000, durationSeconds: 60 },
+      },
+    } });
+    const view = render(<WorkoutComplete />);
+    expect(view.getByText("Saved to Health Connect")).toBeTruthy();
+  });
 
   beforeEach(() => {
     resetWorkoutStore();

@@ -16,6 +16,7 @@ import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
 import { ExerciseMetricType } from "@/packages/shared/src";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
+import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import { fetchUserStats } from "@/services/user-service";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
@@ -234,19 +235,19 @@ const WorkoutComplete = () => {
           {user?.uid && activeWorkoutDraft?.uid === user.uid && canShareWorkout && (
             <WorkoutMilestoneAnnouncements uid={user.uid} sessionId={completeWorkoutResponse.sessionId} />
           )}
-          {Platform.OS === "ios" && healthExport ? (
+          {isHealthExportPlatform() && healthExport ? (
             <View style={{ alignItems: "center", gap: 8 }}>
               <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>
                 {healthExport.status === "saved"
-                  ? "Saved to Apple Health"
+                  ? `Saved to ${getHealthAppName()}`
                   : healthExport.status === "pending" || healthExport.status === "saving"
-                    ? "Saving to Apple Health..."
-                    : (healthExport.message ?? "Apple Health export needs attention.")}
+                    ? `Saving to ${getHealthAppName()}...`
+                    : (healthExport.message ?? `${getHealthAppName()} export needs attention.`)}
               </ThemedText>
               {healthExport.status === "failed" || healthExport.status === "blocked" ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Retry Apple Health export"
+                  accessibilityLabel={`Retry ${getHealthAppName()} export`}
                   onPress={() => retryAppleHealthExport(user.uid, completeWorkoutResponse.sessionId)}
                 >
                   <ThemedText style={{ color: Colors.accent.primary, padding: 12 }}>Retry</ThemedText>

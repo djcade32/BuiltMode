@@ -3,6 +3,7 @@ import { nativeApplicationVersion } from "expo-application";
 import { getUpdateStatus, parseVersionPolicy } from "@/lib/app-version";
 import { getVersionPlatform, useAppVersionStore } from "@/stores/app-version-store";
 import AppleHealthSetting from "@/components/settings/AppleHealthSetting";
+import { isHealthExportPlatform } from "@/services/health-platform";
 import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
@@ -512,7 +513,7 @@ const Settings = () => {
             <View style={styles.separator} />
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />
-            {Platform.OS === "ios" ? (
+            {isHealthExportPlatform() ? (
               <>
                 <AppleHealthSetting key={uid} uid={uid} />
                 <View style={styles.separator} />

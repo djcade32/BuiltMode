@@ -1,10 +1,16 @@
 import type { AppleHealthWorkoutInput } from "@/modules/builtmode-healthkit";
-import { AppleHealthWorkoutAuthorizationStatus, getBuiltModeHealthKitModule } from "@/modules/builtmode-healthkit";
+import { getBuiltModeHealthConnectModule } from "@/modules/builtmode-health-connect";
+import {
+  AppleHealthWorkoutAuthorizationStatus,
+  BuiltModeHealthKitModule,
+  getBuiltModeHealthKitModule,
+} from "@/modules/builtmode-healthkit";
 import {
   AppleHealthExportJob,
   appleHealthExportKey,
   useAppleHealthExportStore,
 } from "@/stores/apple-health-export-store";
+import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import type { ActiveWorkoutDraft } from "@builtmode/shared/types/workout";
 import { getAuth } from "firebase/auth";
@@ -12,17 +18,22 @@ import { Platform } from "react-native";
 
 export type { AppleHealthWorkoutAuthorizationStatus } from "@/modules/builtmode-healthkit";
 
+// Both native modules share one interface, so the rest of this file works on either platform.
+function getHealthModule(): BuiltModeHealthKitModule | null {
+  return Platform.OS === "android" ? getBuiltModeHealthConnectModule() : getBuiltModeHealthKitModule();
+}
+
 export async function getAppleHealthWorkoutAuthorizationStatus(): Promise<AppleHealthWorkoutAuthorizationStatus> {
-  const healthKit = getBuiltModeHealthKitModule();
+  const healthKit = getHealthModule();
   if (!healthKit?.isAvailable()) return "unavailable";
   return healthKit.getWorkoutAuthorizationStatus();
 }
 
 let authorizationRequest: Promise<AppleHealthWorkoutAuthorizationStatus> | null = null;
 
-// Call only after the user explicitly chooses to connect Apple Health.
+// Call only after the user explicitly chooses to connect the health app.
 export async function requestAppleHealthWorkoutAuthorization(): Promise<AppleHealthWorkoutAuthorizationStatus> {
-  const healthKit = getBuiltModeHealthKitModule();
+  const healthKit = getHealthModule();
   if (!healthKit?.isAvailable()) return "unavailable";
   if (authorizationRequest) return authorizationRequest;
 
@@ -55,7 +66,7 @@ export function queueCompletedWorkoutForAppleHealth(
   completedAtMs: number,
 ): void {
   if (
-    Platform.OS !== "ios" ||
+    !isHealthExportPlatform() ||
     getAuth().currentUser?.uid !== draft.uid ||
     useAppleHealthPreferencesStore.getState().enabledByUid[draft.uid] !== true
   )
@@ -108,13 +119,13 @@ async function processPendingExports(uid: string): Promise<void> {
       useAppleHealthExportStore.getState().update(key, { status, message });
     try {
       if (useAppleHealthPreferencesStore.getState().enabledByUid[uid] !== true) {
-        update("blocked", "Apple Health is off for this account.");
+        update("blocked", `${getHealthAppName()} is off for this account.`);
         continue;
       }
       update("saving");
-      const healthKit = getBuiltModeHealthKitModule();
+      const healthKit = getHealthModule();
       if (!healthKit?.isAvailable() || typeof healthKit.saveWorkout !== "function") {
-        update("blocked", "Apple Health export is unavailable in this app build.");
+        update("blocked", `${getHealthAppName()} export is unavailable on this device or app build.`);
         continue;
       }
       const permission = await healthKit.getWorkoutAuthorizationStatus();
@@ -123,11 +134,11 @@ async function processPendingExports(uid: string): Promise<void> {
         getAuth().currentUser?.uid !== uid ||
         useAppleHealthPreferencesStore.getState().enabledByUid[uid] !== true
       ) {
-        update("blocked", "Apple Health export is paused.");
+        update("blocked", `${getHealthAppName()} export is paused.`);
         return;
       }
       if (permission !== "authorized") {
-        update("blocked", "Allow workout access in Apple Health to export this workout.");
+        update("blocked", `Allow workout access in ${getHealthAppName()} to export this workout.`);
         continue;
       }
       const { startedAtMs, completedAtMs, durationSeconds } = job.workout;
@@ -144,7 +155,7 @@ async function processPendingExports(uid: string): Promise<void> {
       await healthKit.saveWorkout(job.workout);
       update("saved");
     } catch {
-      update("failed", "Couldn’t save to Apple Health. Your BuiltMode workout is saved.");
+      update("failed", `Couldn’t save to ${getHealthAppName()}. Your BuiltMode workout is saved.`);
     }
   }
 }
