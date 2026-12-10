@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXERCISE_ID_PATTERN } from "../utils/exerciseRecords.js";
 import { normalizeExerciseUnits } from "../utils/exerciseUnits.js";
 import { getSupersetValidationIssues } from "../utils/supersets.js";
 import { firestoreTimestampSchema } from "./firestore.js";
@@ -26,6 +27,15 @@ export const exerciseMetricTypeSchema = z.enum([
   "calories",
   "time",
 ]);
+
+export const recordTypeSchema = z.enum(["maxWeight", "bestSet", "maxReps", "longestDuration", "longestDistance"]);
+
+/** A PR set by the workout being completed, so the app can celebrate it. */
+export const newExerciseRecordSchema = z.object({
+  exerciseId: z.string().min(1),
+  name: z.string().min(1),
+  recordType: recordTypeSchema,
+});
 
 export const weightUnitSchema = z.enum(["lbs", "kg"]);
 
@@ -64,6 +74,7 @@ export const exerciseSetSchema = z.object({
 export const exerciseSchema = z
   .object({
     id: z.string().min(1),
+    exerciseId: z.string().regex(EXERCISE_ID_PATTERN).optional(),
     supersetId: z.string().trim().min(1).optional(),
     restSeconds: z.number().int().positive().optional(),
     supersetRestSeconds: z.number().int().positive().optional(),
@@ -116,6 +127,7 @@ export const completeWorkoutResponseSchema = z
     localDate: z.string().min(1),
     photoUrl: z.string().url().max(500).nullable(),
     respectCount: z.number().int().nonnegative(),
+    newRecords: z.array(newExerciseRecordSchema),
   })
   .merge(workoutTimezoneFieldsSchema);
 
@@ -158,6 +170,7 @@ export type ExerciseSet = z.infer<typeof exerciseSetSchema>;
 export type Exercise = z.infer<typeof exerciseSchema>;
 export type ActiveWorkoutDraft = z.infer<typeof activeWorkoutDraftSchema>;
 export type CompleteWorkoutRequest = z.infer<typeof completeWorkoutRequestSchema>;
+export type NewExerciseRecord = z.infer<typeof newExerciseRecordSchema>;
 export type CompleteWorkoutResponse = z.infer<typeof completeWorkoutResponseSchema>;
 export type EditWorkoutMetadataRequest = z.infer<typeof editWorkoutMetadataRequestSchema>;
 export type EditWorkoutMetadataResponse = z.infer<typeof editWorkoutMetadataResponseSchema>;

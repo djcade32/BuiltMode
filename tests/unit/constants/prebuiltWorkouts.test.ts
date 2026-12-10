@@ -10,9 +10,9 @@ beforeEach(() => {
 });
 
 test.each(PREBUILT_WORKOUTS)("every exercise in $workoutName exists in the exercise library", (workout) => {
-  const libraryNames = new Set(EXERCISES.map((exercise) => exercise.name));
+  const libraryIds = new Set(EXERCISES.map((exercise) => exercise.id));
   for (const exercise of workout.exercises) {
-    expect(libraryNames).toContain(exercise.name);
+    expect(libraryIds).toContain(exercise.exerciseId);
   }
 });
 
@@ -21,6 +21,7 @@ test("builds builder-ready exercises with prefilled reps and library metric type
   const [benchPress] = buildPrebuiltWorkoutExercises(upperBody);
 
   expect(benchPress.name).toBe("Bench Press");
+  expect(benchPress.exerciseId).toBe("bench-press");
   expect(benchPress.metricType).toBe("weight_reps");
   expect(benchPress.units).toBe("lbs");
   expect(benchPress.sets).toHaveLength(4);

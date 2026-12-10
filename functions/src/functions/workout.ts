@@ -11,9 +11,10 @@ import {
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
-import { Timestamp } from "firebase-admin/firestore";
+import { Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
 import { MODE_SCORE_VERSION } from "../constants/modeScore.js";
+import { getWorkoutExerciseIds, prepareExerciseStats } from "../firestore/exerciseStats.js";
 import { updateLeaderboardEntry } from "../firestore/leaderboard.js";
 import {
   createUserMonthAggregates,
@@ -74,7 +75,44 @@ const getWorkoutTimezoneFields = (completedAt: Date, workoutTimezone: string) =>
   };
 };
 
-/** 
+/**
+ * Rebuilds the completion response for a workout that is already saved, without
+ * writing anything. Used when the app retries a completion so nothing is counted twice.
+ * The score change and new PRs are not stored, so they come back as 0 and [].
+ */
+const getSavedCompletionResponse = async (
+  tx: Transaction,
+  uid: string,
+  savedWorkout: Workout & Partial<PublishableWorkoutFields> & { respectCount?: number },
+): Promise<CompleteWorkoutResponse> => {
+  const weekAggregate = await getUserWeekAggregate(tx, uid, savedWorkout.weekId);
+
+  return {
+    sessionId: savedWorkout.sessionId,
+    weekId: savedWorkout.weekId,
+    activeDaysThisWeek: weekAggregate.get("activeDaysThisWeek") ?? 0,
+    weeklyTargetDays: weekAggregate.get("weeklyTargetDays") ?? 0,
+    isOfficialWeek: weekAggregate.get("isOfficialWeek") ?? false,
+    modeScore: weekAggregate.get("modeScore") ?? null,
+    streakWeeks: weekAggregate.get("streakWeeks") ?? 0,
+    modeScoreDifference: 0,
+    lockedAt: dayjs(savedWorkout.lockedAt.toDate()).tz(savedWorkout.workoutTimezone).format(),
+    localDate: savedWorkout.localDate,
+    workoutTimezone: savedWorkout.workoutTimezone,
+    workoutLocalDate: savedWorkout.workoutLocalDate,
+    workoutLocalTime: savedWorkout.workoutLocalTime,
+    workoutLocalDateTimeISO: savedWorkout.workoutLocalDateTimeISO,
+    workoutLocalDisplayDate: savedWorkout.workoutLocalDisplayDate,
+    workoutLocalDisplayTime: savedWorkout.workoutLocalDisplayTime,
+    workoutUtcOffsetMinutes: savedWorkout.workoutUtcOffsetMinutes,
+    photoUrl: savedWorkout.photoUrl ?? null,
+    caption: savedWorkout.caption ?? null,
+    respectCount: savedWorkout.respectCount ?? 0,
+    newRecords: [],
+  } as CompleteWorkoutResponse;
+};
+
+/**
   Completes workout.
 
   Updates the following Firestore documents:
@@ -82,6 +120,9 @@ const getWorkoutTimezoneFields = (completedAt: Date, workoutTimezone: string) =>
   - `userWeekDays/{uid}_{weekId}/days/{localDateKey}`
   - `userWeekAggregates/{uid}_{weekId}`
   - `leaderboardEntries/{uid}`
+
+  Safe to retry: completing an already-saved session returns its saved result
+  without counting it again. Another user's session ID is rejected.
 
   Feed publishing is intentionally not done here. The completed workout is saved
   as `pending_publish`, then the Workout Complete screen can call
@@ -98,6 +139,14 @@ export async function handleCompleteWorkout(
   const { sessionId, workoutType, notes, exercises, name, duration } = workout;
 
   const result = await db.runTransaction(async (tx) => {
+    const savedWorkout = await tx.get(db.collection("workouts").doc(sessionId));
+    if (savedWorkout.exists) {
+      if (savedWorkout.get("uid") !== uid) {
+        throw new HttpsError("already-exists", "This workout has already been saved.");
+      }
+      return getSavedCompletionResponse(tx, uid, savedWorkout.data() as Workout);
+    }
+
     const user = await getUserByUid(tx, uid);
     // Refresh on transaction retries so a concurrent timezone switch cannot send this workout backward.
     const now = Timestamp.now();
@@ -228,6 +277,7 @@ export async function handleCompleteWorkout(
     const workoutDoc: Workout & PublishableWorkoutFields = {
       sessionId,
       exercises,
+      exerciseIds: getWorkoutExerciseIds(exercises),
       workoutType: workoutType ?? "other",
       notes: notes ?? "",
       photoUrl: null,
@@ -320,8 +370,10 @@ export async function handleCompleteWorkout(
         uid, weekId, score: modeScore, previousScore: userStats.modeScore ?? 0,
         scoreVersion: MODE_SCORE_VERSION, achievedAt: now.toMillis(), now, sessionId,
       }) : () => {};
+    const exerciseStats = await prepareExerciseStats(tx, { uid, sessionId, completedAt: now, exercises });
     writeActivityMilestone();
     writeScoreMilestone();
+    exerciseStats.write();
     createCompleteWorkout(tx, workoutDoc);
     createDayMarker(tx, dayMarkerDoc);
     createUserWeekAggregate(tx, uid, weekId, userWeekAggregateDoc);
@@ -349,6 +401,7 @@ export async function handleCompleteWorkout(
       photoUrl: null,
       caption: null,
       respectCount: 0,
+      newRecords: exerciseStats.newRecords,
     } as CompleteWorkoutResponse;
   });
 

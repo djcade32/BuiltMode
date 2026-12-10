@@ -5,7 +5,7 @@ import { ThemedText } from "@/components/themed-text";
 import { EXERCISES_GROUPED } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
-import { Exercise, ExerciseMetricType, ExerciseType, ExerciseUnit } from "@builtmode/shared";
+import { Exercise, ExerciseMetricType, ExerciseType, ExerciseUnit, toCustomExerciseId } from "@builtmode/shared";
 import { Entypo, MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -28,7 +28,14 @@ import ThemedButton from "../ui/ThemedButton";
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
 const METRICS = ["Weight + Reps", "Reps Only", "Duration", "Distance"];
 
-type ExerciseOption = { name: string; type: ExerciseType; metricType: ExerciseMetricType };
+type ExerciseOption = {
+  name: string;
+  type: ExerciseType;
+  metricType: ExerciseMetricType;
+  /** Missing only for a custom exercise added without saving it. */
+  exerciseId?: string;
+  isSaved?: boolean;
+};
 
 // The same name can legitimately use a different category or metric.
 const getOptionKey = (option: ExerciseOption) =>
@@ -65,10 +72,13 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
   const filteredExerciseGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return SECTION_TITLES.map((title) => {
-      const builtIn: ExerciseOption[] = [...(EXERCISES_GROUPED[title] ?? [])]
+      const builtIn: ExerciseOption[] = (EXERCISES_GROUPED[title] ?? [])
+        .map(({ id, name, type, metricType }) => ({ name, type, metricType, exerciseId: id }))
         .sort((a, b) => a.name.localeCompare(b.name));
       const builtInKeys = new Set(builtIn.map(getOptionKey));
-      const custom = savedExercises.filter((exercise) => exercise.type === title && !builtInKeys.has(getOptionKey(exercise)))
+      const custom: ExerciseOption[] = savedExercises
+        .filter((exercise) => exercise.type === title && !builtInKeys.has(getOptionKey(exercise)))
+        .map(({ id, name, type, metricType }) => ({ name, type, metricType, exerciseId: toCustomExerciseId(id), isSaved: true }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
         title: title.toUpperCase(),
@@ -90,7 +100,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
   };
 
   const buildExerciseObject = (item: ExerciseOption) => {
-    const { name, metricType } = item;
+    const { name, metricType, exerciseId } = item;
     const id = `${uuidv4()}-exercise`;
     let units: ExerciseUnit | null = null;
     if (metricType === "distance") {
@@ -101,6 +111,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
 
     const exercise: Exercise = {
       id,
+      ...(exerciseId ? { exerciseId } : {}),
       name,
       metricType,
       units,
@@ -155,8 +166,8 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
     savingRef.current = true;
     setIsSaving(true);
     try {
-      await save(option);
-      if (isCurrent()) handleAdd(option);
+      const saved = await save(option);
+      if (isCurrent()) handleAdd({ ...option, exerciseId: toCustomExerciseId(saved.id) });
     } catch {
       if (isCurrent()) {
         Alert.alert("Unable to save exercise", "Try again, or add it to this workout without saving it for reuse.", [
@@ -350,7 +361,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
                       >
                         <View style={{ flex: 1 }}>
                           <ThemedText>{item.name}</ThemedText>
-                          {"id" in item ? (
+                          {item.isSaved ? (
                             <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
                               {`Saved • ${item.metricType === "weight_reps" ? "Weight + Reps" : item.metricType === "reps_only" ? "Reps Only" : firstLetterToUpperCase(item.metricType)}`}
                             </ThemedText>
