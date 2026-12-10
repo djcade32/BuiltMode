@@ -1,6 +1,7 @@
 import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { sanitizeDecimalInput } from "@/lib/utils/decimalInput";
 import { Exercise, ExerciseSet } from "@/packages/shared/src";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
@@ -77,6 +78,13 @@ const WeightAndRepsSetItem = ({
     weight: false,
     reps: false,
   });
+
+  // What the user typed, so in-progress text like "42." stays on screen while the saved weight is 42.
+  const [weightText, setWeightText] = useState(set.weight?.toString() ?? "0");
+
+  // If the saved weight changed elsewhere (such as filling down from the set above), show that instead.
+  const weightInputValue =
+    Number(weightText || 0) === Number(set.weight ?? 0) ? weightText : (set.weight?.toString() ?? "0");
 
   const hasMetricBeenTouched = (metric: CascadingMetric) => {
     return (
@@ -178,7 +186,9 @@ const WeightAndRepsSetItem = ({
   };
 
   const handleEditWeight = (weight: string) => {
-    handleEditMetric("weight", weight);
+    const cleanWeight = sanitizeDecimalInput(weight);
+    setWeightText(cleanWeight);
+    handleEditMetric("weight", cleanWeight);
   };
 
   const handleEditReps = (reps: string) => {
@@ -229,12 +239,12 @@ const WeightAndRepsSetItem = ({
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
-          value={set.weight?.toString() ?? "0"}
+          value={weightInputValue}
           onChangeText={handleEditWeight}
           postText={exercise.units ?? "lbs"}
           postTextStyle={{ color: Colors.icon, fontSize: 12 }}
-          containerStyle={{ ...styles.setInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
-          keyboardType="number-pad"
+          containerStyle={{ ...styles.setInput, ...styles.weightInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
+          keyboardType="decimal-pad"
           onBlur={onBlur}
           onFocus={onFocus}
           autoFocus={autoFocus}
@@ -324,6 +334,10 @@ const styles = StyleSheet.create({
     width: 85,
     gap: 2,
     paddingHorizontal: 8,
+  },
+  // A little wider than reps so decimal weights like 137.5 fit without being cut off.
+  weightInput: {
+    width: 92,
   },
   checkmarkIconContainer: {
     width: 20,
