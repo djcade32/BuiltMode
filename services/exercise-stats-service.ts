@@ -65,3 +65,31 @@ export const getExerciseWorkouts = async ({
     hasMore,
   };
 };
+
+type StatsCursor = QueryDocumentSnapshot<DocumentData>;
+
+/** Every exercise the user has logged, most recently trained first. */
+export const getExerciseStatsList = async ({
+  pageParam,
+  params,
+  limit: pageSize,
+}: {
+  pageParam?: StatsCursor | null;
+  params: { uid: string };
+  limit: number;
+}): Promise<InfinitePage<ExerciseStats, StatsCursor>> => {
+  const snapshot = await getDocs(
+    query(
+      collection(db, "users", params.uid, "exerciseStats"),
+      orderBy("lastPerformedAt", "desc"),
+      ...(pageParam ? [startAfter(pageParam)] : []),
+      limit(pageSize),
+    ),
+  );
+  const hasMore = snapshot.docs.length === pageSize;
+  return {
+    items: snapshot.docs.map((stats) => stats.data() as ExerciseStats),
+    nextCursor: hasMore ? snapshot.docs[snapshot.docs.length - 1] : null,
+    hasMore,
+  };
+};

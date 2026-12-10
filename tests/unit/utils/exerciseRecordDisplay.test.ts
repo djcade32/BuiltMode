@@ -1,11 +1,12 @@
 import {
   formatRecordGain,
   formatRecordSet,
-  formatSessionSets,
   formatShortDate,
   getExerciseDetailsHref,
   getRecordChartPoints,
+  getRecordSummary,
   getRecordValue,
+  summarizeSession,
   getSessionRecordTags,
 } from "@/lib/utils/exerciseRecordDisplay";
 import type { ExerciseRecord, ExerciseRecordHistoryEntry } from "@/packages/shared/src/schemas/exerciseStats";
@@ -58,14 +59,42 @@ test("sets are summarised for record cards and past performances", () => {
   expect(formatRecordSet(record({ set: { id: "s", weight: 90, distanceMiles: 40 }, distanceUnit: "yd" }))).toBe(
     "90 lbs × 40 yd",
   );
+});
+
+test("past performances are summarised as sets, the top set and a total", () => {
+  const text = (parts: ReturnType<typeof summarizeSession>) =>
+    parts.map((part) => (part.labelFirst ? `${part.label} ${part.value}` : `${part.value} ${part.label}`)).join(" · ");
+
+  // Ties on weight go to the set with more reps; empty sets are skipped.
+  const squat = {
+    metricType: "weight_reps" as const,
+    units: "lbs" as const,
+    sets: [{ id: "a", weight: 185, reps: 8 }, { id: "b", weight: 225, reps: 5 }, { id: "c", weight: 225, reps: 6 }, { id: "d" }],
+  };
+  expect(text(summarizeSession([squat]))).toBe("3 sets · Top 225 lbs × 6 · 3,955 lbs vol");
+  // An exercise logged twice in one workout is summarised once.
+  expect(text(summarizeSession([squat, { ...squat, sets: [{ id: "e", weight: 135, reps: 10 }] }]))).toBe(
+    "4 sets · Top 225 lbs × 6 · 5,305 lbs vol",
+  );
+
+  expect(text(summarizeSession([{ metricType: "reps_only", units: null, sets: [{ id: "a", reps: 12 }] }]))).toBe(
+    "1 set · Best 12 reps · 12 reps total",
+  );
   expect(
-    formatSessionSets({
-      metricType: "weight_reps",
-      units: "lbs",
-      sets: [{ id: "a", weight: 185, reps: 8 }, { id: "b", weight: 225, reps: 5 }, { id: "c" }],
-    }),
-  ).toBe("185×8  225×5 lbs");
-  expect(formatSessionSets({ metricType: "reps_only", units: null, sets: [{ id: "a", reps: 12 }] })).toBe("12 reps");
+    text(summarizeSession([{ metricType: "duration", units: null, sets: [{ id: "a", durationSec: 60 }, { id: "b", durationSec: 90 }] }])),
+  ).toBe("2 sets · Longest 01:30 · 02:30 total");
+  expect(
+    text(
+      summarizeSession([
+        { metricType: "weight_distance", units: "lbs", distanceUnit: "yd", sets: [{ id: "a", weight: 90, distanceMiles: 40 }, { id: "b", weight: 90, distanceMiles: 40 }] },
+      ]),
+    ),
+  ).toBe("2 sets · Top 90 lbs × 40 yd · 80 yd total");
+  expect(summarizeSession([{ metricType: "weight_reps", units: "lbs", sets: [{ id: "a" }] }])).toEqual([]);
+  // Big volumes are shortened so the line fits.
+  expect(
+    text(summarizeSession([{ metricType: "weight_reps", units: "lbs", sets: Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, weight: 225, reps: 8 })) }])),
+  ).toBe("7 sets · Top 225 lbs × 8 · 12.6k lbs vol");
 });
 
 test("past performances are tagged with the PRs set in that workout", () => {
@@ -94,4 +123,34 @@ test("exercise links use the same ID the server stores PRs under", () => {
     "farmers-carry",
   );
   expect(getExerciseDetailsHref({ name: "💪", metricType: "reps_only" })).toBeNull();
+});
+
+test("each exercise's headline record fits the metric it was last logged with", () => {
+  const bestSet = record({ score: 225 * KG_PER_LB * (1 + 5 / 30), set: { id: "s", weight: 225, reps: 5 } });
+  const maxReps = record({ score: 15, set: { id: "s", reps: 15 }, units: null });
+  const records = { bestSet, maxWeight: record({ score: 225 * KG_PER_LB }), maxReps };
+
+  expect(getRecordSummary({ metricType: "weight_reps", records })).toEqual({
+    type: "bestSet",
+    value: "263",
+    unitLabel: "EST. 1RM LBS",
+    detail: expect.stringMatching(/^Best set 225 lbs × 5 · Dec 9/),
+  });
+  // Pull ups last logged as reps only lead with max reps.
+  expect(getRecordSummary({ metricType: "reps_only", records })).toMatchObject({ value: "15", unitLabel: "REPS" });
+  // A metric with no record of its own falls back to the first record there is.
+  expect(getRecordSummary({ metricType: "duration", records: { maxReps } })?.type).toBe("maxReps");
+  expect(getRecordSummary({ metricType: "weight_reps", records: {} })).toBeNull();
+});
+
+test("weight + distance exercises lead with max weight", () => {
+  const sled = {
+    maxWeight: record({ score: 90 * KG_PER_LB, set: { id: "s", weight: 90, distanceMiles: 40 }, distanceUnit: "yd" }),
+    longestDistance: record({ score: 0.9144 * 40, distanceUnit: "yd" }),
+  };
+  expect(getRecordSummary({ metricType: "weight_distance", records: sled })).toMatchObject({
+    value: "90",
+    unitLabel: "LBS",
+    detail: expect.stringMatching(/^Max weight 90 lbs × 40 yd · Dec 9/),
+  });
 });

@@ -1,6 +1,10 @@
 import { formatTimeInput } from "@/lib/utils/time";
 import { getExerciseId } from "@builtmode/shared";
-import type { ExerciseRecord, ExerciseRecordHistoryEntry } from "@/packages/shared/src/schemas/exerciseStats";
+import type {
+  ExerciseRecord,
+  ExerciseRecordHistoryEntry,
+  ExerciseStats,
+} from "@/packages/shared/src/schemas/exerciseStats";
 import type { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src/types/workout";
 import type { RecordType } from "@/packages/shared/src/utils/exerciseRecords";
 
@@ -103,31 +107,87 @@ export function formatRecordGain(type: RecordType, points: RecordChartPoint[], u
 const isLogged = (set: ExerciseSet) =>
   !!(set.weight || set.reps || set.distanceMiles || set.durationSec || set.calories);
 
-/** A short summary of one exercise's sets, such as "185×8  205×6  225×5 lbs". */
-export function formatSessionSets(exercise: Pick<Exercise, "metricType" | "units" | "distanceUnit" | "sets">): string {
-  const sets = exercise.sets.filter(isLogged);
-  if (!sets.length) return "";
-  const join = (values: string[], suffix = "") => `${values.join("  ")}${suffix ? ` ${suffix}` : ""}`;
+/** One piece of a session summary, such as "7 sets" or "Top 225 lbs × 8". */
+export type SessionSummaryPart = { value: string; label: string; labelFirst?: boolean };
 
-  switch (exercise.metricType) {
-    case "weight_reps":
-      return join(sets.map((set) => `${set.weight ?? 0}×${set.reps ?? 0}`), exercise.units ?? "lbs");
-    case "weight_distance":
-      return join(
-        sets.map((set) => `${set.weight ?? 0}${exercise.units ?? "lbs"}×${set.distanceMiles ?? 0}`),
-        exercise.distanceUnit ?? "yd",
-      );
+/** 12600 -> "12,600"; 3.14159 -> "3.14". */
+const formatAmount = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** Volume is shortened from 10,000 up so the summary fits one line: 12600 -> "12.6k". */
+const formatVolume = (value: number) =>
+  value >= 10_000 ? `${formatAmount(Math.round(value / 100) / 10)}k` : formatAmount(Math.round(value));
+
+/** The set with the highest `primary` value; ties go to the higher `secondary` value. */
+function topSet(sets: ExerciseSet[], primary: (set: ExerciseSet) => number, secondary: (set: ExerciseSet) => number) {
+  return sets.reduce((best, set) =>
+    primary(set) > primary(best) || (primary(set) === primary(best) && secondary(set) > secondary(best)) ? set : best,
+  );
+}
+
+/**
+ * A one-line summary of an exercise in one workout: how many sets, the best set and a
+ * total, such as 7 sets · Top 225 lbs × 8 · 12,600 lbs vol. Instances logged with another
+ * metric than the first are left out, since their numbers can't be added together.
+ */
+export function summarizeSession(
+  exercises: Pick<Exercise, "metricType" | "units" | "distanceUnit" | "sets">[],
+): SessionSummaryPart[] {
+  if (!exercises.length) return [];
+  const { metricType, units, distanceUnit } = exercises[0];
+  const sets = exercises
+    .filter((exercise) => exercise.metricType === metricType)
+    .flatMap((exercise) => exercise.sets)
+    .filter(isLogged);
+  if (!sets.length) return [];
+
+  const count = { value: `${sets.length}`, label: sets.length === 1 ? "set" : "sets" };
+  const sum = (value: (set: ExerciseSet) => number) => sets.reduce((total, set) => total + value(set), 0);
+  const best = (label: string, value: string) => ({ value, label, labelFirst: true });
+
+  switch (metricType) {
+    case "weight_reps": {
+      const unit = units ?? "lbs";
+      const top = topSet(sets, (set) => set.weight ?? 0, (set) => set.reps ?? 0);
+      return [
+        count,
+        best("Top", `${top.weight ?? 0} ${unit} × ${top.reps ?? 0}`),
+        { value: `${formatVolume(sum((set) => (set.weight ?? 0) * (set.reps ?? 0)))} ${unit}`, label: "vol" },
+      ];
+    }
+    case "weight_distance": {
+      const distance = distanceUnit ?? "yd";
+      const top = topSet(sets, (set) => set.weight ?? 0, (set) => set.distanceMiles ?? 0);
+      return [
+        count,
+        best("Top", `${top.weight ?? 0} ${units ?? "lbs"} × ${top.distanceMiles ?? 0} ${distance}`),
+        { value: `${formatAmount(sum((set) => set.distanceMiles ?? 0))} ${distance}`, label: "total" },
+      ];
+    }
     case "reps_only":
-      return join(sets.map((set) => `${set.reps ?? 0}`), "reps");
+      return [
+        count,
+        best("Best", `${Math.max(...sets.map((set) => set.reps ?? 0))} reps`),
+        { value: `${sum((set) => set.reps ?? 0)} reps`, label: "total" },
+      ];
     case "duration":
     case "time":
-      return join(sets.map((set) => formatTimeInput(set.durationSec ?? 0)));
-    case "distance":
-      return join(sets.map((set) => `${set.distanceMiles ?? 0}`), exercise.units ?? "mi");
+      return [
+        count,
+        best("Longest", formatTimeInput(Math.max(...sets.map((set) => set.durationSec ?? 0)))),
+        { value: formatTimeInput(sum((set) => set.durationSec ?? 0)), label: "total" },
+      ];
+    case "distance": {
+      const unit = units ?? "mi";
+      return [
+        count,
+        best("Longest", `${formatAmount(Math.max(...sets.map((set) => set.distanceMiles ?? 0)))} ${unit}`),
+        { value: `${formatAmount(sum((set) => set.distanceMiles ?? 0))} ${unit}`, label: "total" },
+      ];
+    }
     case "calories":
-      return join(sets.map((set) => `${set.calories ?? 0}`), "cal");
+      return [count, { value: `${formatAmount(sum((set) => set.calories ?? 0))} cal`, label: "total" }];
     default:
-      return "";
+      return [count];
   }
 }
 
@@ -157,5 +217,50 @@ export function getExerciseDetailsHref(exercise: Pick<Exercise, "name" | "exerci
   return {
     pathname: "/exercise/[exerciseId]" as const,
     params: { exerciseId, name: exercise.name, metricType: exercise.metricType },
+  };
+}
+
+/**
+ * The record that best sums up each metric, shown when an exercise gets one number.
+ * Weight + distance leads with weight: the distance is usually fixed while the load goes up.
+ */
+const HEADLINE_RECORD: Partial<Record<ExerciseMetricType, RecordType>> = {
+  weight_reps: "bestSet",
+  weight_distance: "maxWeight",
+  reps_only: "maxReps",
+  duration: "longestDuration",
+  distance: "longestDistance",
+};
+
+export type RecordSummary = {
+  type: RecordType;
+  /** "263" */
+  value: string;
+  /** "EST. 1RM LBS" */
+  unitLabel: string;
+  /** "Best set 225 lbs × 5 · Dec 9" */
+  detail: string;
+};
+
+/**
+ * One headline record for an exercise: the one that fits its current metric, or the
+ * first record it has when it was last logged with a metric that has none.
+ */
+export function getRecordSummary(stats: Pick<ExerciseStats, "metricType" | "records">): RecordSummary | null {
+  const preferred = HEADLINE_RECORD[stats.metricType];
+  const type = preferred && stats.records[preferred] ? preferred : RECORD_ORDER.find((t) => stats.records[t]);
+  if (!type) return null;
+
+  const record = stats.records[type]!;
+  const unit = getRecordUnit(type, record);
+  const unitLabel = type === "bestSet" ? `EST. 1RM ${unit}` : type === "longestDuration" ? "TIME" : unit;
+  const title = RECORD_LABELS[type].title;
+  const label = title.charAt(0) + title.slice(1).toLowerCase();
+  const setText = type === "bestSet" || type === "maxWeight" ? ` ${formatRecordSet(record)}` : "";
+  return {
+    type,
+    value: formatRecordValue(type, getRecordValue(type, record)),
+    unitLabel: unitLabel.toUpperCase(),
+    detail: `${label}${setText} · ${formatShortDate(new Date(record.achievedAt.seconds * 1000))}`,
   };
 }

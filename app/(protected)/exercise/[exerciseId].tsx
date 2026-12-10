@@ -5,12 +5,10 @@ import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
 import { useExerciseStats, useExerciseWorkoutsInfinite, useRecordHistory } from "@/hooks/workouts/useExerciseStats";
-import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import {
   formatRecordGain,
   formatRecordSet,
   formatRecordValue,
-  formatSessionSets,
   formatShortDate,
   getRecordChartPoints,
   getRecordUnit,
@@ -20,6 +18,7 @@ import {
   RECORD_COLORS,
   RECORD_LABELS,
   RECORD_ORDER,
+  summarizeSession,
 } from "@/lib/utils/exerciseRecordDisplay";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import type { ExerciseMetricType } from "@/packages/shared/src/types/workout";
@@ -189,17 +188,17 @@ const ExerciseDetails = () => {
   );
 
   const renderWorkout = ({ item: workout }: { item: Workout }) => {
-    const sets = workout.exercises
-      .filter((exercise) => getExerciseId(exercise) === exerciseId)
-      .map(formatSessionSets)
-      .filter(Boolean)
-      .join("  ·  ");
+    const summary = summarizeSession(
+      workout.exercises.filter((exercise) => getExerciseId(exercise) === exerciseId),
+    );
+    const [year, month, day] = (workout.workoutLocalDate ?? "").split("-").map(Number);
+    const date = year ? formatShortDate(new Date(year, month - 1, day)) : "";
     const time = workout.workoutLocalDisplayTime ? ` · ${workout.workoutLocalDisplayTime}` : "";
     return (
       <ExercisePerformanceItem
         workoutName={workout.name || `${firstLetterToUpperCase(workout.workoutType ?? "")} Workout`.trim()}
-        date={`${formatWorkoutLocalDate(workout.workoutLocalDate)}${time}`}
-        sets={sets}
+        date={`${date}${time}`}
+        summary={summary}
         recordTags={getSessionRecordTags(workout.sessionId, history)}
         onPress={
           hasActiveWorkout

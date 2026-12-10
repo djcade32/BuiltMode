@@ -116,11 +116,13 @@ test("shows each record, charts the first and switches the chart on tap", () => 
   expect(screen.getByText("Max Weight progress")).toBeTruthy();
 });
 
-test("past performances show the sets and PR tags and open the workout", () => {
+test("past performances show a one-line summary and PR tags and open the workout", () => {
   mockStats.mockReturnValue({ data: benchStats, isLoading: false });
   render(<ExerciseDetails />);
 
-  expect(screen.getByText("225×5 lbs")).toBeTruthy();
+  expect(screen.getByText("Top ")).toBeTruthy();
+  expect(screen.getByText(" set")).toBeTruthy();
+  expect(screen.getByText("1,125 lbs")).toBeTruthy();
   expect(screen.getByText("BEST SET PR")).toBeTruthy();
   fireEvent.press(screen.getByText("Push Day"));
   expect(mockPush).toHaveBeenCalledWith("/(workoutHistoryDetails)/session-2");
