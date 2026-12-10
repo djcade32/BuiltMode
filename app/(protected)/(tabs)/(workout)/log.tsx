@@ -1,6 +1,8 @@
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
+import PrebuiltWorkoutIcon from "@/components/workout/PrebuiltWorkoutIcon";
 import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHistoryCard";
+import { buildPrebuiltWorkoutExercises, PREBUILT_WORKOUTS, PrebuiltWorkout } from "@/constants/prebuiltWorkouts";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Template } from "@/functions/src/types/template";
 import { Workout } from "@/functions/src/types/workout";
@@ -36,6 +38,11 @@ type WorkoutItemProps = {
 type TemplateItemProps = {
   template: Template;
   onPress: (workout: Template) => void;
+};
+
+type PrebuiltWorkoutItemProps = {
+  workout: PrebuiltWorkout;
+  onPress: (workout: PrebuiltWorkout) => void;
 };
 
 type SectionDividerProps = {
@@ -103,6 +110,23 @@ const TemplateItem = ({ template, onPress }: TemplateItemProps) => {
 
       <ThemedText style={styles.templateItemNumOfExercises}>
         {firstLetterToUpperCase(workoutType ?? "other")}
+      </ThemedText>
+    </TouchableOpacity>
+  );
+};
+
+const PrebuiltWorkoutItem = ({ workout, onPress }: PrebuiltWorkoutItemProps) => {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      style={styles.prebuiltItemContainer}
+      onPress={() => onPress(workout)}
+      accessibilityRole="button"
+      accessibilityLabel={`Load ${workout.workoutName}`}
+    >
+      <PrebuiltWorkoutIcon name={workout.icon} />
+      <ThemedText style={styles.prebuiltItemLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {workout.label}
       </ThemedText>
     </TouchableOpacity>
   );
@@ -212,6 +236,17 @@ const Log = () => {
     router.push("/(protected)/(tabs)/(workout)/buildWorkout");
   };
 
+  // Same flow as tapping a template: load it into the builder so the user can review and edit.
+  const handlePrebuiltWorkoutPress = (workout: PrebuiltWorkout) => {
+    setInitialWorkout({
+      name: workout.workoutName,
+      exercises: buildPrebuiltWorkoutExercises(workout),
+      workoutType: workout.workoutType,
+    });
+
+    router.push("/(protected)/(tabs)/(workout)/buildWorkout");
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView
@@ -258,6 +293,17 @@ const Log = () => {
                 />
               )}
             </TourTarget>
+          </View>
+        </View>
+
+        {/* Prebuilt Workouts Section */}
+        <View style={styles.prebuiltSection}>
+          <ThemedText style={styles.templatesSectionTitle}>PREBUILT WORKOUTS</ThemedText>
+
+          <View style={styles.prebuiltRow}>
+            {PREBUILT_WORKOUTS.map((workout) => (
+              <PrebuiltWorkoutItem key={workout.id} workout={workout} onPress={handlePrebuiltWorkoutPress} />
+            ))}
           </View>
         </View>
 
@@ -483,6 +529,35 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.primary.medium,
     fontSize: 14,
     lineHeight: 20,
+  },
+
+  prebuiltSection: {
+    marginTop: 32,
+    paddingHorizontal: 24,
+  },
+
+  prebuiltRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingTop: 16,
+  },
+
+  prebuiltItemContainer: {
+    // Equal widths: each card takes the same share of the row.
+    flex: 1,
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 16,
+    paddingHorizontal: 6,
+    backgroundColor: Colors.background.secondary,
+    borderRadius: Border.radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+
+  prebuiltItemLabel: {
+    fontSize: 13,
+    fontFamily: Typography.family.primary.semibold,
   },
 
   templatesSection: {
