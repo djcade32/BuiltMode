@@ -1,12 +1,13 @@
 import { EXERCISES } from "@/constants/exercises";
-import { Exercise, ExerciseUnit, WorkoutType } from "@/packages/shared/src";
+import { Exercise, WorkoutType } from "@/packages/shared/src";
+import { getDefaultUnits } from "@builtmode/shared";
 import { v4 as uuidv4 } from "uuid";
 
 export type PrebuiltWorkoutIconName = "upperBody" | "lowerBody" | "core" | "fullBody";
 
 type PrebuiltExercise = {
-  /** Must match a name in EXERCISES so the metric type can be looked up. */
-  name: string;
+  /** Must match an ID in EXERCISES, which supplies the name and default metric type. */
+  exerciseId: string;
   sets: number;
   reps: number;
 };
@@ -30,12 +31,12 @@ export const PREBUILT_WORKOUTS: PrebuiltWorkout[] = [
     icon: "upperBody",
     workoutType: "strength",
     exercises: [
-      { name: "Bench Press", sets: 4, reps: 8 },
-      { name: "Barbell Row", sets: 4, reps: 8 },
-      { name: "Overhead Shoulder Press", sets: 3, reps: 10 },
-      { name: "Lat Pulldown", sets: 3, reps: 10 },
-      { name: "Dumbbell Bicep Curl", sets: 3, reps: 12 },
-      { name: "Tricep Pushdown", sets: 3, reps: 12 },
+      { exerciseId: "bench-press", sets: 4, reps: 8 },
+      { exerciseId: "barbell-row", sets: 4, reps: 8 },
+      { exerciseId: "overhead-shoulder-press", sets: 3, reps: 10 },
+      { exerciseId: "lat-pulldown", sets: 3, reps: 10 },
+      { exerciseId: "dumbbell-bicep-curl", sets: 3, reps: 12 },
+      { exerciseId: "tricep-pushdown", sets: 3, reps: 12 },
     ],
   },
   {
@@ -45,11 +46,11 @@ export const PREBUILT_WORKOUTS: PrebuiltWorkout[] = [
     icon: "lowerBody",
     workoutType: "strength",
     exercises: [
-      { name: "Back Squat", sets: 4, reps: 6 },
-      { name: "Romanian Deadlift", sets: 3, reps: 8 },
-      { name: "Bulgarian Split Squat", sets: 3, reps: 10 },
-      { name: "Leg Curl", sets: 3, reps: 12 },
-      { name: "Calf Raises", sets: 3, reps: 15 },
+      { exerciseId: "back-squat", sets: 4, reps: 6 },
+      { exerciseId: "romanian-deadlift", sets: 3, reps: 8 },
+      { exerciseId: "bulgarian-split-squat", sets: 3, reps: 10 },
+      { exerciseId: "leg-curl", sets: 3, reps: 12 },
+      { exerciseId: "calf-raises", sets: 3, reps: 15 },
     ],
   },
   {
@@ -59,11 +60,11 @@ export const PREBUILT_WORKOUTS: PrebuiltWorkout[] = [
     icon: "core",
     workoutType: "strength",
     exercises: [
-      { name: "Hanging Leg Raise", sets: 3, reps: 10 },
-      { name: "Cable Crunch", sets: 3, reps: 12 },
-      { name: "Ab Wheel Rollout", sets: 3, reps: 10 },
-      { name: "Russian Twists", sets: 3, reps: 20 },
-      { name: "Dead Bug", sets: 3, reps: 12 },
+      { exerciseId: "hanging-leg-raise", sets: 3, reps: 10 },
+      { exerciseId: "cable-crunch", sets: 3, reps: 12 },
+      { exerciseId: "ab-wheel-rollout", sets: 3, reps: 10 },
+      { exerciseId: "russian-twists", sets: 3, reps: 20 },
+      { exerciseId: "dead-bug", sets: 3, reps: 12 },
     ],
   },
   {
@@ -73,11 +74,11 @@ export const PREBUILT_WORKOUTS: PrebuiltWorkout[] = [
     icon: "fullBody",
     workoutType: "strength",
     exercises: [
-      { name: "Back Squat", sets: 3, reps: 8 },
-      { name: "Bench Press", sets: 3, reps: 8 },
-      { name: "Barbell Row", sets: 3, reps: 8 },
-      { name: "Overhead Shoulder Press", sets: 3, reps: 10 },
-      { name: "Romanian Deadlift", sets: 3, reps: 10 },
+      { exerciseId: "back-squat", sets: 3, reps: 8 },
+      { exerciseId: "bench-press", sets: 3, reps: 8 },
+      { exerciseId: "barbell-row", sets: 3, reps: 8 },
+      { exerciseId: "overhead-shoulder-press", sets: 3, reps: 10 },
+      { exerciseId: "romanian-deadlift", sets: 3, reps: 10 },
     ],
   },
 ];
@@ -88,16 +89,17 @@ export const PREBUILT_WORKOUTS: PrebuiltWorkout[] = [
  * Reps are prefilled; weight is left empty because it depends on the person.
  */
 export function buildPrebuiltWorkoutExercises(workout: PrebuiltWorkout): Exercise[] {
-  return workout.exercises.map(({ name, sets, reps }) => {
-    const metricType = EXERCISES.find((exercise) => exercise.name === name)?.metricType ?? "weight_reps";
-    // Same default units as AddExerciseSheet.
-    const units: ExerciseUnit | null = metricType === "weight_reps" ? "lbs" : null;
+  return workout.exercises.map(({ exerciseId, sets, reps }) => {
+    const libraryExercise = EXERCISES.find((exercise) => exercise.id === exerciseId);
+    if (!libraryExercise) throw new Error(`Prebuilt workout references unknown exercise "${exerciseId}".`);
+    const { name, defaultMetricType } = libraryExercise;
 
     return {
       id: `${uuidv4()}-exercise`,
+      exerciseId,
       name,
-      metricType,
-      units,
+      metricType: defaultMetricType,
+      ...getDefaultUnits(defaultMetricType),
       sets: Array.from({ length: sets }, () => ({ id: `${uuidv4()}-set`, reps })),
     };
   });

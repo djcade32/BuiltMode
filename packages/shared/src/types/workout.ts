@@ -1,4 +1,5 @@
 import { firestoreTimestamp } from "./firestore.js";
+import type { RecordType } from "../utils/exerciseRecords.js";
 import { WeeklyTargetDays } from "./user.js";
 
 export type ExerciseType = "strength" | "conditioning" | "cardio";
@@ -9,8 +10,11 @@ export type WorkoutType = "strength" | "conditioning" | "mixed" | "skill" | "rec
 
 export type ExerciseUnit = "mi" | "km" | "m" | "yd" | "lbs" | "kg";
 
+export type DistanceUnit = "mi" | "km" | "m" | "yd";
+
 export type ExerciseMetricType =
   | "weight_reps"
+  | "weight_distance"
   | "reps_only"
   | "duration"
   | "distance"
@@ -34,6 +38,8 @@ export type ExerciseSet = {
 
 export type Exercise = {
   id: string;
+  /** Stable catalog ID shared by every instance of this exercise. Older workouts lack it. */
+  exerciseId?: string;
   /** Two adjacent exercises with the same ID form a superset, in array order. */
   supersetId?: string;
   /** Configured rest between standalone sets, in seconds. */
@@ -43,7 +49,10 @@ export type Exercise = {
   name: string;
   metricType: ExerciseMetricType;
   sets: ExerciseSet[];
+  /** Weight unit for weight exercises, distance unit for distance exercises, null otherwise. */
   units: ExerciseUnit | null;
+  /** Only weight + distance exercises use this; their `units` holds the weight unit. */
+  distanceUnit?: DistanceUnit;
   notes?: string;
 };
 
@@ -81,7 +90,15 @@ export type CompleteWorkoutResponse = {
   photoUrl: string | null;
   sessionId: string;
   respectCount: number;
+  /** PRs this workout set. */
+  newRecords: NewExerciseRecord[];
 } & WorkoutTimezoneFields;
+
+export type NewExerciseRecord = {
+  exerciseId: string;
+  name: string;
+  recordType: RecordType;
+};
 
 export type EditWorkoutMetadataRequest = {
   sessionId: string;

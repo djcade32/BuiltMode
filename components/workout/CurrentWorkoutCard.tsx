@@ -1,3 +1,4 @@
+import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
@@ -18,6 +19,7 @@ import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
+import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
 import RestTimerLabel from "./RestTimerLabel";
 
@@ -58,6 +60,26 @@ const ExerciseSetItem = ({
     if (type === "weight_reps") {
       return (
         <WeightAndRepsSetItem
+          key={set.id}
+          set={set}
+          exerciseId={exerciseId}
+          setIndex={index}
+          onEditSet={onEditSet}
+          isActive={isActive}
+          isCompleted={isCompleted}
+          containerStyle={{
+            padding: 0,
+            backgroundColor: "transparent",
+          }}
+          onDeleteSet={onDeleteSet}
+          exercise={exercise}
+          cascade={false}
+          usedForBuilding={false}
+        />
+      );
+    } else if (type === "weight_distance") {
+      return (
+        <WeightAndDistanceSetItem
           key={set.id}
           set={set}
           exerciseId={exerciseId}
@@ -200,7 +222,9 @@ const CurrentWorkoutCard = ({
 
   const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
   const hasNotes = Boolean(notes?.trim());
-  const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
+  const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
+  const allowedMetricTypes = getAllowedMetricTypes(exercise);
+  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
 
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
@@ -252,6 +276,7 @@ const CurrentWorkoutCard = ({
   const getSetCallToActionText = useCallback(() => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
       case "calories":
       case "time":
         return "ADD SET";
@@ -268,6 +293,7 @@ const CurrentWorkoutCard = ({
   const getExerciseMetricText = useCallback(() => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
         return "Set";
       case "duration":
       case "reps_only":
@@ -412,7 +438,10 @@ const CurrentWorkoutCard = ({
       icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
       menuOptionCustomStyles: { optionText: { color: Colors.error } },
     });
-    return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
+    return options.filter(
+      (option) =>
+        (canChangeUnit || option.text !== "Change Unit") && (canChangeMetric || option.text !== "Change Metric"),
+    );
   }, [
     hasNotes,
     onConfigureRest,
@@ -421,6 +450,7 @@ const CurrentWorkoutCard = ({
     onDeleteExercise,
     onCreateSuperset,
     canChangeUnit,
+    canChangeMetric,
     setIsNotesSheetVisible,
   ]);
 
@@ -528,6 +558,7 @@ const CurrentWorkoutCard = ({
         visible={isMetricSheetVisible}
         exerciseName={name}
         currentMetricType={metricType}
+        allowedMetricTypes={allowedMetricTypes}
         onClose={() => setIsMetricSheetVisible(false)}
         onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
       />
@@ -536,6 +567,7 @@ const CurrentWorkoutCard = ({
           visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
+          currentDistanceUnit={exercise.distanceUnit}
           exerciseName={exercise.name}
           onClose={() => setIsUnitSheetVisible(false)}
           onSelectUnit={handleChangeExerciseUnit}

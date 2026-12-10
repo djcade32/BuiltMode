@@ -374,6 +374,80 @@ describe("handleCompleteWorkout", () => {
     });
   });
 
+  test("completing the same session twice counts it once and returns the saved result", async () => {
+    const first = await handleCompleteWorkout(uid, workout);
+    const monthId = first.workoutLocalDate.slice(0, 7);
+    const readCounts = async () => ({
+      totalWorkoutsLogged: (await db.doc(`userStats/${uid}`).get()).get("totalWorkoutsLogged"),
+      totalWorkouts: (await db.doc(`userMonthAggregates/${uid}_${monthId}`).get()).get("totalWorkouts"),
+      squatSessions: (await db.doc(`users/${uid}/exerciseStats/back-squat`).get()).get("totalSessions"),
+    });
+    const countsAfterFirst = await readCounts();
+
+    const retry = await handleCompleteWorkout(uid, workout);
+
+    expect(await readCounts()).toEqual(countsAfterFirst);
+    expect(countsAfterFirst.squatSessions).toBe(1);
+    expect(retry).toMatchObject({
+      sessionId: first.sessionId,
+      weekId: first.weekId,
+      activeDaysThisWeek: first.activeDaysThisWeek,
+      weeklyTargetDays: first.weeklyTargetDays,
+      lockedAt: first.lockedAt,
+      workoutLocalDateTimeISO: first.workoutLocalDateTimeISO,
+      modeScoreDifference: 0,
+      newRecords: [],
+    });
+  });
+
+  test("another user cannot complete or overwrite an existing session", async () => {
+    await handleCompleteWorkout(uid, workout);
+    const otherUid = "other-user-456";
+    await handleCreateUserProfile(otherUid, { ...user, username: "someoneelse" });
+
+    await expect(handleCompleteWorkout(otherUid, { ...workout, name: "Overwritten" }))
+      .rejects.toMatchObject({ code: "already-exists" });
+
+    const saved = await db.doc(`workouts/${workout.sessionId}`).get();
+    expect(saved.get("uid")).toBe(uid);
+    expect(saved.get("name")).toBe(workout.name);
+    expect((await db.doc(`userStats/${otherUid}`).get()).get("totalWorkoutsLogged")).toBe(0);
+  });
+
+  test("saves exercise IDs and PRs, and returns records the workout beat", async () => {
+    const first = await handleCompleteWorkout(uid, workout);
+    expect(first.newRecords).toEqual([]);
+
+    const workoutData = (await db.doc(`workouts/${workout.sessionId}`).get()).data() as Workout;
+    expect(workoutData.exerciseIds).toEqual(["back-squat", "pull-ups", "assault-bike", "1-mile-run"]);
+
+    const squatRef = db.doc(`users/${uid}/exerciseStats/back-squat`);
+    expect((await squatRef.get()).data()).toMatchObject({
+      totalSessions: 1,
+      records: { maxWeight: { set: { id: "set_3", weight: 275 }, sessionId: workout.sessionId } },
+    });
+
+    const heavier: CompleteWorkoutRequest = {
+      ...workout,
+      sessionId: "session_heavier",
+      exercises: [{
+        id: "ex_new", exerciseId: "back-squat", name: "Back Squat", metricType: "weight_reps", units: "lbs",
+        sets: [{ id: "set_heavy", weight: 295, reps: 3 }],
+      }],
+    };
+    const second = await handleCompleteWorkout(uid, heavier);
+
+    expect(second.newRecords).toEqual(expect.arrayContaining([
+      { exerciseId: "back-squat", name: "Back Squat", recordType: "maxWeight" },
+      { exerciseId: "back-squat", name: "Back Squat", recordType: "bestSet" },
+    ]));
+    expect((await squatRef.get()).data()).toMatchObject({
+      totalSessions: 2,
+      lastSessionId: "session_heavier",
+      records: { maxWeight: { set: { id: "set_heavy" }, sessionId: "session_heavier" } },
+    });
+  });
+
   test("should not increment activeDaysThisWeek when logging two workouts for the same day", async () => {
     await handleCompleteWorkout(uid, workout);
     await handleCompleteWorkout(uid, workout2);

@@ -4,7 +4,7 @@ import { createSuperset, separateSuperset, removeExerciseWithSuperset, addSupers
 import type { ExerciseMetricType } from "@/packages/shared/src";
 import { isAppUpdateRequired } from "./app-version-store";
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
-import { normalizeExerciseUnits } from "@/packages/shared/src/utils/exerciseUnits";
+import { normalizeExerciseUnits, withMetricType } from "@/packages/shared/src/utils/exerciseUnits";
 import {
   CompleteWorkoutRequest,
   CompleteWorkoutResponse,
@@ -283,8 +283,7 @@ export const useWorkoutStore = create<WorkoutState>()(
               const exercise = exercises.find((item) => item.id === edit.exerciseId);
               if (!exercise?.supersetId) return "This exercise is no longer in a superset.";
               if (hasProgress(exercise) || hasTimer(exercise)) return "A started exercise’s metric cannot be changed while it is in a superset.";
-              exercises = exercises.map((item) => item.id !== exercise.id ? item : { ...item, metricType: edit.metricType,
-                units: edit.metricType === "weight_reps" ? "lbs" : edit.metricType === "distance" ? "mi" : null,
+              exercises = exercises.map((item) => item.id !== exercise.id ? item : { ...withMetricType(item, edit.metricType),
                 sets: item.sets.map(() => ({ id: createSetId() })) });
               break;
             }

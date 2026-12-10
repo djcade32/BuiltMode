@@ -1,3 +1,4 @@
+import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
@@ -26,6 +27,7 @@ import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
+import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
 import RestTimerLabel from "./RestTimerLabel";
 
@@ -97,7 +99,9 @@ const BuildExerciseItem = ({
   const [setUpdateTransactions, setSetUpdateTransactions] = useState<SetUpdateTransaction[] | null>(null);
 
   const hasNotes = Boolean(notes?.trim());
-  const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
+  const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
+  const allowedMetricTypes = getAllowedMetricTypes(exercise);
+  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
 
   const openNotesSheet = () => {
     setDraftNotes(notes ?? "");
@@ -160,8 +164,11 @@ const BuildExerciseItem = ({
         icon: <MaterialIcons name="link" size={14} color={Colors.icon} />,
       });
     }
-    return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
-  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit, onCreateSuperset, onConfigureRest]);
+    return options.filter(
+      (option) =>
+        (canChangeUnit || option.text !== "Change Unit") && (canChangeMetric || option.text !== "Change Metric"),
+    );
+  }, [hasNotes, notes, onDeleteExercise, exercise, canChangeUnit, canChangeMetric, onCreateSuperset, onConfigureRest]);
 
   const handleAddSet = () => {
     const setId = `${uuidv4()}-set`;
@@ -187,6 +194,7 @@ const BuildExerciseItem = ({
   const setCallToActionText = () => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
       case "calories":
       case "time":
         return "ADD SET";
@@ -207,6 +215,23 @@ const BuildExerciseItem = ({
       case "weight_reps":
         return (
           <WeightAndRepsSetItem
+            key={set.id}
+            set={set}
+            exerciseId={id}
+            setIndex={setIndex}
+            onDeleteSet={exercise.supersetId ? undefined : onDeleteSet}
+            onEditSet={onEditSet}
+            onFocus={onExerciseInputFocus}
+            onBlur={onExerciseInputBlur}
+            exercise={exercise}
+            setUpdateTransactions={setUpdateTransactions}
+            setSetUpdateTransactions={setSetUpdateTransactions}
+          />
+        );
+
+      case "weight_distance":
+        return (
+          <WeightAndDistanceSetItem
             key={set.id}
             set={set}
             exerciseId={id}
@@ -343,6 +368,7 @@ const BuildExerciseItem = ({
         visible={isMetricSheetVisible}
         exerciseName={name}
         currentMetricType={metricType}
+        allowedMetricTypes={allowedMetricTypes}
         onClose={() => setIsMetricSheetVisible(false)}
         onSelectMetricType={handleChangeMetricType}
       />
@@ -351,6 +377,7 @@ const BuildExerciseItem = ({
           visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
+          currentDistanceUnit={exercise.distanceUnit}
           exerciseName={exercise.name}
           onClose={() => setIsUnitSheetVisible(false)}
           onSelectUnit={handleChangeExerciseUnit}

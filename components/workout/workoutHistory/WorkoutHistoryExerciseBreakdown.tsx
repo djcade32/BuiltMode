@@ -56,6 +56,18 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           </View>
         </View>
       );
+    } else if (type === "weight_distance") {
+      return (
+        <View style={styles.exerciseSetContainer}>
+          <ThemedText style={styles.setText}>Set {order}</ThemedText>
+          <View style={{ flexDirection: "row", gap: 15 }}>
+            <ThemedText style={styles.setRepText}>
+              {formatNumber(set.distanceMiles, ` ${exercise.distanceUnit ?? "yd"}`)}
+            </ThemedText>
+            <ThemedText style={styles.setWeightText}>{formatNumber(set.weight, ` ${units ?? "lbs"}`)}</ThemedText>
+          </View>
+        </View>
+      );
     } else if (type === "duration" || type === "time") {
       return (
         <View style={styles.exerciseSetContainer}>

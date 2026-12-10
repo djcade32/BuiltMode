@@ -41,6 +41,11 @@ service cloud.firestore {
         allow get: if owns(uid);
       }
 
+      // PRs and per-exercise totals. Written only by Cloud Functions.
+      match /exerciseStats/{exerciseId} {
+        allow read: if owns(uid);
+      }
+
       match /blockedUsers/{blockedUid} {
         allow read: if owns(uid);
       }

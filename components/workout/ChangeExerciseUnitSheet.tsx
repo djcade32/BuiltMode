@@ -1,6 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { ExerciseMetricType, ExerciseUnit } from "@builtmode/shared";
+import { DistanceUnit, ExerciseMetricType, ExerciseUnit } from "@builtmode/shared";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
   KeyboardAvoidingView,
@@ -54,16 +54,23 @@ const DISTANCE_UNIT_OPTIONS: UnitOption[] = [
   },
 ];
 
-const getUnitOptions = (metricType: ExerciseMetricType): UnitOption[] => {
+/** A titled group of unit options. Only weight + distance shows more than one, so only it needs titles. */
+type UnitSection = { title?: string; options: UnitOption[] };
+
+const getUnitSections = (metricType: ExerciseMetricType): UnitSection[] => {
   switch (metricType) {
     case "weight_reps":
-      return WEIGHT_UNIT_OPTIONS;
+      return [{ options: WEIGHT_UNIT_OPTIONS }];
 
     case "distance":
-      return DISTANCE_UNIT_OPTIONS;
+      return [{ options: DISTANCE_UNIT_OPTIONS }];
 
-    case "reps_only":
-    case "duration":
+    case "weight_distance":
+      return [
+        { title: "WEIGHT", options: WEIGHT_UNIT_OPTIONS },
+        { title: "DISTANCE", options: DISTANCE_UNIT_OPTIONS },
+      ];
+
     default:
       return [];
   }
@@ -73,6 +80,8 @@ type ChangeExerciseUnitSheetProps = {
   visible: boolean;
   metricType: ExerciseMetricType;
   currentUnit: ExerciseUnit | null;
+  /** Weight + distance only: its distance unit, since `currentUnit` holds the weight unit. */
+  currentDistanceUnit?: DistanceUnit;
   exerciseName: string;
   onClose: () => void;
   onSelectUnit: (unit: ExerciseUnit) => void;
@@ -82,11 +91,12 @@ const ChangeExerciseUnitSheet = ({
   visible,
   metricType,
   currentUnit,
+  currentDistanceUnit,
   exerciseName,
   onClose,
   onSelectUnit,
 }: ChangeExerciseUnitSheetProps) => {
-  const unitOptions = getUnitOptions(metricType);
+  const unitSections = getUnitSections(metricType);
 
   const handleSelect = (unit: ExerciseUnit) => {
     onSelectUnit(unit);
@@ -121,32 +131,37 @@ const ChangeExerciseUnitSheet = ({
             </View>
 
             <View style={styles.optionsContainer}>
-              {unitOptions.map((option) => {
-                const isSelected = option.value === currentUnit;
+              {unitSections.map((section) => (
+                <View key={section.title ?? "units"} style={styles.optionsContainer}>
+                  {section.title && <ThemedText style={styles.sectionTitle}>{section.title}</ThemedText>}
+                  {section.options.map((option) => {
+                    const isSelected = option.value === currentUnit || option.value === currentDistanceUnit;
 
-                return (
-                  <TouchableOpacity
-                    key={option.value}
-                    style={[styles.optionCard, isSelected && styles.optionCardSelected]}
-                    onPress={() => handleSelect(option.value)}
-                    activeOpacity={0.85}
-                  >
-                    <View style={styles.optionTextContainer}>
-                      <ThemedText style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
-                        {option.label}
-                      </ThemedText>
+                    return (
+                      <TouchableOpacity
+                        key={option.value}
+                        style={[styles.optionCard, isSelected && styles.optionCardSelected]}
+                        onPress={() => handleSelect(option.value)}
+                        activeOpacity={0.85}
+                      >
+                        <View style={styles.optionTextContainer}>
+                          <ThemedText style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
+                            {option.label}
+                          </ThemedText>
 
-                      <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
-                    </View>
+                          <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
+                        </View>
 
-                    <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
-                      {isSelected && <View style={styles.radioInner} />}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                        <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
+                          {isSelected && <View style={styles.radioInner} />}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
 
-              {unitOptions.length === 0 && (
+              {unitSections.length === 0 && (
                 <View style={styles.emptyState}>
                   <MaterialIcons name="straighten" size={24} color={Colors.icon} />
 
@@ -267,6 +282,12 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 999,
     backgroundColor: Colors.accent.primary,
+  },
+  sectionTitle: {
+    color: Colors.icon,
+    fontFamily: Typography.family.secondary.regular,
+    fontSize: 12,
+    letterSpacing: 1.2,
   },
   emptyState: {
     minHeight: 140,

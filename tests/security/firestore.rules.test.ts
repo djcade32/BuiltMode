@@ -263,6 +263,18 @@ test("custom exercise definitions are owner-readable and server-write-only", asy
   await assertFails(dbFor("alice").doc(path).get());
 });
 
+test("exercise stats are owner-readable and server-write-only", async () => {
+  const path = "users/alice/exerciseStats/bench-press";
+  await seed({ [path]: { exerciseId: "bench-press", totalSessions: 1, records: {} } });
+  await assertSucceeds(dbFor("alice").doc(path).get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/exerciseStats").get());
+  await assertFails(dbFor("bob").doc(path).get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertFails(dbFor("alice").doc(path).update({ totalSessions: 99 }));
+  await assertFails(dbFor("alice").doc("users/alice/exerciseStats/new").set({ totalSessions: 1 }));
+  await assertFails(dbFor("alice").doc(path).delete());
+});
+
 test("milestones are owner-readable and server-written", async () => {
   await seed({ "users/alice/milestones/achievement": { threshold: 4 } });
   await assertSucceeds(dbFor("alice").doc("users/alice/milestones/achievement").get());
