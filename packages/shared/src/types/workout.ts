@@ -98,6 +98,13 @@ export type NewExerciseRecord = {
   exerciseId: string;
   name: string;
   recordType: RecordType;
+  /** The record's values for display. Missing from functions deployed before it was added. */
+  record?: {
+    score: number;
+    set: ExerciseSet;
+    units: ExerciseUnit | null;
+    distanceUnit?: DistanceUnit;
+  };
 };
 
 export type EditWorkoutMetadataRequest = {

@@ -133,6 +133,23 @@ describe("active workout guard", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  test("lets users open a new PR from workout complete", () => {
+    mockPathname = "/exercise/back-squat";
+    useWorkoutStore.setState({
+      activeWorkoutDraft: {
+        sessionId: "abc123",
+        uid: "user1",
+        startedAtMs: 123456,
+        exercises: [],
+        status: "finishing",
+        lastEditedAtMs: 123456,
+      },
+    });
+
+    render(<ProtectedLayout />);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("redirects to workout complete when active workout is finishing", () => {
     useWorkoutStore.setState({
       activeWorkoutDraft: {

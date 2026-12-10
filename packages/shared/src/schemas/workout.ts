@@ -31,13 +31,6 @@ export const exerciseMetricTypeSchema = z.enum([
 
 export const recordTypeSchema = z.enum(["maxWeight", "bestSet", "maxReps", "longestDuration", "longestDistance"]);
 
-/** A PR set by the workout being completed, so the app can celebrate it. */
-export const newExerciseRecordSchema = z.object({
-  exerciseId: z.string().min(1),
-  name: z.string().min(1),
-  recordType: recordTypeSchema,
-});
-
 export const weightUnitSchema = z.enum(["lbs", "kg"]);
 
 export const distanceUnitSchema = z.enum(["mi", "km", "m", "yd"]);
@@ -70,6 +63,25 @@ export const exerciseSetSchema = z.object({
   timeSeconds: z.number().nonnegative().optional(),
   completed: z.boolean().optional(),
   rpe: z.number().min(1).max(10).optional(),
+});
+
+/** A PR set by the workout being completed, so the app can celebrate it. */
+export const newExerciseRecordSchema = z.object({
+  exerciseId: z.string().min(1),
+  name: z.string().min(1),
+  recordType: recordTypeSchema,
+  /**
+   * The record's values for display. Optional because functions deployed before it was
+   * added don't send it.
+   */
+  record: z
+    .object({
+      score: z.number(),
+      set: exerciseSetSchema,
+      units: unitsSchema.nullable(),
+      distanceUnit: distanceUnitSchema.optional(),
+    })
+    .optional(),
 });
 
 export const exerciseSchema = z

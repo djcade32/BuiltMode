@@ -1,4 +1,5 @@
 import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
+import NewRecordsSection from "@/components/workout/NewRecordsSection";
 import SupersetSummary from "@/components/workout/SupersetSummary";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
@@ -263,6 +264,8 @@ const WorkoutComplete = () => {
             <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>DURATION</ThemedText>
           </View>
         </View>
+
+        <NewRecordsSection newRecords={completeWorkoutResponse.newRecords} />
 
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>{isPracticeWeek ? "PRACTICE WEEK" : "MODE SCORE"}</ThemedText>

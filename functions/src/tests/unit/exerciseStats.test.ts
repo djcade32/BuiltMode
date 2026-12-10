@@ -36,7 +36,14 @@ describe("applyWorkoutToExerciseStats", () => {
     // Heavier single, but a lower estimated 1RM than 225 x 5.
     const { newRecords } = apply(statsById, "s2", [bench("row", [{ id: "b", weight: 235, reps: 1 }])], 2000);
 
-    expect(newRecords).toEqual([{ exerciseId: "bench-press", name: "Bench Press", recordType: "maxWeight" }]);
+    expect(newRecords).toEqual([
+      {
+        exerciseId: "bench-press",
+        name: "Bench Press",
+        recordType: "maxWeight",
+        record: { score: expect.any(Number), set: { id: "b", weight: 235, reps: 1 }, units: "lbs" },
+      },
+    ]);
     const stats = statsById.get("bench-press")!;
     expect(stats.totalSessions).toBe(2);
     expect(stats.records.maxWeight?.sessionId).toBe("s2");

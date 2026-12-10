@@ -78,7 +78,14 @@ export function applyWorkoutToExerciseStats(
       // Firestore rejects undefined fields, so add distanceUnit only when there is one.
       records[type] = { score, set, units, ...(distanceUnit && { distanceUnit }), sessionId, achievedAt: completedAt };
       recordHistory.push({ exerciseId, entry: { ...records[type]!, recordType: type } });
-      if (previous) newRecords.push({ exerciseId, name: latest.name, recordType: type });
+      if (previous) {
+        newRecords.push({
+          exerciseId,
+          name: latest.name,
+          recordType: type,
+          record: { score, set, units, ...(distanceUnit && { distanceUnit }) },
+        });
+      }
     }
 
     statsById.set(exerciseId, {

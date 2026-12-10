@@ -6,6 +6,7 @@ import {
   getRecordChartPoints,
   getRecordSummary,
   getRecordValue,
+  groupNewRecords,
   summarizeSession,
   getSessionRecordTags,
 } from "@/lib/utils/exerciseRecordDisplay";
@@ -153,4 +154,34 @@ test("weight + distance exercises lead with max weight", () => {
     unitLabel: "LBS",
     detail: expect.stringMatching(/^Max weight 90 lbs × 40 yd · Dec 9/),
   });
+});
+
+test("a workout's new PRs are grouped by exercise in record order", () => {
+  const squat = (recordType: "maxWeight" | "bestSet", score: number) => ({
+    exerciseId: "back-squat",
+    name: "Back Squat",
+    recordType,
+    record: { score, set: { id: "s", weight: 295, reps: 3 }, units: "lbs" as const },
+  });
+  const groups = groupNewRecords([
+    squat("maxWeight", 295 * KG_PER_LB),
+    { exerciseId: "pull-ups", name: "Pull Ups", recordType: "maxReps", record: { score: 16, set: { id: "p", reps: 16 }, units: null } },
+    squat("bestSet", 295 * KG_PER_LB * (1 + 3 / 30)),
+  ]);
+
+  expect(groups).toEqual([
+    {
+      exerciseId: "back-squat",
+      name: "Back Squat",
+      records: [
+        { type: "bestSet", label: "BEST SET", value: "295 lbs × 3 · est. 1RM 325" },
+        { type: "maxWeight", label: "MAX WEIGHT", value: "295 lbs" },
+      ],
+    },
+    { exerciseId: "pull-ups", name: "Pull Ups", records: [{ type: "maxReps", label: "MAX REPS", value: "16 reps" }] },
+  ]);
+  // Functions deployed before values were sent still name the record.
+  expect(groupNewRecords([{ exerciseId: "pull-ups", name: "Pull Ups", recordType: "maxReps" }])[0].records).toEqual([
+    { type: "maxReps", label: "MAX REPS", value: "" },
+  ]);
 });

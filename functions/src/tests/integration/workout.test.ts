@@ -440,8 +440,11 @@ describe("handleCompleteWorkout", () => {
     const second = await handleCompleteWorkout(uid, heavier);
 
     expect(second.newRecords).toEqual(expect.arrayContaining([
-      { exerciseId: "back-squat", name: "Back Squat", recordType: "maxWeight" },
-      { exerciseId: "back-squat", name: "Back Squat", recordType: "bestSet" },
+      expect.objectContaining({
+        exerciseId: "back-squat", name: "Back Squat", recordType: "maxWeight",
+        record: expect.objectContaining({ set: expect.objectContaining({ id: "set_heavy" }), units: "lbs" }),
+      }),
+      expect.objectContaining({ exerciseId: "back-squat", name: "Back Squat", recordType: "bestSet" }),
     ]));
     expect((await squatRef.get()).data()).toMatchObject({
       totalSessions: 2,

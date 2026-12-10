@@ -64,8 +64,8 @@ const AcceptedApp = () => {
           ? "/(protected)/activeWorkout"
           : pathname;
 
-    // An exercise's PRs can be checked mid-workout without leaving it.
-    const isViewingExercise = activeWorkoutDraft.status === "active" && !!pathname?.startsWith("/exercise/");
+    // The PR screen opens over Active Workout and Workout Complete, so don't redirect away from it.
+    const isViewingExercise = !!pathname?.startsWith("/exercise/");
     if (currentPath !== targetPath && !isViewingExercise) {
       router.replace(targetPath);
     }

@@ -5,13 +5,21 @@ import type {
   ExerciseRecordHistoryEntry,
   ExerciseStats,
 } from "@/packages/shared/src/schemas/exerciseStats";
-import type { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src/types/workout";
+import type {
+  Exercise,
+  ExerciseMetricType,
+  ExerciseSet,
+  NewExerciseRecord,
+} from "@/packages/shared/src/types/workout";
 import type { RecordType } from "@/packages/shared/src/utils/exerciseRecords";
 
 const KG_PER_LB = 0.45359237;
 const METERS_PER_UNIT: Record<string, number> = { mi: 1609.344, km: 1000, m: 1, yd: 0.9144 };
 
 /** Card colors, in the order the cards appear. The selected record is charted in its card's color. */
+/** The parts of a record the formatters read. A stored record and a just-set one both fit. */
+type RecordValues = Pick<ExerciseRecord, "score" | "set" | "units" | "distanceUnit">;
+
 export const RECORD_COLORS = ["#C6A34A", "#7FA3C4", "#8FBF9F", "#C48FB5"];
 
 /** The order record cards appear in. */
@@ -37,7 +45,7 @@ export const METRIC_TYPE_LABELS: Record<ExerciseMetricType, string> = {
 };
 
 /** The unit a record is shown in: the unit the exercise used when the record was set. */
-export function getRecordUnit(type: RecordType, record: ExerciseRecord): string {
+export function getRecordUnit(type: RecordType, record: RecordValues): string {
   if (type === "maxWeight" || type === "bestSet") return record.units ?? "lbs";
   if (type === "longestDistance") return record.distanceUnit ?? record.units ?? "mi";
   if (type === "maxReps") return "reps";
@@ -53,7 +61,7 @@ const round = (value: number, decimals: number) => {
  * The record's headline number in `unit`. It is worked out from the stored score
  * (kg, meters, reps or seconds), so older PRs logged in another unit chart in the same unit.
  */
-export function getRecordValue(type: RecordType, record: ExerciseRecord, unit = getRecordUnit(type, record)): number {
+export function getRecordValue(type: RecordType, record: RecordValues, unit = getRecordUnit(type, record)): number {
   if (type === "maxWeight" || type === "bestSet") {
     const weight = unit === "kg" ? record.score : record.score / KG_PER_LB;
     return type === "bestSet" ? Math.round(weight) : round(weight, 1);
@@ -68,7 +76,7 @@ export function formatRecordValue(type: RecordType, value: number): string {
 }
 
 /** The set that earned a record, such as "225 lbs × 5" or "90 lbs × 40 yd". */
-export function formatRecordSet(record: ExerciseRecord): string {
+export function formatRecordSet(record: RecordValues): string {
   const { set, units, distanceUnit } = record;
   if (set.weight && set.reps) return `${set.weight} ${units ?? "lbs"} × ${set.reps}`;
   if (set.weight && set.distanceMiles) return `${set.weight} ${units ?? "lbs"} × ${set.distanceMiles} ${distanceUnit ?? "yd"}`;
@@ -263,4 +271,38 @@ export function getRecordSummary(stats: Pick<ExerciseStats, "metricType" | "reco
     unitLabel: unitLabel.toUpperCase(),
     detail: `${label}${setText} · ${formatShortDate(new Date(record.achievedAt.seconds * 1000))}`,
   };
+}
+
+export type NewRecordGroup = {
+  exerciseId: string;
+  name: string;
+  /** Rows such as { label: "BEST SET", value: "295 lbs × 3 · est. 1RM 325" }. */
+  records: { type: RecordType; label: string; value: string }[];
+};
+
+/** A new record as one line, such as "295 lbs" or "295 lbs × 3 · est. 1RM 325". */
+export function formatNewRecord(type: RecordType, record: RecordValues): string {
+  const unit = getRecordUnit(type, record);
+  const value = formatRecordValue(type, getRecordValue(type, record, unit));
+  if (type === "bestSet") return `${formatRecordSet(record)} · est. 1RM ${value}`;
+  return unit ? `${value} ${unit}` : value;
+}
+
+/**
+ * Groups the PRs a workout just set by exercise, keeping the order the exercises were
+ * logged in and listing each exercise's records in RECORD_ORDER.
+ */
+export function groupNewRecords(newRecords: NewExerciseRecord[]): NewRecordGroup[] {
+  const groups = new Map<string, NewRecordGroup>();
+  for (const { exerciseId, name } of newRecords) {
+    if (!groups.has(exerciseId)) groups.set(exerciseId, { exerciseId, name, records: [] });
+  }
+  for (const group of groups.values()) {
+    group.records = RECORD_ORDER.flatMap((type) => {
+      const match = newRecords.find((entry) => entry.exerciseId === group.exerciseId && entry.recordType === type);
+      if (!match) return [];
+      return [{ type, label: RECORD_LABELS[type].title.toUpperCase(), value: match.record ? formatNewRecord(type, match.record) : "" }];
+    });
+  }
+  return [...groups.values()];
 }
