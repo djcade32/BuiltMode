@@ -38,6 +38,7 @@ const NextExerciseItem = ({
   const getExerciseMetricText = useCallback(() => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
         return "set";
       case "reps_only":
         return "round";

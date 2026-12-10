@@ -26,6 +26,11 @@ function formatSet(exercise: Exercise, set: ExerciseSet): string {
       const weight = recorded(set.weight) ? `${set.weight} ${unit}` : "";
       return [reps, weight].filter(Boolean).join(" at ");
     }
+    case "weight_distance": {
+      const weight = recorded(set.weight) ? `${set.weight} ${exercise.units ?? "lbs"}` : "";
+      const distance = recorded(set.distanceMiles) ? `${set.distanceMiles} ${exercise.distanceUnit ?? "yd"}` : "";
+      return [weight, distance].filter(Boolean).join(" for ");
+    }
     case "reps_only":
       return reps;
     case "duration":

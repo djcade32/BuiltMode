@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { firestoreTimestampSchema } from "./firestore.js";
-import { exerciseMetricTypeSchema, exerciseSetSchema, recordTypeSchema, unitsSchema } from "./workout.js";
+import {
+  distanceUnitSchema,
+  exerciseMetricTypeSchema,
+  exerciseSetSchema,
+  recordTypeSchema,
+  unitsSchema,
+} from "./workout.js";
 
 export const exerciseRecordSchema = z.object({
   /** Comparable value (kg, meters, seconds, reps, or estimated 1RM in kg). Display `set` instead. */
@@ -8,6 +14,8 @@ export const exerciseRecordSchema = z.object({
   /** The set exactly as logged, in `units`. */
   set: exerciseSetSchema,
   units: unitsSchema.nullable(),
+  /** Set only for weight + distance exercises, whose `units` holds the weight unit. */
+  distanceUnit: distanceUnitSchema.optional(),
   sessionId: z.string().min(1),
   achievedAt: firestoreTimestampSchema,
 });

@@ -1,4 +1,4 @@
-import type { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "../types/workout.js";
+import type { DistanceUnit, Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "../types/workout.js";
 
 /** Built-in IDs are lowercase slugs ("bench-press"); custom exercises use "custom:" plus their saved hash. */
 export const EXERCISE_ID_PATTERN = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*|custom:[a-f0-9]{64})$/;
@@ -32,16 +32,32 @@ type RecordDefinition = {
    * A comparable score for one set, where higher is better. Weights are in kg and
    * distances in meters so mixed units compare fairly. Null when the set lacks the values.
    */
-  score: (set: ExerciseSet, units: ExerciseUnit | null) => number | null;
+  score: (set: ExerciseSet, units: RecordUnits) => number | null;
 };
+
+/** The exercise's units when the set was logged. `distanceUnit` is only set for weight + distance. */
+type RecordUnits = Pick<Exercise, "metricType" | "units" | "distanceUnit">;
 
 const KG_PER_LB = 0.45359237;
 const METERS_PER_UNIT: Record<string, number> = { mi: 1609.344, km: 1000, m: 1, yd: 0.9144 };
 
-function weightInKg(set: ExerciseSet, units: ExerciseUnit | null): number | null {
-  if (!set.weight || !set.reps) return null;
+/** A set counts only when every value its metric logs is filled in. */
+function hasRequiredValues(set: ExerciseSet, metricType: ExerciseMetricType): boolean {
+  return metricType === "weight_distance" ? !!set.weight && !!set.distanceMiles : !!set.weight && !!set.reps;
+}
+
+function weightInKg(set: ExerciseSet, { metricType, units }: RecordUnits): number | null {
+  if (!hasRequiredValues(set, metricType)) return null;
   const unit = units ?? set.weightUnit ?? "lbs";
-  return unit === "kg" ? set.weight : set.weight * KG_PER_LB;
+  return unit === "kg" ? set.weight! : set.weight! * KG_PER_LB;
+}
+
+function distanceInMeters(set: ExerciseSet, { metricType, units, distanceUnit }: RecordUnits): number | null {
+  if (!set.distanceMiles) return null;
+  if (metricType === "weight_distance" && !set.weight) return null;
+  // Weight + distance keeps its weight unit in `units`, so its distance unit lives apart.
+  const unit = metricType === "weight_distance" ? (distanceUnit ?? "yd") : (units ?? set.distanceUnit ?? "mi");
+  return set.distanceMiles * (METERS_PER_UNIT[unit] ?? 1);
 }
 
 /** Epley formula. A single rep is already a true 1RM. */
@@ -53,7 +69,7 @@ export function estimateOneRepMax(weight: number, reps: number): number {
 export const RECORD_DEFINITIONS: RecordDefinition[] = [
   {
     type: "maxWeight",
-    appliesTo: ["weight_reps"],
+    appliesTo: ["weight_reps", "weight_distance"],
     score: (set, units) => weightInKg(set, units),
   },
   {
@@ -76,26 +92,32 @@ export const RECORD_DEFINITIONS: RecordDefinition[] = [
   },
   {
     type: "longestDistance",
-    appliesTo: ["distance"],
-    score: (set, units) => {
-      const unit = units ?? set.distanceUnit ?? "mi";
-      return set.distanceMiles ? set.distanceMiles * (METERS_PER_UNIT[unit] ?? 1) : null;
-    },
+    appliesTo: ["distance", "weight_distance"],
+    score: (set, units) => distanceInMeters(set, units),
   },
 ];
 
-export type RecordCandidate = { type: RecordType; score: number; set: ExerciseSet; units: ExerciseUnit | null };
+export type RecordCandidate = {
+  type: RecordType;
+  score: number;
+  set: ExerciseSet;
+  units: ExerciseUnit | null;
+  distanceUnit?: DistanceUnit;
+};
 
 /** The best set for every record type that applies to this exercise. Earlier sets win ties. */
-export function getBestRecordCandidates(exercise: Pick<Exercise, "metricType" | "units" | "sets">): RecordCandidate[] {
+export function getBestRecordCandidates(
+  exercise: Pick<Exercise, "metricType" | "units" | "distanceUnit" | "sets">,
+): RecordCandidate[] {
   const candidates: RecordCandidate[] = [];
   for (const definition of RECORD_DEFINITIONS) {
     if (!definition.appliesTo.includes(exercise.metricType)) continue;
     let best: RecordCandidate | null = null;
     for (const set of exercise.sets) {
-      const score = definition.score(set, exercise.units);
+      const score = definition.score(set, exercise);
       if (score !== null && (!best || score > best.score)) {
         best = { type: definition.type, score, set, units: exercise.units };
+        if (exercise.metricType === "weight_distance") best.distanceUnit = exercise.distanceUnit ?? "yd";
       }
     }
     if (best) candidates.push(best);

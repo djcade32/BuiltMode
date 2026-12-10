@@ -5,7 +5,7 @@ import { ThemedText } from "@/components/themed-text";
 import { EXERCISES_GROUPED } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
-import { Exercise, ExerciseMetricType, ExerciseType, ExerciseUnit, toCustomExerciseId } from "@builtmode/shared";
+import { Exercise, ExerciseMetricType, ExerciseType, getDefaultUnits, toCustomExerciseId } from "@builtmode/shared";
 import { Entypo, MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,7 +26,13 @@ import Input from "../ui/Input";
 import ThemedButton from "../ui/ThemedButton";
 
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
-const METRICS = ["Weight + Reps", "Reps Only", "Duration", "Distance"];
+const METRICS = ["Weight + Reps", "Weight + Distance", "Reps Only", "Duration", "Distance"];
+
+const METRIC_LABELS: Partial<Record<ExerciseMetricType, string>> = {
+  weight_reps: "Weight + Reps",
+  weight_distance: "Weight + Distance",
+  reps_only: "Reps Only",
+};
 
 type ExerciseOption = {
   name: string;
@@ -73,7 +79,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
     const normalized = query.trim().toLowerCase();
     return SECTION_TITLES.map((title) => {
       const builtIn: ExerciseOption[] = (EXERCISES_GROUPED[title] ?? [])
-        .map(({ id, name, type, metricType }) => ({ name, type, metricType, exerciseId: id }))
+        .map(({ id, name, type, defaultMetricType }) => ({ name, type, metricType: defaultMetricType, exerciseId: id }))
         .sort((a, b) => a.name.localeCompare(b.name));
       const builtInKeys = new Set(builtIn.map(getOptionKey));
       const custom: ExerciseOption[] = savedExercises
@@ -102,19 +108,13 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
   const buildExerciseObject = (item: ExerciseOption) => {
     const { name, metricType, exerciseId } = item;
     const id = `${uuidv4()}-exercise`;
-    let units: ExerciseUnit | null = null;
-    if (metricType === "distance") {
-      units = "mi";
-    } else if (metricType === "weight_reps") {
-      units = "lbs";
-    }
 
     const exercise: Exercise = {
       id,
       ...(exerciseId ? { exerciseId } : {}),
       name,
       metricType,
-      units,
+      ...getDefaultUnits(metricType),
       sets: [{ id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }],
     };
     return exercise;
@@ -147,6 +147,8 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
     switch (type) {
       case "Weight + Reps":
         return "weight_reps";
+      case "Weight + Distance":
+        return "weight_distance";
       case "Reps Only":
         return "reps_only";
       case "Distance":
@@ -363,7 +365,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
                           <ThemedText>{item.name}</ThemedText>
                           {item.isSaved ? (
                             <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-                              {`Saved • ${item.metricType === "weight_reps" ? "Weight + Reps" : item.metricType === "reps_only" ? "Reps Only" : firstLetterToUpperCase(item.metricType)}`}
+                              {`Saved • ${METRIC_LABELS[item.metricType] ?? firstLetterToUpperCase(item.metricType)}`}
                             </ThemedText>
                           ) : null}
                         </View>

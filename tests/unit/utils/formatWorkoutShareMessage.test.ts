@@ -58,3 +58,8 @@ test("paired exercises retain different set details and plural round counts", ()
   expect(text).toContain("A1 · Bench Press:\n  Set 1: 10 lbs\n  Set 2: 20 lbs");
   expect(text).toContain("A2 · Row:\n  Set 1: details not recorded");
 });
+test("formats weight + distance with both of its units", () => {
+  const sledPush = exercise({ name: "Sled Push", metricType: "weight_distance", units: "kg", distanceUnit: "m",
+    sets: [{ id: "1", weight: 100, distanceMiles: 20 }, { id: "2", weight: 100, distanceMiles: 20 }] });
+  expect(format([sledPush])).toContain("Sled Push: 2 sets × 100 kg for 20 m");
+});

@@ -63,10 +63,11 @@ export function applyWorkoutToExerciseStats(
     const current = statsById.get(exerciseId);
     const records = { ...current?.records };
 
-    for (const { type, score, set, units } of candidates) {
+    for (const { type, score, set, units, distanceUnit } of candidates) {
       const previous = records[type];
       if (previous && score <= previous.score) continue;
-      records[type] = { score, set, units, sessionId, achievedAt: completedAt };
+      // Firestore rejects undefined fields, so add distanceUnit only when there is one.
+      records[type] = { score, set, units, ...(distanceUnit && { distanceUnit }), sessionId, achievedAt: completedAt };
       if (previous) newRecords.push({ exerciseId, name: latest.name, recordType: type });
     }
 

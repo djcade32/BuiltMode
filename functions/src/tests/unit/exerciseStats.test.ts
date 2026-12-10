@@ -78,3 +78,20 @@ test("workout exercise IDs are unique and fall back to the name slug", () => {
   ];
   expect(getWorkoutExerciseIds(exercises)).toEqual(["bench-press", "back-squat"]);
 });
+
+test("weight + distance records keep their distance unit", () => {
+  const statsById = new Map<string, ExerciseStats>();
+  const sledPush: Exercise = {
+    id: "row", exerciseId: "sled-push", name: "Sled Push", metricType: "weight_distance", units: "lbs",
+    distanceUnit: "m", sets: [{ id: "a", weight: 180, distanceMiles: 25 }],
+  };
+  apply(statsById, "s1", [sledPush], 1000);
+
+  expect(statsById.get("sled-push")!.records).toMatchObject({
+    maxWeight: { units: "lbs", distanceUnit: "m", set: { id: "a" } },
+    longestDistance: { units: "lbs", distanceUnit: "m", score: 25 },
+  });
+  // Other metrics never write a distanceUnit field.
+  apply(statsById, "s2", [bench("row", [{ id: "b", weight: 225, reps: 5 }])], 2000);
+  expect(statsById.get("bench-press")!.records.maxWeight).not.toHaveProperty("distanceUnit");
+});

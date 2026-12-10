@@ -1,11 +1,12 @@
 import { EXERCISES } from "@/constants/exercises";
-import { Exercise, ExerciseUnit, WorkoutType } from "@/packages/shared/src";
+import { Exercise, WorkoutType } from "@/packages/shared/src";
+import { getDefaultUnits } from "@builtmode/shared";
 import { v4 as uuidv4 } from "uuid";
 
 export type PrebuiltWorkoutIconName = "upperBody" | "lowerBody" | "core" | "fullBody";
 
 type PrebuiltExercise = {
-  /** Must match an ID in EXERCISES, which supplies the name and metric type. */
+  /** Must match an ID in EXERCISES, which supplies the name and default metric type. */
   exerciseId: string;
   sets: number;
   reps: number;
@@ -91,16 +92,14 @@ export function buildPrebuiltWorkoutExercises(workout: PrebuiltWorkout): Exercis
   return workout.exercises.map(({ exerciseId, sets, reps }) => {
     const libraryExercise = EXERCISES.find((exercise) => exercise.id === exerciseId);
     if (!libraryExercise) throw new Error(`Prebuilt workout references unknown exercise "${exerciseId}".`);
-    const { name, metricType } = libraryExercise;
-    // Same default units as AddExerciseSheet.
-    const units: ExerciseUnit | null = metricType === "weight_reps" ? "lbs" : null;
+    const { name, defaultMetricType } = libraryExercise;
 
     return {
       id: `${uuidv4()}-exercise`,
       exerciseId,
       name,
-      metricType,
-      units,
+      metricType: defaultMetricType,
+      ...getDefaultUnits(defaultMetricType),
       sets: Array.from({ length: sets }, () => ({ id: `${uuidv4()}-set`, reps })),
     };
   });

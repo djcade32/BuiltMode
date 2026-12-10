@@ -10,8 +10,11 @@ export type WorkoutType = "strength" | "conditioning" | "mixed" | "skill" | "rec
 
 export type ExerciseUnit = "mi" | "km" | "m" | "yd" | "lbs" | "kg";
 
+export type DistanceUnit = "mi" | "km" | "m" | "yd";
+
 export type ExerciseMetricType =
   | "weight_reps"
+  | "weight_distance"
   | "reps_only"
   | "duration"
   | "distance"
@@ -46,7 +49,10 @@ export type Exercise = {
   name: string;
   metricType: ExerciseMetricType;
   sets: ExerciseSet[];
+  /** Weight unit for weight exercises, distance unit for distance exercises, null otherwise. */
   units: ExerciseUnit | null;
+  /** Only weight + distance exercises use this; their `units` holds the weight unit. */
+  distanceUnit?: DistanceUnit;
   notes?: string;
 };
 

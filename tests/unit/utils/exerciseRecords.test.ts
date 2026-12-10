@@ -70,3 +70,34 @@ test("earlier sets win ties and empty sets produce no records", () => {
   expect(tied[0].set.id).toBe("first");
   expect(getBestRecordCandidates({ metricType: "weight_reps", units: "lbs", sets: [{ id: "empty" }] })).toEqual([]);
 });
+
+test("weight + distance tracks the heaviest load and longest distance", () => {
+  const sledPush = {
+    metricType: "weight_distance" as const,
+    units: "lbs" as const,
+    distanceUnit: "yd" as const,
+    sets: [
+      { id: "heavy", weight: 270, distanceMiles: 20 },
+      { id: "far", weight: 90, distanceMiles: 100 },
+      { id: "no-weight", distanceMiles: 500 },
+    ],
+  };
+  const candidates = getBestRecordCandidates(sledPush);
+
+  expect(candidates.map((candidate) => candidate.type)).toEqual(["maxWeight", "longestDistance"]);
+  expect(scoreFor(candidates, "maxWeight")).toMatchObject({ set: { id: "heavy" }, units: "lbs", distanceUnit: "yd" });
+  expect(scoreFor(candidates, "maxWeight")!.score).toBeCloseTo(270 * 0.45359237);
+  expect(scoreFor(candidates, "longestDistance")).toMatchObject({ set: { id: "far" } });
+  expect(scoreFor(candidates, "longestDistance")!.score).toBeCloseTo(100 * 0.9144);
+});
+
+test("weight + distance compares distances in its own distance unit", () => {
+  const meters = getBestRecordCandidates({
+    metricType: "weight_distance",
+    units: "kg",
+    distanceUnit: "m",
+    sets: [{ id: "a", weight: 100, distanceMiles: 50 }],
+  });
+  expect(scoreFor(meters, "longestDistance")!.score).toBe(50);
+  expect(scoreFor(meters, "maxWeight")!.score).toBe(100);
+});

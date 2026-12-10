@@ -21,6 +21,7 @@ export const workoutTypeSchema = z.enum([
 
 export const exerciseMetricTypeSchema = z.enum([
   "weight_reps",
+  "weight_distance",
   "reps_only",
   "duration",
   "distance",
@@ -82,6 +83,7 @@ export const exerciseSchema = z
     metricType: exerciseMetricTypeSchema,
     sets: z.array(exerciseSetSchema),
     units: unitsSchema.nullable().optional(),
+    distanceUnit: distanceUnitSchema.optional(),
     notes: z.string().trim().max(500).optional(),
   })
   .transform(normalizeExerciseUnits);
