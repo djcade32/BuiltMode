@@ -64,7 +64,9 @@ const AcceptedApp = () => {
           ? "/(protected)/activeWorkout"
           : pathname;
 
-    if (currentPath !== targetPath) {
+    // An exercise's PRs can be checked mid-workout without leaving it.
+    const isViewingExercise = activeWorkoutDraft.status === "active" && !!pathname?.startsWith("/exercise/");
+    if (currentPath !== targetPath && !isViewingExercise) {
       router.replace(targetPath);
     }
   }, [isHydrated, isAuthenticated, activeWorkoutDraft, pathname, router]);
@@ -122,6 +124,7 @@ const AcceptedApp = () => {
           }}
         />
         <Stack.Screen name="(workoutHistoryDetails)/[sessionId]" options={{ headerShown: false }} />
+        <Stack.Screen name="exercise/[exerciseId]" options={{ headerShown: false }} />
       </Stack>
     </MenuProvider>
   );

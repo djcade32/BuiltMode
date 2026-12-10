@@ -34,5 +34,15 @@ export const exerciseStatsSchema = z.object({
   updatedAt: firestoreTimestampSchema,
 });
 
+/**
+ * One PR, kept after it is beaten so the app can chart progress. Stored at
+ * users/{uid}/exerciseStats/{exerciseId}/recordHistory/{sessionId}_{recordType}.
+ * Written only by Cloud Functions, including an exercise's first-ever record.
+ */
+export const exerciseRecordHistoryEntrySchema = exerciseRecordSchema.extend({
+  recordType: recordTypeSchema,
+});
+
 export type ExerciseRecord = z.infer<typeof exerciseRecordSchema>;
+export type ExerciseRecordHistoryEntry = z.infer<typeof exerciseRecordHistoryEntrySchema>;
 export type ExerciseStats = z.infer<typeof exerciseStatsSchema>;

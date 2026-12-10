@@ -1,12 +1,14 @@
 import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
+import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
+import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
@@ -214,6 +216,8 @@ const CurrentWorkoutCard = ({
   const { user } = useUserStore();
 
   const { name, sets, metricType, notes, units } = exercise;
+  const router = useRouter();
+  const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
   const completedSets = workoutProgress?.[exercise.id]?.sets ?? [];
   const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
@@ -497,7 +501,16 @@ const CurrentWorkoutCard = ({
 
       <View style={styles.exercisesContainer}>
         <View style={{ gap: 10, paddingTop: 10 }}>
-          <ThemedText style={styles.exerciseName}>{name}</ThemedText>
+          <TouchableOpacity
+            style={styles.nameButton}
+            activeOpacity={0.7}
+            disabled={!exerciseDetailsHref}
+            onPress={() => exerciseDetailsHref && router.push(exerciseDetailsHref)}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${name} records`}
+          >
+            <ThemedText style={styles.exerciseName}>{name}</ThemedText>
+          </TouchableOpacity>
           {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
           {hasNotes ? (
             <TouchableOpacity
@@ -637,6 +650,9 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.secondary.regular,
     fontSize: 12,
     color: Colors.icon,
+  },
+  nameButton: {
+    alignSelf: "flex-start",
   },
   exerciseName: {
     fontFamily: Typography.family.primary.bold,

@@ -14,7 +14,7 @@ const apply = (statsById: Map<string, ExerciseStats>, sessionId: string, exercis
 describe("applyWorkoutToExerciseStats", () => {
   test("stores first-ever records without announcing them", () => {
     const statsById = new Map<string, ExerciseStats>();
-    const newRecords = apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
+    const { newRecords } = apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
 
     expect(newRecords).toEqual([]);
     expect(statsById.get("bench-press")).toMatchObject({
@@ -34,13 +34,37 @@ describe("applyWorkoutToExerciseStats", () => {
     apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
 
     // Heavier single, but a lower estimated 1RM than 225 x 5.
-    const newRecords = apply(statsById, "s2", [bench("row", [{ id: "b", weight: 235, reps: 1 }])], 2000);
+    const { newRecords } = apply(statsById, "s2", [bench("row", [{ id: "b", weight: 235, reps: 1 }])], 2000);
 
     expect(newRecords).toEqual([{ exerciseId: "bench-press", name: "Bench Press", recordType: "maxWeight" }]);
     const stats = statsById.get("bench-press")!;
     expect(stats.totalSessions).toBe(2);
     expect(stats.records.maxWeight?.sessionId).toBe("s2");
     expect(stats.records.bestSet?.sessionId).toBe("s1");
+  });
+
+  test("history keeps first-ever and beaten records, and skips records that were not beaten", () => {
+    const statsById = new Map<string, ExerciseStats>();
+    const first = apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
+    expect(first.recordHistory.map(({ exerciseId, entry }) => [exerciseId, entry.recordType, entry.sessionId]))
+      .toEqual([["bench-press", "maxWeight", "s1"], ["bench-press", "bestSet", "s1"]]);
+    expect(first.recordHistory[0].entry).toMatchObject({ set: { id: "a" }, units: "lbs", score: 225 * 0.45359237 });
+
+    const second = apply(statsById, "s2", [bench("row", [{ id: "b", weight: 235, reps: 1 }])], 2000);
+    expect(second.recordHistory.map(({ entry }) => entry.recordType)).toEqual(["maxWeight"]);
+
+    const third = apply(statsById, "s3", [bench("row", [{ id: "c", weight: 135, reps: 5 }])], 3000);
+    expect(third.recordHistory).toEqual([]);
+  });
+
+  test("an exercise repeated in one workout writes one history entry per record type", () => {
+    const { recordHistory } = apply(new Map(), "s1", [
+      bench("first", [{ id: "a", weight: 135, reps: 10 }]),
+      bench("second", [{ id: "b", weight: 185, reps: 5 }]),
+    ], 1000);
+    expect(recordHistory.filter(({ entry }) => entry.recordType === "maxWeight")).toEqual([
+      expect.objectContaining({ entry: expect.objectContaining({ set: expect.objectContaining({ id: "b" }) }) }),
+    ]);
   });
 
   test("an exercise repeated in one workout counts once and keeps its best set", () => {

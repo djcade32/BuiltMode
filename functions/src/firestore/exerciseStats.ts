@@ -6,7 +6,7 @@ import {
   RecordCandidate,
   RecordType,
 } from "@builtmode/shared";
-import { ExerciseStats } from "@builtmode/shared/schemas/exerciseStats";
+import { ExerciseRecordHistoryEntry, ExerciseStats } from "@builtmode/shared/schemas/exerciseStats";
 import { Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
 
@@ -19,6 +19,13 @@ type CompletedWorkout = {
 
 export const exerciseStatsRef = (uid: string, exerciseId: string) =>
   db.collection("users").doc(uid).collection("exerciseStats").doc(exerciseId);
+
+/** Keyed by session and record type, so a retried completion or a backfill rerun overwrites, never duplicates. */
+export const recordHistoryRef = (uid: string, exerciseId: string, entry: ExerciseRecordHistoryEntry) =>
+  exerciseStatsRef(uid, exerciseId).collection("recordHistory").doc(`${entry.sessionId}_${entry.recordType}`);
+
+/** A record this workout set, kept so the app can chart PR progress. */
+export type RecordHistoryWrite = { exerciseId: string; entry: ExerciseRecordHistoryEntry };
 
 /** Unique exercise IDs in a workout, in order. Saved on the workout so history can query by exercise. */
 export function getWorkoutExerciseIds(exercises: Exercise[]): string[] {
@@ -47,15 +54,17 @@ function getBestCandidatesById(exercises: Exercise[]): Map<string, RecordCandida
  * Pure (no Firestore calls) so workout completion and the backfill share it.
  * Workouts must be applied in completion order.
  *
- * @return Records this workout beat. A first-ever set is stored but not reported,
- *   so every exercise in a user's first workout is not announced as a PR.
+ * @return `newRecords`: records this workout beat. A first-ever set is stored but not
+ *   reported, so every exercise in a user's first workout is not announced as a PR.
+ *   `recordHistory`: every record this workout set, first-ever ones included.
  */
 export function applyWorkoutToExerciseStats(
   statsById: Map<string, ExerciseStats>,
   workout: CompletedWorkout,
-): NewExerciseRecord[] {
+): { newRecords: NewExerciseRecord[]; recordHistory: RecordHistoryWrite[] } {
   const { uid, sessionId, completedAt, exercises } = workout;
   const newRecords: NewExerciseRecord[] = [];
+  const recordHistory: RecordHistoryWrite[] = [];
 
   for (const [exerciseId, candidates] of getBestCandidatesById(exercises)) {
     // The last instance's name and metric type describe the exercise most recently.
@@ -68,6 +77,7 @@ export function applyWorkoutToExerciseStats(
       if (previous && score <= previous.score) continue;
       // Firestore rejects undefined fields, so add distanceUnit only when there is one.
       records[type] = { score, set, units, ...(distanceUnit && { distanceUnit }), sessionId, achievedAt: completedAt };
+      recordHistory.push({ exerciseId, entry: { ...records[type]!, recordType: type } });
       if (previous) newRecords.push({ exerciseId, name: latest.name, recordType: type });
     }
 
@@ -85,7 +95,7 @@ export function applyWorkoutToExerciseStats(
     });
   }
 
-  return newRecords;
+  return { newRecords, recordHistory };
 }
 
 /**
@@ -102,9 +112,10 @@ export async function prepareExerciseStats(tx: Transaction, workout: CompletedWo
     if (snapshot.exists) statsById.set(snapshot.id, snapshot.data() as ExerciseStats);
   }
 
-  const newRecords = applyWorkoutToExerciseStats(statsById, workout);
+  const { newRecords, recordHistory } = applyWorkoutToExerciseStats(statsById, workout);
   const write = () => {
     for (const [id, stats] of statsById) tx.set(exerciseStatsRef(workout.uid, id), stats);
+    for (const { exerciseId, entry } of recordHistory) tx.set(recordHistoryRef(workout.uid, exerciseId, entry), entry);
   };
 
   return { newRecords, write };

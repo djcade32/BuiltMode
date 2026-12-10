@@ -9,6 +9,7 @@ const mockReplace = jest.fn();
 const mockActivateKeepAwake = jest.fn();
 const mockDeactivateKeepAwake = jest.fn();
 let mockAuthenticated = true;
+let mockPathname: string | null = null;
 
 // Model the hook's mounted lifetime without relying on native idle timers in Jest.
 jest.mock("expo-keep-awake", () => ({
@@ -40,7 +41,7 @@ jest.mock("expo-router", () => {
     useRouter: () => ({
       replace: mockReplace,
     }),
-    usePathname: () => null,
+    usePathname: () => mockPathname,
     useSegments: () => ["(protected)", "(tabs)"],
   };
 });
@@ -74,6 +75,7 @@ describe("active workout guard", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthenticated = true;
+    mockPathname = null;
     storage.clearAll();
     usePendingAppLinkStore.setState({ pending: null, isHydrated: true });
     useWorkoutStore.setState({
@@ -112,6 +114,23 @@ describe("active workout guard", () => {
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/activeWorkout");
     expect(mockActivateKeepAwake).toHaveBeenCalledWith("builtmode-active-workout");
     expect(screen.getByText("StackRendered")).toBeTruthy();
+  });
+
+  test("lets users check an exercise's PRs during an active workout", () => {
+    mockPathname = "/exercise/bench-press";
+    useWorkoutStore.setState({
+      activeWorkoutDraft: {
+        sessionId: "abc123",
+        uid: "user1",
+        startedAtMs: 123456,
+        exercises: [],
+        status: "active",
+        lastEditedAtMs: 123456,
+      },
+    });
+
+    render(<ProtectedLayout />);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   test("redirects to workout complete when active workout is finishing", () => {
