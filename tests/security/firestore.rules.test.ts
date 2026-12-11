@@ -110,6 +110,25 @@ test("owners and accepted friends can read progress and paginated workout histor
   }
 });
 
+test("the Progress tab can list a user's own week and month aggregates by range, but not someone else's", async () => {
+  await seed({
+    "userWeekAggregates/alice_2026-11-16": { uid: "alice", weekId: "2026-11-16", activeDaysThisWeek: 3 },
+    "userWeekAggregates/alice_2026-11-23": { uid: "alice", weekId: "2026-11-23", activeDaysThisWeek: 4 },
+    "userMonthAggregates/alice_2026-12": { uid: "alice", monthId: "2026-12", workoutCountByDate: {} },
+  });
+  const weeksQuery = (uid: string) =>
+    dbFor(uid).collection("userWeekAggregates").where("uid", "==", "alice")
+      .where("weekId", ">=", "2026-11-16").where("weekId", "<=", "2026-11-23").orderBy("weekId", "asc");
+  const monthsQuery = (uid: string) =>
+    dbFor(uid).collection("userMonthAggregates").where("uid", "==", "alice")
+      .where("monthId", ">=", "2026-11").where("monthId", "<=", "2026-12").orderBy("monthId", "asc");
+
+  expect((await assertSucceeds(weeksQuery("alice").get())).size).toBe(2);
+  await assertSucceeds(monthsQuery("alice").get());
+  await assertFails(weeksQuery("charlie").get());
+  await assertFails(monthsQuery("bob").get());
+});
+
 test("missing aggregate reads succeed so empty states keep working", async () => {
   for (const path of ["userWeekAggregates/alice_2026-11-16", "userMonthAggregates/alice_2026-12", "workouts/missing"]) {
     expect((await assertSucceeds(dbFor("alice").doc(path).get())).exists).toBe(false);
