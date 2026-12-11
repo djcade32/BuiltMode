@@ -28,11 +28,15 @@ const ExercisePerformanceItem = ({ workoutName, date, summary, recordTags, onPre
         <ThemedText style={styles.name} numberOfLines={1}>
           {workoutName}
         </ThemedText>
-        {recordTags.map((tag) => (
-          <View key={tag} style={styles.tag}>
-            <ThemedText style={styles.tagText}>{tag}</ThemedText>
+        {recordTags.length > 0 && (
+          <View style={styles.tags}>
+            {recordTags.map((tag) => (
+              <View key={tag} style={styles.tag}>
+                <ThemedText style={styles.tagText}>{tag}</ThemedText>
+              </View>
+            ))}
           </View>
-        ))}
+        )}
       </View>
       <ThemedText style={styles.date}>{date}</ThemedText>
       {summary.length > 0 && (
@@ -81,8 +85,12 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.primary.semibold,
     flexShrink: 1,
   },
-  tag: {
+  tags: {
+    flexDirection: "row",
+    gap: 6,
     marginLeft: "auto",
+  },
+  tag: {
     backgroundColor: Colors.accent.primary,
     borderRadius: 5,
     paddingVertical: 2,
