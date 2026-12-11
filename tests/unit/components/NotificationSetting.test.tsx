@@ -1,7 +1,7 @@
 import NotificationSetting from "@/components/settings/NotificationSetting";
 import { areNotificationsEnabled, disableNotifications, requestNotificationPermission } from "@/services/notification-service";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, AppState, Linking } from "react-native";
+import { Alert, AppState, AppStateStatus, Linking } from "react-native";
 
 jest.mock("@/services/notification-service", () => ({
   areNotificationsEnabled: jest.fn(), disableNotifications: jest.fn(), requestNotificationPermission: jest.fn(),
@@ -9,7 +9,7 @@ jest.mock("@/services/notification-service", () => ({
 jest.mock("expo-router", () => ({ useFocusEffect: (effect: () => void) => require("react").useEffect(effect, [effect]) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
 jest.mock("@/components/themed-text", () => ({ ThemedText: require("react-native").Text }));
-let onAppState: (state: string) => void;
+let onAppState: (state: AppStateStatus) => void;
 const remove = jest.fn();
 
 beforeEach(() => {
