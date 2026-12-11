@@ -1,4 +1,5 @@
 import { ThemedText } from "@/components/themed-text";
+import RestTimerLabel from "@/components/workout/RestTimerLabel";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatTimeInput } from "@/lib/utils/time";
@@ -116,6 +117,12 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           <SetItem key={set.id} set={set} order={index + 1} type={exercise.metricType} />
         ))}
       </View>
+      {/* A superset's shared rest shows once, on its SupersetSummary. */}
+      {!supersetLabel && exercise.restSeconds !== undefined && (
+        <View style={styles.restContainer}>
+          <RestTimerLabel seconds={exercise.restSeconds} />
+        </View>
+      )}
       {notes && showNotes && (
         <View style={styles.notesOuterContainer}>
           <View style={styles.notesContainer}>
@@ -147,6 +154,10 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     marginTop: 12,
     gap: 8,
+  },
+  restContainer: {
+    paddingLeft: 10,
+    marginTop: 10,
   },
   exerciseSetContainer: {
     backgroundColor: Colors.background.secondary,

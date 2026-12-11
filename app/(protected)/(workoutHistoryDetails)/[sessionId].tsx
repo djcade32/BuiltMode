@@ -381,7 +381,8 @@ const WorkoutHistoryDetails = () => {
               );
             });
             return group.kind === "superset"
-              ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
+              ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}
+                restSeconds={group.exercises[0].supersetRestSeconds}>{rows}</SupersetSummary>
               : <View>{rows}</View>;
           }}
           keyExtractor={(group) => group.id}
