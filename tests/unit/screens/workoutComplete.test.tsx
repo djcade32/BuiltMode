@@ -250,7 +250,7 @@ describe("workoutComplete", () => {
     fireEvent.press(view.getByLabelText("Share workout"));
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining("Check out this workout I just completed!") }, expect.any(Object)));
     await waitFor(() => expect(view.getByText("SHARE WORKOUT")).toBeTruthy());
-    expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("Upper Body — 45 min");
+    expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("Upper Body\n45 min");
     expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
