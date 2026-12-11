@@ -15,10 +15,6 @@ export interface WorkoutLiveActivityService {
 }
 
 const COMPLETE_CURRENT_SET_ACTION = "builtmode.complete-current-set";
-// Timer buttons in the rest view. Format: action|workoutId|timerId[|seconds].
-const ADJUST_TIMER_ACTION = "builtmode.adjust-timer";
-const SKIP_TIMER_ACTION = "builtmode.skip-timer";
-const TIMER_ADJUSTMENTS = [-15, 15];
 
 let activeInstance: WorkoutLiveActivityInstance | null = null;
 let activeWorkoutId: string | null = null;
@@ -30,7 +26,6 @@ let endedWorkoutId: string | null = null;
 let recoveryWorkoutId: string | null = null;
 let suppressedWorkoutId: string | null = null;
 let userInteractionSubscription: UserInteractionSubscription | null = null;
-let unsubscribeFromTimer: (() => void) | null = null;
 
 /*
  * Serializes native activity operations.
@@ -90,19 +85,10 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
   const logoUri = await getLogoUri();
   const workoutState = useWorkoutStore.getState();
   const activeWorkoutDraft = workoutState.activeWorkoutDraft;
-  const timer = workoutState.workoutTimer;
-  const timerProps = {
-    timerId: timer?.id ?? null,
-    timerKind: timer?.kind ?? null,
-    timerEndsAtMs: timer?.endsAtMs ?? null,
-    timerPausedSeconds: timer?.pausedSeconds ?? 0,
-    timerTotalSeconds: timer?.totalSeconds ?? null,
-  };
 
   if (!activeWorkoutDraft || activeWorkoutDraft.sessionId !== state.workoutId) {
     return {
       ...state,
-      ...timerProps,
       exerciseNumber: 0,
       totalExercises: 0,
       isWorkoutComplete: false,
@@ -134,7 +120,6 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     currentExerciseId: currentExercise?.id ?? null,
     currentSetId: currentSet?.id ?? null,
     canCompleteCurrentSet: Boolean(currentExercise && currentSet),
-    ...timerProps,
     logoUri,
   };
 };
@@ -230,7 +215,6 @@ const sync = async (state: WorkoutLiveActivityState): Promise<void> => {
       && suppressedWorkoutId !== state.workoutId;
   };
   ensureUserInteractionListener();
-  ensureTimerSubscription();
   return enqueueOperation(async () => {
     if (!isCurrent()) return;
     const props = await createWidgetProps(state);
@@ -259,43 +243,7 @@ const sync = async (state: WorkoutLiveActivityState): Promise<void> => {
   });
 };
 
-/**
- * Handles the rest view's -15s, +15s, and Skip buttons. Returns false when the
- * target is not a timer action. A tap on a timer that has since been replaced
- * or finished is ignored. The store's timer subscription then resyncs the view.
- */
-const handleTimerAction = (target: string): boolean => {
-  let parts: string[];
-  try {
-    parts = target.split("|").map(decodeURIComponent);
-  } catch {
-    return false;
-  }
-
-  const [action, workoutId, timerId, seconds, ...extraParts] = parts;
-  if (action !== ADJUST_TIMER_ACTION && action !== SKIP_TIMER_ACTION) return false;
-
-  const workoutState = useWorkoutStore.getState();
-  const timer = workoutState.workoutTimer;
-  if (!timer || timer.workoutId !== workoutId || timer.id !== timerId || extraParts.length > 0) {
-    console.warn("Ignored stale Workout Live Activity timer action:", target);
-    return true;
-  }
-
-  if (action === SKIP_TIMER_ACTION && seconds === undefined) {
-    workoutState.stopWorkoutTimer();
-  } else if (action === ADJUST_TIMER_ACTION && TIMER_ADJUSTMENTS.includes(Number(seconds))) {
-    workoutState.adjustWorkoutTimer(Number(seconds));
-  }
-
-  return true;
-};
-
 const handleUserInteraction = (target: string) => {
-  if (handleTimerAction(target)) {
-    return;
-  }
-
   const completionAction = parseCompleteCurrentSetTarget(target);
 
   if (!completionAction) {
@@ -334,24 +282,6 @@ function ensureUserInteractionListener(): void {
 
   userInteractionSubscription = addUserInteractionListener((event) => {
     handleUserInteraction(event.target);
-  });
-}
-
-/*
- * Starting, adjusting, pausing, or finishing a timer changes only the store,
- * not the hook's inputs, so resync the last state whenever the timer changes.
- * The payload signature skips the update if nothing visible changed.
- */
-function ensureTimerSubscription(): void {
-  if (Platform.OS !== "ios" || unsubscribeFromTimer) {
-    return;
-  }
-
-  unsubscribeFromTimer = useWorkoutStore.subscribe((current, previous) => {
-    if (current.workoutTimer === previous.workoutTimer || !lastSyncedState) return;
-    void sync(lastSyncedState).catch((error) => {
-      console.error("Failed to sync Workout Live Activity timer:", error);
-    });
   });
 }
 

@@ -5,26 +5,10 @@ import { waitFor } from "@testing-library/react-native";
 import { createWorkoutLiveActivityState } from "@/services/widgets/createWorkoutLiveActivityState";
 
 let mockWorkoutState: any;
-let mockStoreListeners: ((state: any, previous: any) => void)[] = [];
-jest.mock("@/stores/workout-store", () => ({ useWorkoutStore: {
-  getState: () => mockWorkoutState,
-  subscribe: (listener: (state: any, previous: any) => void) => { mockStoreListeners.push(listener); return () => {}; },
-} }));
-// Mimics a Zustand update: swap in the new state, then notify subscribers.
-const setStoreState = (changes: object) => {
-  const previous = mockWorkoutState;
-  mockWorkoutState = { ...previous, ...changes };
-  mockStoreListeners.forEach((listener) => listener(mockWorkoutState, previous));
-};
+jest.mock("@/stores/workout-store", () => ({ useWorkoutStore: { getState: () => mockWorkoutState } }));
 jest.mock("@/widgets/getWorkoutWidgetLogoUri", () => ({ getWorkoutWidgetLogoUri: async () => "file:///logo.png" }));
 jest.mock("@/widgets/WorkoutLiveActivity", () => ({ __esModule: true, default: { start: jest.fn(), getInstances: jest.fn() } }));
-// Set when the service registers its listener on import, so it has no initializer.
-let mockInteraction: (event: { target: string }) => void;
-jest.mock("expo-widgets", () => ({ addUserInteractionListener: jest.fn((listener) => {
-  mockInteraction = listener;
-  return { remove: jest.fn() };
-}) }));
-const tap = (...parts: string[]) => mockInteraction({ target: parts.map(encodeURIComponent).join("|") });
+jest.mock("expo-widgets", () => ({ addUserInteractionListener: jest.fn(() => ({ remove: jest.fn() })) }));
 let instance: { update: jest.Mock; end: jest.Mock };
 let workoutNumber = 0;
 const state = (elapsedSeconds = 0): any => ({ workoutId: mockWorkoutState.activeWorkoutDraft.sessionId, workoutName: "Workout", startedAtMs: 1000, timerStartedAtMs: 1000, elapsedSeconds, isPaused: false, isResting: false });
@@ -40,60 +24,6 @@ beforeEach(async () => {
 // Import-time initialization has no workout, just a listener.
 mockWorkoutState = { activeWorkoutDraft: null };
 (WorkoutLiveActivity.getInstances as jest.Mock).mockReturnValue([]);
-
-test("sends no timer when none is active", async () => {
-  await workoutLiveActivityService.sync(state());
-  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
-    timerId: null, timerKind: null, timerEndsAtMs: null, timerPausedSeconds: 0, timerTotalSeconds: null,
-  }), expect.any(String));
-});
-
-test("rest view buttons adjust or skip only the timer they were drawn for", async () => {
-  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-  const workoutId = mockWorkoutState.activeWorkoutDraft.sessionId;
-  mockWorkoutState.workoutTimer = { id: "t1", revision: 0, workoutId, kind: "rest", label: "Bench",
-    endsAtMs: 90000, pausedSeconds: 0, totalSeconds: 90 };
-  mockWorkoutState.adjustWorkoutTimer = jest.fn();
-  mockWorkoutState.stopWorkoutTimer = jest.fn();
-  await workoutLiveActivityService.sync(state());
-  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
-    timerId: "t1", timerKind: "rest", timerTotalSeconds: 90,
-  }), expect.any(String));
-
-  tap("builtmode.adjust-timer", workoutId, "t1", "15");
-  tap("builtmode.adjust-timer", workoutId, "t1", "-15");
-  expect(mockWorkoutState.adjustWorkoutTimer.mock.calls).toEqual([[15], [-15]]);
-  tap("builtmode.skip-timer", workoutId, "t1");
-  expect(mockWorkoutState.stopWorkoutTimer).toHaveBeenCalledTimes(1);
-
-  tap("builtmode.adjust-timer", workoutId, "an-older-timer", "15");
-  tap("builtmode.skip-timer", "another-workout", "t1");
-  tap("builtmode.adjust-timer", workoutId, "t1", "600");
-  expect(mockWorkoutState.adjustWorkoutTimer).toHaveBeenCalledTimes(2);
-  expect(mockWorkoutState.stopWorkoutTimer).toHaveBeenCalledTimes(1);
-  warn.mockRestore();
-});
-
-test("starting, pausing, and finishing a timer each update the Live Activity once", async () => {
-  await workoutLiveActivityService.sync(state());
-  const rest = { id: "t1", revision: 0, workoutId: "w", kind: "rest", label: "Bench", endsAtMs: 90000, pausedSeconds: 0 };
-  setStoreState({ workoutTimer: rest });
-  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(1));
-  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ timerKind: "rest", timerEndsAtMs: 90000 }));
-  setStoreState({ workoutTimer: { ...rest, revision: 1, endsAtMs: null, pausedSeconds: 42 } });
-  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(2));
-  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ timerEndsAtMs: null, timerPausedSeconds: 42 }));
-  setStoreState({ workoutTimer: null });
-  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(3));
-  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ timerKind: null }));
-});
-
-test("unrelated store changes do not resync", async () => {
-  await workoutLiveActivityService.sync(state());
-  setStoreState({ currentExerciseIndex: 0 });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(instance.update).not.toHaveBeenCalled();
-});
 
 test("starts once and skips identical updates", async () => {
   await workoutLiveActivityService.sync(state());
