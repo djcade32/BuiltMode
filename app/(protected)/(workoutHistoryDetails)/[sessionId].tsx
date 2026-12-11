@@ -12,6 +12,7 @@ import { useQuery } from "@/hooks/useQuery";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
+import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
@@ -368,12 +369,17 @@ const WorkoutHistoryDetails = () => {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderWorkoutOverview}
           renderItem={({ item: group }) => {
-            const rows = group.exercises.map((exercise, index) => (
-              <View key={exercise.id} style={styles.exerciseItemContainer}>
-                <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise}
-                  supersetLabel={group.kind === "superset" ? `${group.label}${index + 1}` : undefined} />
-              </View>
-            ));
+            const rows = group.exercises.map((exercise, index) => {
+              // PRs are private, so only your own workouts link to them.
+              const exerciseHref = isPostOwner ? getExerciseDetailsHref(exercise) : null;
+              return (
+                <View key={exercise.id} style={styles.exerciseItemContainer}>
+                  <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise}
+                    supersetLabel={group.kind === "superset" ? `${group.label}${index + 1}` : undefined}
+                    onPressName={exerciseHref ? () => router.push(exerciseHref) : undefined} />
+                </View>
+              );
+            });
             return group.kind === "superset"
               ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
               : <View>{rows}</View>;

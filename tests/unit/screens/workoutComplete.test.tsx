@@ -177,6 +177,30 @@ describe("workoutComplete", () => {
     expect(getByText("Keep showing up.")).toBeTruthy();
   });
 
+  it("celebrates the PRs the workout set", () => {
+    useWorkoutStore.setState({
+      completeWorkoutResponse: {
+        ...makeCompleteWorkoutResponse(),
+        newRecords: [
+          {
+            exerciseId: "bench-press",
+            name: "Bench Press",
+            recordType: "maxWeight",
+            record: { score: 225 * 0.45359237, set: { id: "s1", weight: 225, reps: 5 }, units: "lbs" },
+          },
+        ],
+      } as any,
+      activeWorkoutDraft: makeActiveWorkoutDraft() as any,
+    });
+    useUserStore.setState({ user: defaultUser as any });
+
+    const { getByText } = render(<WorkoutComplete />);
+
+    expect(getByText("NEW PERSONAL RECORDS")).toBeTruthy();
+    expect(getByText("MAX WEIGHT")).toBeTruthy();
+    expect(getByText("225 lbs")).toBeTruthy();
+  });
+
   it("shows negative consistency copy when mode score drops", () => {
     useWorkoutStore.setState({
       duration: 3671,

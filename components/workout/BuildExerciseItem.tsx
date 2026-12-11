@@ -1,9 +1,11 @@
 import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
+import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
+import { useRouter } from "expo-router";
 import { ReactNode, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -91,6 +93,8 @@ const BuildExerciseItem = ({
   onExerciseInputBlur,
 }: Props) => {
   const { id, name, metricType, sets, notes, units } = exercise;
+  const router = useRouter();
+  const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
@@ -309,7 +313,16 @@ const BuildExerciseItem = ({
           <View style={styles.titleContainer}>
             <View style={styles.exerciseNameRow}>
               {supersetLabel && <ThemedText style={{ color: Colors.accent.primary }}>{supersetLabel}</ThemedText>}
-              <ThemedText style={styles.name}>{name}</ThemedText>
+              <TouchableOpacity
+                style={styles.nameButton}
+                activeOpacity={0.7}
+                disabled={!exerciseDetailsHref}
+                onPress={() => exerciseDetailsHref && router.push(exerciseDetailsHref)}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${name} records`}
+              >
+                <ThemedText style={styles.name}>{name}</ThemedText>
+              </TouchableOpacity>
 
               {hasNotes ? (
                 <TouchableOpacity activeOpacity={0.8} onPress={openNotesSheet}>
@@ -500,9 +513,12 @@ const styles = StyleSheet.create({
     paddingRight: 16,
   },
 
+  nameButton: {
+    flexShrink: 1,
+  },
+
   name: {
     fontFamily: Typography.family.primary.bold,
-    flexShrink: 1,
   },
 
   metricLabel: {

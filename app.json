@@ -17,7 +17,8 @@
         "NSHealthUpdateUsageDescription": "BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.",
         "NSCameraUsageDescription": "BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.",
         "NSPhotoLibraryUsageDescription": "Allow access to save workout photos.",
-        "NSPhotoLibraryAddUsageDescription": "Allow saving workout progress photos."
+        "NSPhotoLibraryAddUsageDescription": "Allow saving workout progress photos.",
+        "UIBackgroundModes": ["audio"]
       },
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
@@ -34,7 +35,11 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.CAMERA", "android.permission.SCHEDULE_EXACT_ALARM"],
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.RECORD_AUDIO"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
       "googleServicesFile": "./google-services.json",
       "package": "com.djcade32.BuiltMode"
     },
@@ -112,7 +117,7 @@
         {
           "microphonePermission": false,
           "recordAudioAndroid": false,
-          "enableBackgroundPlayback": true,
+          "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
         }
       ],

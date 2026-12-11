@@ -44,6 +44,11 @@ service cloud.firestore {
       // PRs and per-exercise totals. Written only by Cloud Functions.
       match /exerciseStats/{exerciseId} {
         allow read: if owns(uid);
+
+        // Every PR ever set, for the progress chart. Written only by Cloud Functions.
+        match /recordHistory/{entryId} {
+          allow read: if owns(uid);
+        }
       }
 
       match /blockedUsers/{blockedUid} {

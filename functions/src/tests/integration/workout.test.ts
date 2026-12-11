@@ -388,6 +388,8 @@ describe("handleCompleteWorkout", () => {
 
     expect(await readCounts()).toEqual(countsAfterFirst);
     expect(countsAfterFirst.squatSessions).toBe(1);
+    const history = await db.collection(`users/${uid}/exerciseStats/back-squat/recordHistory`).get();
+    expect(history.size).toBe(2);
     expect(retry).toMatchObject({
       sessionId: first.sessionId,
       weekId: first.weekId,
@@ -438,14 +440,25 @@ describe("handleCompleteWorkout", () => {
     const second = await handleCompleteWorkout(uid, heavier);
 
     expect(second.newRecords).toEqual(expect.arrayContaining([
-      { exerciseId: "back-squat", name: "Back Squat", recordType: "maxWeight" },
-      { exerciseId: "back-squat", name: "Back Squat", recordType: "bestSet" },
+      expect.objectContaining({
+        exerciseId: "back-squat", name: "Back Squat", recordType: "maxWeight",
+        record: expect.objectContaining({ set: expect.objectContaining({ id: "set_heavy" }), units: "lbs" }),
+      }),
+      expect.objectContaining({ exerciseId: "back-squat", name: "Back Squat", recordType: "bestSet" }),
     ]));
     expect((await squatRef.get()).data()).toMatchObject({
       totalSessions: 2,
       lastSessionId: "session_heavier",
       records: { maxWeight: { set: { id: "set_heavy" }, sessionId: "session_heavier" } },
     });
+
+    const history = await squatRef.collection("recordHistory").orderBy("achievedAt").get();
+    expect(history.docs.map((doc) => doc.id)).toEqual(expect.arrayContaining([
+      `${workout.sessionId}_maxWeight`, `${workout.sessionId}_bestSet`,
+      "session_heavier_maxWeight", "session_heavier_bestSet",
+    ]));
+    expect(history.size).toBe(4);
+    expect(history.docs.at(-1)!.data()).toMatchObject({ set: { id: "set_heavy" }, sessionId: "session_heavier" });
   });
 
   test("should not increment activeDaysThisWeek when logging two workouts for the same day", async () => {

@@ -1,5 +1,5 @@
 /**
- * Rebuilds every user's exercise stats (PRs and totals) from their workout history,
+ * Rebuilds every user's exercise stats (PRs, PR history and totals) from their workout history,
  * and adds `exerciseId` / `exerciseIds` to workouts saved before PR tracking.
  *
  * Safe to rerun: each user's stats are recomputed from scratch. Run it again after
@@ -15,6 +15,8 @@ import {
   applyWorkoutToExerciseStats,
   exerciseStatsRef,
   getWorkoutExerciseIds,
+  RecordHistoryWrite,
+  recordHistoryRef,
 } from "../firestore/exerciseStats.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { Workout } from "../types/workout.js";
@@ -56,6 +58,7 @@ async function backfillUser(uid: string) {
     .sort((a, b) => a.get("completedAt").toMillis() - b.get("completedAt").toMillis());
 
   const statsById = new Map<string, ExerciseStats>();
+  const recordHistory: RecordHistoryWrite[] = [];
   const writer = db.bulkWriter();
   let updatedWorkouts = 0;
 
@@ -64,12 +67,13 @@ async function backfillUser(uid: string) {
     const exercises = (workout.exercises ?? []).map((exercise) =>
       withExerciseId(normalizeExerciseUnits(exercise), customIds),
     );
-    applyWorkoutToExerciseStats(statsById, {
+    const result = applyWorkoutToExerciseStats(statsById, {
       uid,
       sessionId: doc.id,
       completedAt: workout.completedAt,
       exercises,
     });
+    recordHistory.push(...result.recordHistory);
 
     const needsIds = !workout.exerciseIds || workout.exercises.some((exercise) => !exercise.exerciseId);
     if (needsIds) {
@@ -81,19 +85,47 @@ async function backfillUser(uid: string) {
   // Remove stats for exercises no longer in any workout, then overwrite the rest.
   const existing = await db.collection("users").doc(uid).collection("exerciseStats").get();
   const staleRefs = existing.docs.filter((doc) => !statsById.has(doc.id)).map((doc) => doc.ref);
+
+  // Remove history entries this replay did not produce again (for example, from a
+  // record type's scoring changing), including all history under stale stats docs.
+  const historyRefs = recordHistory.map(({ exerciseId, entry }) => recordHistoryRef(uid, exerciseId, entry));
+  const expectedPaths = new Set(historyRefs.map((ref) => ref.path));
+  const existingHistory = await Promise.all(existing.docs.map((doc) => doc.ref.collection("recordHistory").get()));
+  const staleHistoryRefs = existingHistory
+    .flatMap((snapshot) => snapshot.docs)
+    .filter((doc) => !expectedPaths.has(doc.ref.path))
+    .map((doc) => doc.ref);
+
   if (!DRY_RUN) {
-    for (const ref of staleRefs) writer.delete(ref);
+    for (const ref of [...staleHistoryRefs, ...staleRefs]) writer.delete(ref);
     for (const [id, stats] of statsById) writer.set(exerciseStatsRef(uid, id), stats);
+    recordHistory.forEach(({ entry }, index) => writer.set(historyRefs[index], entry));
   }
   await writer.close();
 
-  return { workouts: workouts.length, updatedWorkouts, exercises: statsById.size, staleStats: staleRefs.length };
+  return {
+    workouts: workouts.length,
+    updatedWorkouts,
+    exercises: statsById.size,
+    staleStats: staleRefs.length,
+    historyEntries: recordHistory.length,
+    staleHistory: staleHistoryRefs.length,
+  };
 }
 
 async function backfillExerciseStats() {
   console.log(`Backfilling exercise stats for ${PROJECT_ID}${DRY_RUN ? " (dry run)" : ""}`);
   let cursor: QueryDocumentSnapshot | undefined;
-  const totals = { users: 0, failedUsers: 0, workouts: 0, updatedWorkouts: 0, exercises: 0, staleStats: 0 };
+  const totals = {
+    users: 0,
+    failedUsers: 0,
+    workouts: 0,
+    updatedWorkouts: 0,
+    exercises: 0,
+    staleStats: 0,
+    historyEntries: 0,
+    staleHistory: 0,
+  };
 
   while (true) {
     let query = db.collection("users").orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
@@ -109,6 +141,8 @@ async function backfillExerciseStats() {
         totals.updatedWorkouts += result.updatedWorkouts;
         totals.exercises += result.exercises;
         totals.staleStats += result.staleStats;
+        totals.historyEntries += result.historyEntries;
+        totals.staleHistory += result.staleHistory;
       } catch (error) {
         // One bad workout should not stop the migration; rerun after fixing it.
         totals.failedUsers += 1;

@@ -4,15 +4,17 @@ import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatTimeInput } from "@/lib/utils/time";
 import { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src";
 import { FontAwesome } from "@expo/vector-icons";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type Props = {
   exercise: Exercise;
   showNotes: boolean;
   supersetLabel?: string;
+  /** Opens the exercise's PR screen. Left out for other people's workouts. */
+  onPressName?: () => void;
 };
 
-const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel }: Props) => {
+const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel, onPressName }: Props) => {
   const { name, metricType, notes, units } = exercise;
 
   const SetItem = ({ set, order, type }: { set: ExerciseSet; order: number; type: ExerciseMetricType }) => {
@@ -98,7 +100,15 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           ]}
         />
         {supersetLabel && <ThemedText style={{ color: Colors.accent.primary }}>{supersetLabel}</ThemedText>}
-        <ThemedText style={[styles.exerciseName, { flexShrink: 1 }]}>{name.toLocaleUpperCase()}</ThemedText>
+        <TouchableOpacity
+          style={{ flexShrink: 1 }}
+          activeOpacity={0.7}
+          disabled={!onPressName}
+          onPress={onPressName}
+          accessibilityRole={onPressName ? "button" : undefined}
+        >
+          <ThemedText style={styles.exerciseName}>{name.toLocaleUpperCase()}</ThemedText>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.exercisesSetsContainer}>
