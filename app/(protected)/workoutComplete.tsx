@@ -74,6 +74,8 @@ const WorkoutComplete = () => {
       const message = formatWorkoutShareMessage({
         name: activeWorkoutDraft.name,
         durationSeconds: duration,
+        displayDate: completeWorkoutResponse?.workoutLocalDisplayDate,
+        displayTime: completeWorkoutResponse?.workoutLocalDisplayTime,
         exercises: activeWorkoutDraft.exercises,
       });
       const anchor = Platform.OS === "ios" ? findNodeHandle(shareButtonRef.current) : null;

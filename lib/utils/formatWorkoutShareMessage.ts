@@ -17,6 +17,7 @@ function formatDuration(seconds: number): string {
 const recorded = (value: number | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+/** Formats one set, weight first, e.g. "135 lbs x 8" or "50 lbs x 40 yd". */
 function formatSet(exercise: Exercise, set: ExerciseSet): string {
   const reps = recorded(set.reps) ? `${set.reps} rep${set.reps === 1 ? "" : "s"}` : "";
   switch (exercise.metricType) {
@@ -24,12 +25,13 @@ function formatSet(exercise: Exercise, set: ExerciseSet): string {
       const unit =
         exercise.units === "kg" || exercise.units === "lbs" ? exercise.units : (set.weightUnit ?? "lbs");
       const weight = recorded(set.weight) ? `${set.weight} ${unit}` : "";
-      return [reps, weight].filter(Boolean).join(" at ");
+      if (weight && recorded(set.reps)) return `${weight} x ${set.reps}`;
+      return weight || reps;
     }
     case "weight_distance": {
       const weight = recorded(set.weight) ? `${set.weight} ${exercise.units ?? "lbs"}` : "";
       const distance = recorded(set.distanceMiles) ? `${set.distanceMiles} ${exercise.distanceUnit ?? "yd"}` : "";
-      return [weight, distance].filter(Boolean).join(" for ");
+      return [weight, distance].filter(Boolean).join(" x ");
     }
     case "reps_only":
       return reps;
@@ -73,42 +75,60 @@ function formatSetText(metricType: ExerciseMetricType): string {
   }
 }
 
+/**
+ * Builds the text shared after a workout: an intro, the workout name, a date
+ * line, then each exercise with one set per line, separated by blank lines.
+ */
 export function formatWorkoutShareMessage({
   name,
   durationSeconds,
+  displayDate,
+  displayTime,
   exercises,
 }: {
   name?: string;
   durationSeconds?: number;
+  /** Preformatted workout date, e.g. "Thursday, Dec 10". */
+  displayDate?: string;
+  /** Preformatted workout time, e.g. "5:27 AM". */
+  displayTime?: string;
   exercises: Exercise[];
 }): string {
   const title = name?.trim() || "Workout";
-  const heading = recorded(durationSeconds) ? `${title} — ${formatDuration(durationSeconds)}` : title;
+  // e.g. "Thursday, Dec 10 at 5:27 AM · 45 min"; any missing part is left out.
+  const when = displayDate && displayTime ? `${displayDate} at ${displayTime}` : displayDate || displayTime;
+  const dateLine = [when, recorded(durationSeconds) ? formatDuration(durationSeconds) : ""]
+    .filter(Boolean)
+    .join(" · ");
+
   const formatExercise = (exercise: Exercise, label?: string) => {
     const name = label ? `${label} · ${exercise.name}` : exercise.name;
-    const sets = exercise.sets.map((set) => formatSet(exercise, set));
     const setText = label ? "set" : formatSetText(exercise.metricType);
-    if (!sets.length) return `${name}: no ${setText}s recorded`;
-    if (sets[0] && sets.every((set) => set === sets[0])) {
-      return `${name}: ${sets.length} ${setText}${sets.length === 1 ? "" : "s"} × ${sets[0]}`;
-    }
-    return `${name}:\n${sets.map((set, index) => `  ${firstLetterToUpperCase(setText)} ${index + 1}: ${set || "details not recorded"}`).join("\n")}`;
+    if (!exercise.sets.length) return [name, `No ${setText}s recorded`];
+    return [
+      name,
+      ...exercise.sets.map((set, index) =>
+        `${firstLetterToUpperCase(setText)} ${index + 1}: ${formatSet(exercise, set) || "details not recorded"}`),
+    ];
   };
-  const details = getWorkoutGroups(exercises).flatMap((group) => {
-    if (group.kind === "exercise") return [formatExercise(group.exercises[0])];
+  // Each block is one exercise, or a superset heading followed by its exercises.
+  const blocks = getWorkoutGroups(exercises).map((group) => {
+    if (group.kind === "exercise") return formatExercise(group.exercises[0]).join("\n");
     const rounds = group.exercises[0].sets.length;
     return [
       `Superset ${group.label} · ${rounds} ${rounds === 1 ? "round" : "rounds"}`,
-      ...group.exercises.map((exercise, index) => formatExercise(exercise, `${group.label}${index + 1}`)),
-    ];
+      ...group.exercises.map((exercise, index) => formatExercise(exercise, `${group.label}${index + 1}`).join("\n")),
+    ].join("\n");
   });
+
   return [
     "Check out this workout I just completed! 💪",
     "",
-    heading,
-    ...details,
+    title,
+    ...(dateLine ? [dateLine] : []),
+    ...blocks.flatMap((block) => ["", block]),
     "",
     "Logged with BuiltMode",
-    "Download BuiltMode: https://apps.apple.com/us/app/builtmode/id6785689135",
+    "https://apps.apple.com/us/app/builtmode/id6785689135",
   ].join("\n");
 }
