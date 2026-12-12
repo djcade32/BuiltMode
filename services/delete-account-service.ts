@@ -12,3 +12,12 @@ export const deleteBuiltModeAccount = async () => {
   if (!data.success) throw new Error("Account deletion could not be confirmed.");
   return data;
 };
+
+/** Deletes the login of someone under 13 who hasn't finished onboarding. The server refuses any other account. */
+export const deleteUnfinishedSignup = async () => {
+  const deleteSignup = httpsCallable<void, { success: boolean }>(functions, "deleteUnfinishedSignup", {
+    timeout: 540_000,
+  });
+  const { data } = await deleteSignup();
+  if (!data.success) throw new Error("Login deletion could not be confirmed.");
+};

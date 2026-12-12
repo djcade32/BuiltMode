@@ -2,6 +2,10 @@ jest.mock("@/components/profile/MilestoneHistorySection", () => function MockMil
   const { Text } = require("react-native");
   return <Text>Milestone history section</Text>;
 });
+jest.mock("@/components/profile/PersonalRecordsSection", () => function MockPersonalRecords() {
+  const { Text } = require("react-native");
+  return <Text>Personal records section</Text>;
+});
 import Profile from "@/app/(protected)/(tabs)/(profile)/profile";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
@@ -38,6 +42,7 @@ test("includes workout activity on the profile", () => {
   render(<Profile />);
   expect(screen.getByText("Workout activity widget")).toBeTruthy();
   expect(screen.getByText("Milestone history section")).toBeTruthy();
+  expect(screen.getByText("Personal records section")).toBeTruthy();
 });
 
 test("shares an invitation using the current account ID rather than its username", async () => {

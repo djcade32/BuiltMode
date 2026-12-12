@@ -6,6 +6,11 @@ import { useUserStore } from "../../stores/user-store";
 const mockReplace = jest.fn();
 const mockCreateUserProfile = jest.fn();
 const mockSignout = jest.fn();
+const mockCheckForUserProfile = jest.fn();
+
+jest.mock("../../services/user-service", () => ({
+  checkForUserProfile: (...args: unknown[]) => mockCheckForUserProfile(...args),
+}));
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -114,7 +119,11 @@ describe("ModeScore onboarding completion", () => {
       isPracticeWeek: true,
     };
 
+    // The full stored profile includes fields the create response leaves out.
+    const { isPracticeWeek, ...storedProfile } = createdUser;
+    const storedUser = { ...storedProfile, usernameLower: "norman", createdAt: "created", updatedAt: "updated" };
     mockCreateUserProfile.mockResolvedValue(createdUser);
+    mockCheckForUserProfile.mockResolvedValue(storedUser);
 
     render(<ModeScore />);
 
@@ -125,8 +134,9 @@ describe("ModeScore onboarding completion", () => {
     });
 
     await waitFor(() => {
-      expect(useUserStore.getState().user).toEqual(createdUser);
+      expect(useUserStore.getState().user).toEqual({ ...storedUser, isPracticeWeek });
     });
+    expect(mockCheckForUserProfile).toHaveBeenCalledWith("user-123", "server");
 
     expect(mockReplace).toHaveBeenCalledWith("/(protected)/(tabs)");
     expect(mockSignout).not.toHaveBeenCalled();

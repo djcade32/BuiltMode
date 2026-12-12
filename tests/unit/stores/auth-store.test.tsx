@@ -125,7 +125,7 @@ describe("auth store", () => {
     } as any);
 
     await act(async () => {
-      await useAuthStore.getState().signup("norman cade", "norman@example.com", "Password1", { accepted: true, termsVersion: "2026-11-12" });
+      await useAuthStore.getState().signup("norman cade", "norman@example.com", "Password1", { accepted: true, termsVersion: "2026-12-12" });
     });
 
     expect(mockedSignUpWithEmail).toHaveBeenCalledWith({
@@ -157,7 +157,7 @@ describe("auth store", () => {
     });
 
     await act(async () => {
-      await useAuthStore.getState().signup("norman cade", "norman@example.com", "Password1", { accepted: true, termsVersion: "2026-11-12" });
+      await useAuthStore.getState().signup("norman cade", "norman@example.com", "Password1", { accepted: true, termsVersion: "2026-12-12" });
     });
 
     expect(useAuthStore.getState().error).toBeNull();
@@ -170,14 +170,14 @@ describe("auth store", () => {
 
   test("signup records the accepted version for the newly created account", async () => {
     mockedSignUpWithEmail.mockResolvedValue({ user: { uid: "new-user", displayName: "Name", email: "n@example.com" } } as any);
-    await useAuthStore.getState().signup("Name", "n@example.com", "Password1", { accepted: true, termsVersion: "2026-11-12" });
-    expect(acceptCurrentTerms).toHaveBeenCalledWith("new-user", { accepted: true, termsVersion: "2026-11-12" });
+    await useAuthStore.getState().signup("Name", "n@example.com", "Password1", { accepted: true, termsVersion: "2026-12-12" });
+    expect(acceptCurrentTerms).toHaveBeenCalledWith("new-user", { accepted: true, termsVersion: "2026-12-12" });
   });
 
   test("failed acceptance leaves the new account signed in for the gate to retry", async () => {
     mockedSignUpWithEmail.mockResolvedValue({ user: { uid: "new-user", displayName: "Name", email: "n@example.com" } } as any);
     (acceptCurrentTerms as jest.Mock).mockRejectedValue(new Error("Network unavailable"));
-    await useAuthStore.getState().signup("Name", "n@example.com", "Password1", { accepted: true, termsVersion: "2026-11-12" });
+    await useAuthStore.getState().signup("Name", "n@example.com", "Password1", { accepted: true, termsVersion: "2026-12-12" });
     expect(mockedSignUpWithEmail).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(useAuthStore.getState().isSigningIn).toBe(false);

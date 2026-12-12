@@ -19,6 +19,7 @@ describe("Start Workout Flow integration", () => {
     (createCompleteWorkout as jest.Mock).mockResolvedValue(makeCompleteWorkoutResponse());
 
     useWorkoutStore.getState().setInitialWorkout({
+      name: "Push Day",
       workoutType: "strength",
       exercises,
     });
@@ -26,6 +27,7 @@ describe("Start Workout Flow integration", () => {
     expect(useWorkoutStore.getState().initialWorkout?.exercises).toHaveLength(2);
 
     useWorkoutStore.getState().startWorkout({
+      name: "Push Day",
       sessionId: "session-1",
       uid: "user-1",
       exercises,

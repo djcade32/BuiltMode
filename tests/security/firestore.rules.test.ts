@@ -110,6 +110,44 @@ test("owners and accepted friends can read progress and paginated workout histor
   }
 });
 
+test("the Progress tab can list a user's own week and month aggregates by range, but not someone else's", async () => {
+  await seed({
+    "userWeekAggregates/alice_2026-11-16": { uid: "alice", weekId: "2026-11-16", activeDaysThisWeek: 3 },
+    "userWeekAggregates/alice_2026-11-23": { uid: "alice", weekId: "2026-11-23", activeDaysThisWeek: 4 },
+    "userMonthAggregates/alice_2026-12": { uid: "alice", monthId: "2026-12", workoutCountByDate: {} },
+  });
+  const weeksQuery = (uid: string) =>
+    dbFor(uid).collection("userWeekAggregates").where("uid", "==", "alice")
+      .where("weekId", ">=", "2026-11-16").where("weekId", "<=", "2026-11-23").orderBy("weekId", "asc");
+  const monthsQuery = (uid: string) =>
+    dbFor(uid).collection("userMonthAggregates").where("uid", "==", "alice")
+      .where("monthId", ">=", "2026-11").where("monthId", "<=", "2026-12").orderBy("monthId", "asc");
+
+  expect((await assertSucceeds(weeksQuery("alice").get())).size).toBe(2);
+  await assertSucceeds(monthsQuery("alice").get());
+  await assertFails(weeksQuery("charlie").get());
+  await assertFails(monthsQuery("bob").get());
+});
+
+test("the Progress tab can count a user's own workouts by type and sort their own exercise stats", async () => {
+  await seed({
+    "workouts/a2": { uid: "alice", workoutType: "strength", completedAt: 5, status: "completed" },
+    "users/alice/exerciseStats/bench-press": { uid: "alice", totalSessions: 3, latestRecord: { type: "maxWeight", achievedAt: 5 } },
+  });
+  // The app runs this as a count query. Count queries follow the same rule as the list
+  // query, and this test SDK has no count(), so the list query stands in for it.
+  const typeCount = (uid: string) =>
+    dbFor(uid).collection("workouts").where("uid", "==", "alice").where("workoutType", "==", "strength")
+      .where("completedAt", ">=", 0).get();
+  const stats = (uid: string) => dbFor(uid).collection("users/alice/exerciseStats");
+
+  expect((await assertSucceeds(typeCount("alice"))).size).toBe(1);
+  await assertFails(typeCount("charlie"));
+  await assertSucceeds(stats("alice").orderBy("latestRecord.achievedAt", "desc").limit(3).get());
+  await assertSucceeds(stats("alice").orderBy("totalSessions", "desc").limit(3).get());
+  await assertFails(stats("bob").orderBy("totalSessions", "desc").limit(3).get());
+});
+
 test("missing aggregate reads succeed so empty states keep working", async () => {
   for (const path of ["userWeekAggregates/alice_2026-11-16", "userMonthAggregates/alice_2026-12", "workouts/missing"]) {
     expect((await assertSucceeds(dbFor("alice").doc(path).get())).exists).toBe(false);
@@ -261,6 +299,30 @@ test("custom exercise definitions are owner-readable and server-write-only", asy
   await assertFails(dbFor("alice").doc("users/alice/customExercises/new").set({ name: "New" }));
   await seed({ "accountDeletions/alice": { uid: "alice" } });
   await assertFails(dbFor("alice").doc(path).get());
+});
+
+test("exercise stats are owner-readable and server-write-only", async () => {
+  const path = "users/alice/exerciseStats/bench-press";
+  await seed({ [path]: { exerciseId: "bench-press", totalSessions: 1, records: {} } });
+  await assertSucceeds(dbFor("alice").doc(path).get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/exerciseStats").get());
+  await assertFails(dbFor("bob").doc(path).get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertFails(dbFor("alice").doc(path).update({ totalSessions: 99 }));
+  await assertFails(dbFor("alice").doc("users/alice/exerciseStats/new").set({ totalSessions: 1 }));
+  await assertFails(dbFor("alice").doc(path).delete());
+});
+
+test("PR history is owner-readable and server-written", async () => {
+  const path = "users/alice/exerciseStats/bench-press/recordHistory/s1_maxWeight";
+  await seed({ [path]: { recordType: "maxWeight", score: 100, sessionId: "s1" } });
+  await assertSucceeds(dbFor("alice").doc(path).get());
+  await assertSucceeds(dbFor("alice").collection("users/alice/exerciseStats/bench-press/recordHistory").get());
+  await assertFails(dbFor("bob").doc(path).get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertFails(dbFor("alice").doc(path).update({ score: 999 }));
+  await assertFails(dbFor("alice").doc("users/alice/exerciseStats/bench-press/recordHistory/new").set({ score: 1 }));
+  await assertFails(dbFor("alice").doc(path).delete());
 });
 
 test("milestones are owner-readable and server-written", async () => {

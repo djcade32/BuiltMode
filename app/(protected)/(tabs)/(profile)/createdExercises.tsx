@@ -9,7 +9,13 @@ import { useEffect, useRef } from "react";
 import { ActivityIndicator, Alert, SectionList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const metricLabels = { weight_reps: "Weight + Reps", reps_only: "Reps Only", duration: "Duration", distance: "Distance" };
+const metricLabels = {
+  weight_reps: "Weight + Reps",
+  weight_distance: "Weight + Distance",
+  reps_only: "Reps Only",
+  duration: "Duration",
+  distance: "Distance",
+};
 
 export default function CreatedExercises() {
   const uid = useUserStore((state) => state.user?.uid ?? "");

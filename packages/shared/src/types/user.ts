@@ -33,6 +33,8 @@ export type User = {
   displayName: string;
   avatarUrl?: string;
   goal: Goal;
+  /** Calendar date like "1995-06-14". Private to the user, and missing if they skipped it. */
+  birthday?: string;
   metrics?: Metrics | null;
 
   // Discipline / eligibility
@@ -49,6 +51,10 @@ export type User = {
   pendingWeeklyTargetStartsAt?: firestoreTimestamp | firestoreTimestampV2 | null;
   pendingDeloadWeekStartsAt?: firestoreTimestamp | firestoreTimestampV2 | null;
   lastDeloadWeekStartedAt?: firestoreTimestamp | firestoreTimestampV2 | null;
+
+  // Preferences
+  /** Sunday reminder to plan the week. Missing means on. */
+  weeklyPlanReminderEnabled?: boolean;
 
   // Meta
   createdAt: firestoreTimestamp;
@@ -95,6 +101,7 @@ export type UserMonthAggregate = {
 };
 
 export type CreateUserProfileRequest = {
+  birthday?: string;
   automaticallyShareMilestones?: boolean;
   username: string;
   goal: Goal;

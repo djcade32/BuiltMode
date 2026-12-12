@@ -4,7 +4,12 @@ import { isAccountDeleting } from "./accountDeletionGuard.js";
 
 const db = getFirestore();
 
-type NotificationType = "friend_request" | "accepted_friend_request" | "official_week_started" | "milestone_achieved";
+type NotificationType =
+  | "friend_request"
+  | "accepted_friend_request"
+  | "official_week_started"
+  | "milestone_achieved"
+  | "weekly_plan_reminder";
 
 type SendPushNotificationInput = {
   recipientUid: string;

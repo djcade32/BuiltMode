@@ -172,6 +172,11 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   } else if (props.weight != null && props.reps != null) {
     const unit = props.units ? props.units.toLocaleUpperCase() : "LB";
     metricLabel = `${formatNumber(props.weight)} ${unit} × ${formatNumber(props.reps)}`;
+  } else if (props.weight != null && props.distance != null) {
+    // Weight + distance, such as a sled push: `units` holds the weight unit.
+    const weightUnit = props.units ? props.units.toLocaleUpperCase() : "LB";
+    const distanceUnit = props.distanceUnit ? props.distanceUnit.toLocaleUpperCase() : "YD";
+    metricLabel = `${formatNumber(props.weight)} ${weightUnit} × ${formatNumber(props.distance)} ${distanceUnit}`;
   } else if (props.reps != null) {
     metricLabel = `${formatNumber(props.reps)} REPS`;
   } else if (props.durationSeconds != null) {

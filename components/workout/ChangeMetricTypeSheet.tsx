@@ -26,6 +26,11 @@ const METRIC_OPTIONS: MetricOption[] = [
     description: "Best for strength movements like squats, presses, rows, and curls.",
   },
   {
+    label: "Weight + Distance",
+    value: "weight_distance",
+    description: "Best for loaded work over a distance, like sled pushes and farmer’s carries.",
+  },
+  {
     label: "Reps Only",
     value: "reps_only",
     description: "Best for bodyweight or rep-based work like push ups and burpees.",
@@ -55,6 +60,8 @@ const METRIC_OPTIONS: MetricOption[] = [
 type ChangeMetricTypeSheetProps = {
   visible: boolean;
   currentMetricType: ExerciseMetricType;
+  /** Only these metrics are offered, plus the current one so older workouts still show their choice. */
+  allowedMetricTypes: ExerciseMetricType[];
   exerciseName: string;
   onClose: () => void;
   onSelectMetricType: (metricType: ExerciseMetricType) => void;
@@ -63,10 +70,15 @@ type ChangeMetricTypeSheetProps = {
 const ChangeMetricTypeSheet = ({
   visible,
   currentMetricType,
+  allowedMetricTypes,
   exerciseName,
   onClose,
   onSelectMetricType,
 }: ChangeMetricTypeSheetProps) => {
+  const metricOptions = METRIC_OPTIONS.filter(
+    (option) => option.value === currentMetricType || allowedMetricTypes.includes(option.value),
+  );
+
   const handleSelect = (metricType: ExerciseMetricType) => {
     onSelectMetricType(metricType);
     onClose();
@@ -100,7 +112,7 @@ const ChangeMetricTypeSheet = ({
             </View>
 
             <View style={styles.optionsContainer}>
-              {METRIC_OPTIONS.map((option) => {
+              {metricOptions.map((option) => {
                 const isSelected = option.value === currentMetricType;
 
                 return (

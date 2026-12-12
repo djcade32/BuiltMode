@@ -130,7 +130,8 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     reps: currentSet?.reps,
     durationSeconds: currentSet?.durationSec,
     distance: currentSet?.distanceMiles,
-    distanceUnit: currentSet?.distanceUnit,
+    // Weight + distance keeps its distance unit apart from `units`, which holds the weight unit.
+    distanceUnit: currentExercise?.distanceUnit ?? currentSet?.distanceUnit,
     currentExerciseId: currentExercise?.id ?? null,
     currentSetId: currentSet?.id ?? null,
     canCompleteCurrentSet: Boolean(currentExercise && currentSet),

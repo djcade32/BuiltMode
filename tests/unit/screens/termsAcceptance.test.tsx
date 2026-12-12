@@ -42,7 +42,7 @@ test("signup starts unchecked and requires consent even with a valid form", asyn
   expect(mockSignup).not.toHaveBeenCalled();
   agree();
   fireEvent.press(screen.getByText("CREATE ACCOUNT"));
-  await waitFor(() => expect(mockSignup).toHaveBeenCalledWith("Alice", "alice@example.com", "Password1", { accepted: true, termsVersion: "2026-11-12" }));
+  await waitFor(() => expect(mockSignup).toHaveBeenCalledWith("Alice", "alice@example.com", "Password1", { accepted: true, termsVersion: "2026-12-12" }));
 });
 test("document links preserve the form and never count as acceptance", () => {
   render(<Signup />);
@@ -93,7 +93,7 @@ test("only a successful save unlocks the app and repeated taps submit once", asy
   fireEvent.press(button);
   fireEvent.press(button);
   expect(acceptCurrentTerms).toHaveBeenCalledTimes(1);
-  expect(acceptCurrentTerms).toHaveBeenCalledWith("alice", { accepted: true, termsVersion: "2026-11-12" });
+  expect(acceptCurrentTerms).toHaveBeenCalledWith("alice", { accepted: true, termsVersion: "2026-12-12" });
   expect(screen.queryByText("Protected content")).toBeNull();
   await act(async () => resolve());
   expect(screen.getByText("Protected content")).toBeTruthy();

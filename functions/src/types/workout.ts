@@ -17,6 +17,8 @@ export type Workout = {
   notes?: string;
   photoUrl: string | null;
   exercises: Exercise[];
+  /** Unique exercise IDs, for exercise history queries. Missing on workouts saved before PR tracking. */
+  exerciseIds?: string[];
   duration: number;
 
   lockedAt: Timestamp;

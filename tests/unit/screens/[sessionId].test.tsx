@@ -450,4 +450,30 @@ describe("WorkoutHistoryDetails", () => {
     fireEvent.press(screen.getByText("Save As Template"));
     expect(mockSaveWorkoutAsTemplate).not.toHaveBeenCalled();
   });
+
+  it("shows a superset's shared rest between rounds", () => {
+    setupSuccessState({
+      exercises: [
+        { id: "1", name: "Bench Press", supersetId: "pair", supersetRestSeconds: 120, sets: [{ id: "s1" }] },
+        { id: "2", name: "Pull Up", supersetId: "pair", supersetRestSeconds: 120, sets: [{ id: "s2" }] },
+      ],
+    });
+
+    render(<WorkoutHistoryDetails />);
+
+    expect(screen.getByText("Rest between rounds: 2:00")).toBeTruthy();
+  });
+
+  it("shows no superset rest when none was set", () => {
+    setupSuccessState({
+      exercises: [
+        { id: "1", name: "Bench Press", supersetId: "pair", sets: [{ id: "s1" }] },
+        { id: "2", name: "Pull Up", supersetId: "pair", sets: [{ id: "s2" }] },
+      ],
+    });
+
+    render(<WorkoutHistoryDetails />);
+
+    expect(screen.queryByText(/Rest between/)).toBeNull();
+  });
 });

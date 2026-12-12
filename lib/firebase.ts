@@ -37,9 +37,12 @@ try {
   auth = getAuth(app);
 }
 
-const EMULATOR_HOST = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST ?? "127.0.0.1";
+if (__DEV__ && process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === "true") {
+  const EMULATOR_HOST =
+    (process.env.EXPO_PUBLIC_FORCE_EMULATOR_IP === "true"
+      ? process.env.EXPO_PUBLIC_EMULATOR_IP
+      : process.env.EXPO_PUBLIC_HOME_IP) ?? "127.0.0.1";
 
-if (__DEV__) {
   console.warn("Running Dev mode. Connecting to Firebase Emulator.");
   connectAuthEmulator(auth, `http://${EMULATOR_HOST}:9099`);
   connectFirestoreEmulator(db, EMULATOR_HOST, 8080);

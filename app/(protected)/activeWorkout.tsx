@@ -29,6 +29,7 @@ import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getSupersetProgress, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
+import { withExerciseUnit, withMetricType } from "@builtmode/shared";
 import { useUserStore } from "@/stores/user-store";
 import type { ActiveWorkoutEdit } from "@/stores/workout-store";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -407,17 +408,8 @@ const ActiveWorkout = () => {
 
     const updatedExercises = activeWorkoutDraft.exercises.map((exercise) => {
       if (exerciseId === exercise.id) {
-        let units: ExerciseUnit | null = null;
-        if (metricType === "distance") {
-          units = "mi";
-        } else if (metricType === "weight_reps") {
-          units = "lbs";
-        }
-
         return {
-          ...exercise,
-          metricType,
-          units,
+          ...withMetricType(exercise, metricType),
           sets: [{ id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }],
         };
       }
@@ -444,10 +436,7 @@ const ActiveWorkout = () => {
 
     const updatedExercises = activeWorkoutDraft.exercises.map((exercise) => {
       if (exerciseId === exercise.id) {
-        return {
-          ...exercise,
-          units: exerciseUnit,
-        };
+        return withExerciseUnit(exercise, exerciseUnit);
       }
       return exercise;
     });

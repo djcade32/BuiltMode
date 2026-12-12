@@ -35,7 +35,15 @@ import {
 } from "@/packages/shared/src/utils/supersets";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, WorkoutType } from "@builtmode/shared";
+import {
+  Exercise,
+  ExerciseMetricType,
+  ExerciseSet,
+  ExerciseUnit,
+  withExerciseUnit,
+  withMetricType,
+  WorkoutType,
+} from "@builtmode/shared";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { TourTarget } from "@wrack/react-native-tour-guide";
@@ -369,16 +377,8 @@ const BuildWorkout = () => {
     setExercises((prevExercises) =>
       prevExercises.map((exercise) => {
         if (exercise.id === exerciseId) {
-          let units: ExerciseUnit | null = null;
-          if (metricType === "distance") {
-            units = "mi";
-          } else if (metricType === "weight_reps") {
-            units = "lbs";
-          }
           return {
-            ...exercise,
-            units,
-            metricType,
+            ...withMetricType(exercise, metricType),
             sets: Array.from({ length: exercise.supersetId ? exercise.sets.length : 3 }, () => ({
               id: `${uuidv4()}-set`,
             })),
@@ -415,10 +415,7 @@ const BuildWorkout = () => {
     setExercises((prevExercises) =>
       prevExercises.map((exercise) => {
         if (exercise.id === exerciseId) {
-          return {
-            ...exercise,
-            units: exerciseUnit,
-          };
+          return withExerciseUnit(exercise, exerciseUnit);
         }
 
         return exercise;

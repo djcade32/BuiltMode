@@ -19,7 +19,17 @@ import { httpsCallable } from "firebase/functions";
 
 import { uploadImageAsync } from "@/lib/firestorage";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@/packages/shared/src/types/firestore";
-import { doc, getDoc, getDocFromServer, onSnapshot } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+} from "firebase/firestore";
 
 export const checkForUserProfile = async (
   uid: string,
@@ -164,6 +174,50 @@ export const fetchUserMonthAggregate = async ({
   }
 };
 
+/**
+ * The user's week aggregates from `startWeekId` through `endWeekId` (inclusive), oldest first.
+ * Pass `startWeekId: null` for every week. Needs the userWeekAggregates index in firestore.indexes.json.
+ */
+export const fetchUserWeekAggregatesInRange = async ({
+  params,
+}: {
+  params: { uid: string; startWeekId: string | null; endWeekId: string };
+}): Promise<UserWeekAggregate[]> => {
+  const { uid, startWeekId, endWeekId } = params;
+  const snapshot = await getDocs(
+    query(
+      collection(db, "userWeekAggregates"),
+      where("uid", "==", uid),
+      ...(startWeekId ? [where("weekId", ">=", startWeekId)] : []),
+      where("weekId", "<=", endWeekId),
+      orderBy("weekId", "asc"),
+    ),
+  );
+  return snapshot.docs.map((week) => week.data() as UserWeekAggregate);
+};
+
+/**
+ * The user's month aggregates from `startMonthId` through `endMonthId` (inclusive), oldest first.
+ * Pass `startMonthId: null` for every month. Needs the userMonthAggregates index in firestore.indexes.json.
+ */
+export const fetchUserMonthAggregatesInRange = async ({
+  params,
+}: {
+  params: { uid: string; startMonthId: string | null; endMonthId: string };
+}): Promise<UserMonthAggregate[]> => {
+  const { uid, startMonthId, endMonthId } = params;
+  const snapshot = await getDocs(
+    query(
+      collection(db, "userMonthAggregates"),
+      where("uid", "==", uid),
+      ...(startMonthId ? [where("monthId", ">=", startMonthId)] : []),
+      where("monthId", "<=", endMonthId),
+      orderBy("monthId", "asc"),
+    ),
+  );
+  return snapshot.docs.map((month) => month.data() as UserMonthAggregate);
+};
+
 export const fetchUserStats = async ({ params }: { params: { uid: string } }): Promise<UserStats | null> => {
   const { uid } = params;
 
@@ -179,6 +233,15 @@ export const fetchUserStats = async ({ params }: { params: { uid: string } }): P
     console.error("error: ", error);
     throw error;
   }
+};
+
+/** Saves the Sunday planning reminder choice for the account and returns the saved value. */
+export const setWeeklyPlanReminder = async (enabled: boolean): Promise<boolean> => {
+  const updateWeeklyPlanReminder = httpsCallable<{ enabled: boolean }, { enabled: boolean }>(
+    functions,
+    "updateWeeklyPlanReminder",
+  );
+  return (await updateWeeklyPlanReminder({ enabled })).data.enabled;
 };
 
 export const changeUserAvatarUrl = async (params: {
@@ -229,6 +292,16 @@ export const updateMetrics = async (metrics: Metrics): Promise<Metrics> => {
   const response = await updateMetricsFunction({ metrics });
   if (!response.data) throw Error("Failed to update metrics");
   return response.data;
+};
+
+/** Saves the user's birthday ("YYYY-MM-DD"), or removes it when null. Returns what the server saved. */
+export const updateBirthday = async (birthday: string | null): Promise<string | null> => {
+  const updateBirthdayFunction = httpsCallable<{ birthday: string | null }, { birthday: string | null }>(
+    functions,
+    "updateBirthday",
+  );
+  const response = await updateBirthdayFunction({ birthday });
+  return response.data.birthday;
 };
 
 export const cancelDeloadWeek = async (): Promise<{ success: boolean; msg: string }> => {

@@ -94,6 +94,11 @@ export const updateUserMetrics = (tx: Transaction, uid: string, metrics: Metrics
   tx.update(userRef, { metrics, updatedAt: FieldValue.serverTimestamp() });
 };
 
+export const updateUserBirthday = (tx: Transaction, uid: string, birthday: string | null) => {
+  const userRef = db.collection("users").doc(uid);
+  tx.update(userRef, { birthday: birthday ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
+};
+
 export const getPublicProfile = (tx: Transaction, uid: string) => {
   return tx.get(db.collection("publicProfiles").doc(uid));
 };

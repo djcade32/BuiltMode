@@ -1,18 +1,21 @@
 import { ThemedText } from "@/components/themed-text";
+import RestTimerLabel from "@/components/workout/RestTimerLabel";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatTimeInput } from "@/lib/utils/time";
 import { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src";
 import { FontAwesome } from "@expo/vector-icons";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type Props = {
   exercise: Exercise;
   showNotes: boolean;
   supersetLabel?: string;
+  /** Opens the exercise's PR screen. Left out for other people's workouts. */
+  onPressName?: () => void;
 };
 
-const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel }: Props) => {
+const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel, onPressName }: Props) => {
   const { name, metricType, notes, units } = exercise;
 
   const SetItem = ({ set, order, type }: { set: ExerciseSet; order: number; type: ExerciseMetricType }) => {
@@ -56,6 +59,18 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           </View>
         </View>
       );
+    } else if (type === "weight_distance") {
+      return (
+        <View style={styles.exerciseSetContainer}>
+          <ThemedText style={styles.setText}>Set {order}</ThemedText>
+          <View style={{ flexDirection: "row", gap: 15 }}>
+            <ThemedText style={styles.setRepText}>
+              {formatNumber(set.distanceMiles, ` ${exercise.distanceUnit ?? "yd"}`)}
+            </ThemedText>
+            <ThemedText style={styles.setWeightText}>{formatNumber(set.weight, ` ${units ?? "lbs"}`)}</ThemedText>
+          </View>
+        </View>
+      );
     } else if (type === "duration" || type === "time") {
       return (
         <View style={styles.exerciseSetContainer}>
@@ -86,7 +101,15 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           ]}
         />
         {supersetLabel && <ThemedText style={{ color: Colors.accent.primary }}>{supersetLabel}</ThemedText>}
-        <ThemedText style={[styles.exerciseName, { flexShrink: 1 }]}>{name.toLocaleUpperCase()}</ThemedText>
+        <TouchableOpacity
+          style={{ flexShrink: 1 }}
+          activeOpacity={0.7}
+          disabled={!onPressName}
+          onPress={onPressName}
+          accessibilityRole={onPressName ? "button" : undefined}
+        >
+          <ThemedText style={styles.exerciseName}>{name.toLocaleUpperCase()}</ThemedText>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.exercisesSetsContainer}>
@@ -94,6 +117,12 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           <SetItem key={set.id} set={set} order={index + 1} type={exercise.metricType} />
         ))}
       </View>
+      {/* A superset's shared rest shows once, on its SupersetSummary. */}
+      {!supersetLabel && exercise.restSeconds !== undefined && (
+        <View style={styles.restContainer}>
+          <RestTimerLabel seconds={exercise.restSeconds} />
+        </View>
+      )}
       {notes && showNotes && (
         <View style={styles.notesOuterContainer}>
           <View style={styles.notesContainer}>
@@ -125,6 +154,10 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     marginTop: 12,
     gap: 8,
+  },
+  restContainer: {
+    paddingLeft: 10,
+    marginTop: 10,
   },
   exerciseSetContainer: {
     backgroundColor: Colors.background.secondary,

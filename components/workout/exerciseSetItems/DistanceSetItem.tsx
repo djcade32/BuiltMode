@@ -1,6 +1,7 @@
 import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { sanitizeDecimalInput } from "@/lib/utils/decimalInput";
 import { Exercise, ExerciseSet } from "@/packages/shared/src";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
@@ -70,6 +71,15 @@ const DistanceSetItem = ({
 
   const [isDistanceTouched, setIsDistanceTouched] = useState(false);
 
+  // What the user typed, so in-progress text like "1." stays on screen while the saved distance is 1.
+  const [distanceText, setDistanceText] = useState(set.distanceMiles?.toString() ?? "0");
+
+  // If the saved distance changed elsewhere (such as filling down from the attempt above), show that instead.
+  const distanceInputValue =
+    Number(distanceText || 0) === Number(set.distanceMiles ?? 0)
+      ? distanceText
+      : (set.distanceMiles?.toString() ?? "0");
+
   const hasDistanceBeenTouched = () => {
     return (
       isDistanceTouched ||
@@ -127,7 +137,9 @@ const DistanceSetItem = ({
     });
   }, [setUpdateTransactions]);
 
-  const handleEditDistance = (value: string) => {
+  const handleEditDistance = (text: string) => {
+    const value = sanitizeDecimalInput(text);
+    setDistanceText(value);
     setIsDistanceTouched(true);
 
     cascade &&
@@ -198,7 +210,7 @@ const DistanceSetItem = ({
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
-          value={set.distanceMiles?.toString() ?? "0"}
+          value={distanceInputValue}
           onChangeText={handleEditDistance}
           postText={exercise.units ?? "mi"}
           postTextStyle={{ color: Colors.icon, fontSize: 12 }}

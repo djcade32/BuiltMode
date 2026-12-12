@@ -18,13 +18,14 @@ const mockedCreateUserProfile = createUserProfile as jest.MockedFunction<typeof 
 const initialOnboardingState = {
   username: undefined,
   goal: undefined,
+  birthday: undefined,
   metrics: undefined,
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
   automaticallyShareMilestones: false,
   milestoneSharingUid: undefined,
-  numOfScreens: 11,
+  numOfScreens: 12,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -82,19 +83,19 @@ describe("onboarding store", () => {
   test("hydration does not restore the old eight-step onboarding count", () => {
     const state = useOnboardingStore.getState();
     const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8, currentScreen: 1 }, state);
-    expect(hydrated.numOfScreens).toBe(11);
+    expect(hydrated.numOfScreens).toBe(12);
     expect(hydrated.nextScreen).toBe(state.nextScreen);
   });
 
   test("nextScreen does not exceed numOfScreens", () => {
     useOnboardingStore.setState({
       ...useOnboardingStore.getState(),
-      currentScreen: 11,
+      currentScreen: 12,
     });
 
     useOnboardingStore.getState().nextScreen();
 
-    expect(useOnboardingStore.getState().currentScreen).toBe(11);
+    expect(useOnboardingStore.getState().currentScreen).toBe(12);
   });
 
   test("prevScreen decrements currentScreen", () => {
@@ -325,6 +326,17 @@ describe("onboarding store", () => {
     expect(useOnboardingStore.getState().automaticallyShareMilestones).toBe(false);
   });
 
+  test.each([["a chosen", "1995-06-14"], ["no", undefined]])("submits %s birthday and clears it afterward", async (_, birthday) => {
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    useOnboardingStore.getState().setBirthday(birthday);
+    mockedCreateUserProfile.mockResolvedValue({ uid: "user-123" } as any);
+    await useOnboardingStore.getState().createUserProfile();
+    const request = mockedCreateUserProfile.mock.calls[0][0];
+    expect(request.birthday).toBe(birthday);
+    expect("birthday" in request).toBe(birthday !== undefined);
+    expect(useOnboardingStore.getState().birthday).toBeUndefined();
+  });
+
   test("createUserProfile rethrows service errors", async () => {
     mockedCreateUserProfile.mockRejectedValue(new Error("Profile creation failed"));
 
@@ -344,7 +356,7 @@ describe("onboarding store", () => {
 });
 
 
-test.each([["ios", 11], ["android", 11], ["web", 10]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
+test.each([["ios", 12], ["android", 12], ["web", 11]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
   jest.replaceProperty(Platform, "OS", platform);
   useOnboardingStore.getState().resetState();
   expect(useOnboardingStore.getState().numOfScreens).toBe(expected);

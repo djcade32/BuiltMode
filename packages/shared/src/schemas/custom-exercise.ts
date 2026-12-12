@@ -3,7 +3,7 @@ import { z } from "zod";
 const exerciseDefinitionSchema = z.object({
   name: z.string().trim().min(1).max(100).transform((name) => name.replace(/\s+/g, " ")),
   type: z.enum(["strength", "conditioning", "cardio"]),
-  metricType: z.enum(["weight_reps", "reps_only", "duration", "distance"]),
+  metricType: z.enum(["weight_reps", "weight_distance", "reps_only", "duration", "distance"]),
 });
 
 export const saveCustomExerciseRequestSchema = exerciseDefinitionSchema.strict();

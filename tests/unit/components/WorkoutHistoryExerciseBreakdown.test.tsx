@@ -1,0 +1,34 @@
+import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown";
+import type { Exercise } from "@/packages/shared/src";
+import { render, screen } from "@testing-library/react-native";
+import React from "react";
+
+jest.mock("@/components/themed-text", () => {
+  const { Text } = require("react-native");
+  return { ThemedText: ({ children, ...props }: any) => <Text {...props}>{children}</Text> };
+});
+jest.mock("@expo/vector-icons", () => ({ FontAwesome: () => null, MaterialCommunityIcons: () => null }));
+
+const bench = (overrides: Partial<Exercise> = {}): Exercise => ({
+  id: "bench",
+  name: "Bench Press",
+  metricType: "weight_reps",
+  units: "lbs",
+  sets: [{ id: "s1", weight: 135, reps: 8 }],
+  ...overrides,
+});
+
+test("shows the configured rest between sets", () => {
+  render(<WorkoutHistoryExerciseBreakdown exercise={bench({ restSeconds: 90 })} showNotes={false} />);
+  expect(screen.getByText("Rest between sets: 1:30")).toBeTruthy();
+});
+
+test("shows no rest when none was configured", () => {
+  render(<WorkoutHistoryExerciseBreakdown exercise={bench()} showNotes={false} />);
+  expect(screen.queryByText(/Rest between/)).toBeNull();
+});
+
+test("leaves a superset member's rest to its superset summary", () => {
+  render(<WorkoutHistoryExerciseBreakdown exercise={bench({ restSeconds: 90 })} showNotes={false} supersetLabel="A1" />);
+  expect(screen.queryByText(/Rest between/)).toBeNull();
+});

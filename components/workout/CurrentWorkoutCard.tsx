@@ -1,11 +1,14 @@
+import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
+import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
+import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
@@ -18,6 +21,7 @@ import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
+import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
 import RestTimerLabel from "./RestTimerLabel";
 
@@ -58,6 +62,26 @@ const ExerciseSetItem = ({
     if (type === "weight_reps") {
       return (
         <WeightAndRepsSetItem
+          key={set.id}
+          set={set}
+          exerciseId={exerciseId}
+          setIndex={index}
+          onEditSet={onEditSet}
+          isActive={isActive}
+          isCompleted={isCompleted}
+          containerStyle={{
+            padding: 0,
+            backgroundColor: "transparent",
+          }}
+          onDeleteSet={onDeleteSet}
+          exercise={exercise}
+          cascade={false}
+          usedForBuilding={false}
+        />
+      );
+    } else if (type === "weight_distance") {
+      return (
+        <WeightAndDistanceSetItem
           key={set.id}
           set={set}
           exerciseId={exerciseId}
@@ -192,6 +216,8 @@ const CurrentWorkoutCard = ({
   const { user } = useUserStore();
 
   const { name, sets, metricType, notes, units } = exercise;
+  const router = useRouter();
+  const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
   const completedSets = workoutProgress?.[exercise.id]?.sets ?? [];
   const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
@@ -200,7 +226,9 @@ const CurrentWorkoutCard = ({
 
   const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
   const hasNotes = Boolean(notes?.trim());
-  const canChangeUnit = metricType === "weight_reps" || metricType === "distance";
+  const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
+  const allowedMetricTypes = getAllowedMetricTypes(exercise);
+  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
 
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
@@ -252,6 +280,7 @@ const CurrentWorkoutCard = ({
   const getSetCallToActionText = useCallback(() => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
       case "calories":
       case "time":
         return "ADD SET";
@@ -268,6 +297,7 @@ const CurrentWorkoutCard = ({
   const getExerciseMetricText = useCallback(() => {
     switch (metricType) {
       case "weight_reps":
+      case "weight_distance":
         return "Set";
       case "duration":
       case "reps_only":
@@ -412,7 +442,10 @@ const CurrentWorkoutCard = ({
       icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
       menuOptionCustomStyles: { optionText: { color: Colors.error } },
     });
-    return canChangeUnit ? options : options.filter((option) => option.text !== "Change Unit");
+    return options.filter(
+      (option) =>
+        (canChangeUnit || option.text !== "Change Unit") && (canChangeMetric || option.text !== "Change Metric"),
+    );
   }, [
     hasNotes,
     onConfigureRest,
@@ -421,6 +454,7 @@ const CurrentWorkoutCard = ({
     onDeleteExercise,
     onCreateSuperset,
     canChangeUnit,
+    canChangeMetric,
     setIsNotesSheetVisible,
   ]);
 
@@ -467,7 +501,16 @@ const CurrentWorkoutCard = ({
 
       <View style={styles.exercisesContainer}>
         <View style={{ gap: 10, paddingTop: 10 }}>
-          <ThemedText style={styles.exerciseName}>{name}</ThemedText>
+          <TouchableOpacity
+            style={styles.nameButton}
+            activeOpacity={0.7}
+            disabled={!exerciseDetailsHref}
+            onPress={() => exerciseDetailsHref && router.push(exerciseDetailsHref)}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${name} records`}
+          >
+            <ThemedText style={styles.exerciseName}>{name}</ThemedText>
+          </TouchableOpacity>
           {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
           {hasNotes ? (
             <TouchableOpacity
@@ -528,6 +571,7 @@ const CurrentWorkoutCard = ({
         visible={isMetricSheetVisible}
         exerciseName={name}
         currentMetricType={metricType}
+        allowedMetricTypes={allowedMetricTypes}
         onClose={() => setIsMetricSheetVisible(false)}
         onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
       />
@@ -536,6 +580,7 @@ const CurrentWorkoutCard = ({
           visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
+          currentDistanceUnit={exercise.distanceUnit}
           exerciseName={exercise.name}
           onClose={() => setIsUnitSheetVisible(false)}
           onSelectUnit={handleChangeExerciseUnit}
@@ -605,6 +650,9 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.secondary.regular,
     fontSize: 12,
     color: Colors.icon,
+  },
+  nameButton: {
+    alignSelf: "flex-start",
   },
   exerciseName: {
     fontFamily: Typography.family.primary.bold,

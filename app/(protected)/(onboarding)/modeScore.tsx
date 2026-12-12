@@ -3,6 +3,7 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { checkForUserProfile } from "@/services/user-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
 import { useUserStore } from "@/stores/user-store";
@@ -65,9 +66,11 @@ const ModeScore = () => {
 
   const handleEnterModePressed = async () => {
     try {
-      const user = await createUserProfile();
-      if (user) {
-        setUser(user);
+      const createdUser = await createUserProfile();
+      // The response omits some stored fields (like createdAt), so load the full profile.
+      const user = createdUser && (await checkForUserProfile(createdUser.uid, "server"));
+      if (createdUser && user) {
+        setUser({ ...user, isPracticeWeek: createdUser.isPracticeWeek });
         router.replace("/(protected)/(tabs)");
       } else {
         ErrorAlert();
