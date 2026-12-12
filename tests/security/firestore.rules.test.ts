@@ -129,6 +129,25 @@ test("the Progress tab can list a user's own week and month aggregates by range,
   await assertFails(monthsQuery("bob").get());
 });
 
+test("the Progress tab can count a user's own workouts by type and sort their own exercise stats", async () => {
+  await seed({
+    "workouts/a2": { uid: "alice", workoutType: "strength", completedAt: 5, status: "completed" },
+    "users/alice/exerciseStats/bench-press": { uid: "alice", totalSessions: 3, latestRecord: { type: "maxWeight", achievedAt: 5 } },
+  });
+  // The app runs this as a count query. Count queries follow the same rule as the list
+  // query, and this test SDK has no count(), so the list query stands in for it.
+  const typeCount = (uid: string) =>
+    dbFor(uid).collection("workouts").where("uid", "==", "alice").where("workoutType", "==", "strength")
+      .where("completedAt", ">=", 0).get();
+  const stats = (uid: string) => dbFor(uid).collection("users/alice/exerciseStats");
+
+  expect((await assertSucceeds(typeCount("alice"))).size).toBe(1);
+  await assertFails(typeCount("charlie"));
+  await assertSucceeds(stats("alice").orderBy("latestRecord.achievedAt", "desc").limit(3).get());
+  await assertSucceeds(stats("alice").orderBy("totalSessions", "desc").limit(3).get());
+  await assertFails(stats("bob").orderBy("totalSessions", "desc").limit(3).get());
+});
+
 test("missing aggregate reads succeed so empty states keep working", async () => {
   for (const path of ["userWeekAggregates/alice_2026-11-16", "userMonthAggregates/alice_2026-12", "workouts/missing"]) {
     expect((await assertSucceeds(dbFor("alice").doc(path).get())).exists).toBe(false);

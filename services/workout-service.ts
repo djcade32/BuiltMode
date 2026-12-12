@@ -7,11 +7,13 @@ import {
   CompleteWorkoutResponse,
   PublishCompletedWorkoutToFeedResponse,
 } from "@/packages/shared/src";
-import { completeWorkoutRequestSchema } from "@builtmode/shared/schemas/workout";
+import { completeWorkoutRequestSchema, workoutTypeSchema } from "@builtmode/shared/schemas/workout";
+import type { WorkoutType } from "@builtmode/shared/schemas/workout";
 import {
   collection,
   doc,
   DocumentData,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -172,4 +174,31 @@ export const getPendingPublishWorkouts = async ({
     id: doc.id,
     ...doc.data(),
   }));
+};
+
+/**
+ * How many workouts of each type the user completed since `since`, an ISO date (or ever, when null).
+ * Uses count queries, so it reads no workout documents. Needs the workouts
+ * uid + workoutType + completedAt index in firestore.indexes.json.
+ */
+export const getWorkoutTypeCounts = async ({
+  params,
+}: {
+  params: { uid: string; since: string | null };
+}): Promise<Record<WorkoutType, number>> => {
+  const { uid, since } = params;
+  const counts = await Promise.all(
+    workoutTypeSchema.options.map(async (workoutType) => {
+      const snapshot = await getCountFromServer(
+        query(
+          collection(db, "workouts"),
+          where("uid", "==", uid),
+          where("workoutType", "==", workoutType),
+          ...(since ? [where("completedAt", ">=", Timestamp.fromDate(new Date(since)))] : []),
+        ),
+      );
+      return [workoutType, snapshot.data().count] as const;
+    }),
+  );
+  return Object.fromEntries(counts) as Record<WorkoutType, number>;
 };

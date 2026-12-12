@@ -93,3 +93,35 @@ export const getExerciseStatsList = async ({
     hasMore,
   };
 };
+
+/** The exercises whose latest PR is newest, most recent first. Exercises with no beaten record are left out. */
+export const getRecentRecords = async ({ params }: { params: { uid: string; count: number } }): Promise<ExerciseStats[]> => {
+  const snapshot = await getDocs(
+    query(
+      collection(db, "users", params.uid, "exerciseStats"),
+      orderBy("latestRecord.achievedAt", "desc"),
+      limit(params.count),
+    ),
+  );
+  return snapshot.docs.map((stats) => stats.data() as ExerciseStats);
+};
+
+/** The exercises the user has trained in the most workouts. */
+export const getMostTrainedExercises = async ({
+  params,
+}: {
+  params: { uid: string; count: number };
+}): Promise<ExerciseStats[]> => {
+  const snapshot = await getDocs(
+    query(collection(db, "users", params.uid, "exerciseStats"), orderBy("totalSessions", "desc"), limit(params.count)),
+  );
+  return snapshot.docs.map((stats) => stats.data() as ExerciseStats);
+};
+
+/** Every exercise the user has logged, most recently trained first. Loaded at once so search covers all of them. */
+export const getAllExerciseStats = async ({ params }: { params: { uid: string } }): Promise<ExerciseStats[]> => {
+  const snapshot = await getDocs(
+    query(collection(db, "users", params.uid, "exerciseStats"), orderBy("lastPerformedAt", "desc")),
+  );
+  return snapshot.docs.map((stats) => stats.data() as ExerciseStats);
+};

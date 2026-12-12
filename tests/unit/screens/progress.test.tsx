@@ -3,6 +3,24 @@ import { useProgressData } from "@/hooks/progress/useProgressData";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 jest.mock("@/hooks/progress/useProgressData", () => ({ useProgressData: jest.fn() }));
+jest.mock("@/stores/user-store", () => ({
+  useUserStore: (selector: any) => selector({ user: { uid: "user-123" } }),
+}));
+const mockRefetchQueries = jest.fn();
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ refetchQueries: mockRefetchQueries }) }));
+// jest.mock factories run before this file's variables exist, so each one builds its own stand-in.
+jest.mock("@/components/progress/RecentRecordsSection", () => function MockRecentRecords() {
+  const { Text } = require("react-native");
+  return <Text>Recent PRs section</Text>;
+});
+jest.mock("@/components/progress/ExerciseProgressSection", () => function MockExerciseProgress() {
+  const { Text } = require("react-native");
+  return <Text>Exercise progress section</Text>;
+});
+jest.mock("@/components/progress/TrainingBreakdownCard", () => function MockTrainingBreakdown() {
+  const { Text } = require("react-native");
+  return <Text>Training breakdown card</Text>;
+});
 
 const mockRefetch = jest.fn();
 const loaded = {
@@ -69,4 +87,13 @@ test("offers a retry when loading fails", () => {
   render(<Progress />);
   fireEvent.press(screen.getByText("Unable to load your progress. Tap to retry."));
   expect(mockRefetch).toHaveBeenCalled();
+});
+
+test("shows the performance sections even when consistency data fails", () => {
+  mockHook({ isError: true });
+  render(<Progress />);
+  expect(screen.getByText("PERFORMANCE")).toBeTruthy();
+  expect(screen.getByText("Recent PRs section")).toBeTruthy();
+  expect(screen.getByText("Exercise progress section")).toBeTruthy();
+  expect(screen.getByText("Training breakdown card")).toBeTruthy();
 });

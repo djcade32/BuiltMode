@@ -125,6 +125,7 @@ const AcceptedApp = () => {
         />
         <Stack.Screen name="(workoutHistoryDetails)/[sessionId]" options={{ headerShown: false }} />
         <Stack.Screen name="exercise/[exerciseId]" options={{ headerShown: false }} />
+        <Stack.Screen name="personalRecords" options={{ headerShown: false }} />
       </Stack>
     </MenuProvider>
   );

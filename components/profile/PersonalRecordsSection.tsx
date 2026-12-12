@@ -31,7 +31,7 @@ function RecordsSection({ uid }: { uid: string }) {
             accessibilityLabel="View all personal records"
             hitSlop={10}
             style={styles.link}
-            onPress={() => router.push("/(protected)/(tabs)/(profile)/personalRecords")}
+            onPress={() => router.push("/personalRecords")}
           >
             <ThemedText style={styles.title}>VIEW ALL</ThemedText>
             <Feather name="arrow-right" size={9} color={Colors.icon} />

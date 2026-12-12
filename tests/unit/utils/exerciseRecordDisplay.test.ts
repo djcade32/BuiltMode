@@ -3,6 +3,7 @@ import {
   formatRecordSet,
   formatShortDate,
   getExerciseDetailsHref,
+  getLatestRecordSummary,
   getRecordChartPoints,
   getRecordSummary,
   getRecordValue,
@@ -142,6 +143,18 @@ test("each exercise's headline record fits the metric it was last logged with", 
   // A metric with no record of its own falls back to the first record there is.
   expect(getRecordSummary({ metricType: "duration", records: { maxReps } })?.type).toBe("maxReps");
   expect(getRecordSummary({ metricType: "weight_reps", records: {} })).toBeNull();
+});
+
+test("the latest record summary shows the record that was last beaten", () => {
+  const records = {
+    bestSet: record({ score: 119.3, set: { id: "a", weight: 225, reps: 5 }, units: "lbs" }),
+    maxWeight: record({ score: 235 * KG_PER_LB, set: { id: "b", weight: 235, reps: 1 }, units: "lbs" }),
+  };
+  expect(getLatestRecordSummary({ records, latestRecord: { type: "maxWeight", achievedAt: at("2026-12-09T18:00:00Z") } }))
+    .toMatchObject({ type: "maxWeight", value: "235", unitLabel: "LBS" });
+  // No record beaten yet, or the record type is gone.
+  expect(getLatestRecordSummary({ records })).toBeNull();
+  expect(getLatestRecordSummary({ records, latestRecord: { type: "maxReps", achievedAt: at("2026-12-09T18:00:00Z") } })).toBeNull();
 });
 
 test("weight + distance exercises lead with max weight", () => {

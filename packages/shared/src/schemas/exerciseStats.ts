@@ -31,6 +31,11 @@ export const exerciseStatsSchema = z.object({
   lastSessionId: z.string().min(1),
   lastPerformedAt: firestoreTimestampSchema,
   records: z.partialRecord(recordTypeSchema, exerciseRecordSchema),
+  /**
+   * The most recent record a workout beat, for "Recent PRs". Missing until one is beaten:
+   * an exercise's first-ever sets are stored as records but are not PRs.
+   */
+  latestRecord: z.object({ type: recordTypeSchema, achievedAt: firestoreTimestampSchema }).optional(),
   updatedAt: firestoreTimestampSchema,
 });
 

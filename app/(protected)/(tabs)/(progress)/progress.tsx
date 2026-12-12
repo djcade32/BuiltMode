@@ -1,18 +1,28 @@
+import ExerciseProgressSection from "@/components/progress/ExerciseProgressSection";
 import ModeScoreTrendChart from "@/components/progress/ModeScoreTrendChart";
 import ProgressRangeSelector from "@/components/progress/ProgressRangeSelector";
+import RecentRecordsSection from "@/components/progress/RecentRecordsSection";
+import TrainingBreakdownCard from "@/components/progress/TrainingBreakdownCard";
 import TrainingSummaryCard from "@/components/progress/TrainingSummaryCard";
 import WeeklyConsistencyChart from "@/components/progress/WeeklyConsistencyChart";
 import { ThemedText } from "@/components/themed-text";
 import { Colors, Typography } from "@/constants/theme";
 import { useProgressData } from "@/hooks/progress/useProgressData";
 import { ProgressRange } from "@/lib/utils/progress";
+import { useUserStore } from "@/stores/user-store";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-/** The Progress tab: how the user's consistency (and, in a later step, performance) is trending. */
+/** Query keys loaded by the Performance sections, refreshed on pull-to-refresh. */
+const PERFORMANCE_QUERY_KEYS = ["exercise-recent-records", "exercise-most-trained", "progress-workout-types"];
+
+/** The Progress tab: whether the user is becoming more consistent and a better athlete. */
 const Progress = () => {
+  const uid = useUserStore((state) => state.user?.uid);
+  const queryClient = useQueryClient();
   const [range, setRange] = useState<ProgressRange>("12W");
   const [refreshing, setRefreshing] = useState(false);
   const { data, isLoading, isError, refetch } = useProgressData(range);
@@ -20,7 +30,10 @@ const Progress = () => {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await refetch();
+      await Promise.all([
+        refetch(),
+        ...PERFORMANCE_QUERY_KEYS.map((key) => queryClient.refetchQueries({ queryKey: [key] })),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -61,6 +74,16 @@ const Progress = () => {
             <WeeklyConsistencyChart key={`consistency-${range}`} chart={data.consistency} />
           </>
         )}
+
+        {/* Performance loads on its own, so it still shows if the consistency data fails. */}
+        {uid ? (
+          <>
+            <ThemedText style={styles.sectionTitle}>PERFORMANCE</ThemedText>
+            <RecentRecordsSection uid={uid} />
+            <ExerciseProgressSection uid={uid} />
+            <TrainingBreakdownCard range={range} />
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

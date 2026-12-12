@@ -1,5 +1,6 @@
 import dayjs from "@/lib/dayjs";
 import { UserMonthAggregate, UserWeekAggregate } from "@builtmode/shared";
+import type { WorkoutType } from "@builtmode/shared/schemas/workout";
 
 export type ProgressRange = "4W" | "12W" | "1Y" | "ALL";
 
@@ -206,4 +207,29 @@ export function formatRangeLabel(startDateKey: string, endDateKey: string): stri
   const end = dayjs(endDateKey);
   const startFormat = start.year() === end.year() ? "MMM D" : "MMM D, YYYY";
   return `${start.format(startFormat)} – ${end.format("MMM D, YYYY")}`;
+}
+
+export const WORKOUT_TYPE_LABELS: Record<WorkoutType, string> = {
+  strength: "Strength",
+  conditioning: "Conditioning",
+  mixed: "Mixed",
+  skill: "Skill",
+  recovery: "Recovery",
+  cardio: "Cardio",
+  other: "Other",
+};
+
+export type TrainingBreakdownRow = { type: WorkoutType; label: string; count: number; percent: number };
+
+/** Workout types the user did in the range, most common first. Types with no workouts are left out. */
+export function getTrainingBreakdown(counts: Record<WorkoutType, number>): {
+  total: number;
+  rows: TrainingBreakdownRow[];
+} {
+  const entries = (Object.entries(counts) as [WorkoutType, number][]).filter(([, count]) => count > 0);
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  const rows = entries
+    .map(([type, count]) => ({ type, label: WORKOUT_TYPE_LABELS[type], count, percent: Math.round((count / total) * 100) }))
+    .sort((a, b) => b.count - a.count);
+  return { total, rows };
 }

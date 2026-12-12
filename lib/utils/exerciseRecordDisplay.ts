@@ -254,12 +254,23 @@ export type RecordSummary = {
  * One headline record for an exercise: the one that fits its current metric, or the
  * first record it has when it was last logged with a metric that has none.
  */
-export function getRecordSummary(stats: Pick<ExerciseStats, "metricType" | "records">): RecordSummary | null {
+export function getRecordSummary(stats: {
+  metricType: ExerciseMetricType;
+  records: ExerciseStats["records"];
+}): RecordSummary | null {
   const preferred = HEADLINE_RECORD[stats.metricType];
   const type = preferred && stats.records[preferred] ? preferred : RECORD_ORDER.find((t) => stats.records[t]);
-  if (!type) return null;
+  return type ? summarizeRecord(type, stats.records[type]!) : null;
+}
 
-  const record = stats.records[type]!;
+/** The record behind the exercise's newest PR, for Recent PRs. Null until a record has been beaten. */
+export function getLatestRecordSummary(stats: Pick<ExerciseStats, "records" | "latestRecord">): RecordSummary | null {
+  const type = stats.latestRecord?.type;
+  const record = type ? stats.records[type] : undefined;
+  return type && record ? summarizeRecord(type, record) : null;
+}
+
+function summarizeRecord(type: RecordType, record: ExerciseRecord): RecordSummary {
   const unit = getRecordUnit(type, record);
   const unitLabel = type === "bestSet" ? `EST. 1RM ${unit}` : type === "longestDuration" ? "TIME" : unit;
   const title = RECORD_LABELS[type].title;

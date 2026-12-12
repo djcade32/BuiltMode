@@ -3,7 +3,7 @@ import { Colors, Typography } from "@/constants/theme";
 import { ConsistencyChart, ConsistencyStatus } from "@/lib/utils/progress";
 import { useState } from "react";
 import { GestureResponderEvent, LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
-import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 const HEIGHT = 130;
 const PAD = { left: 32, right: 4, top: 8, bottom: 4 };
@@ -137,7 +137,10 @@ export default function WeeklyConsistencyChart({ chart }: { chart: ConsistencyCh
             {legend.map((item) => (
               <View key={item.label} style={styles.legendItem}>
                 {"line" in item ? (
-                  <View style={styles.legendLine} />
+                  // Drawn with SVG: iOS won't draw a dashed border on just one side of a View.
+                  <Svg width={14} height={10}>
+                    <Line x1={0} y1={5} x2={14} y2={5} stroke={TARGET_LINE_COLOR} strokeWidth={1.5} strokeDasharray="4 3" />
+                  </Svg>
                 ) : "outlined" in item ? (
                   <View style={[styles.legendSwatch, styles.legendOutlined]} />
                 ) : (
@@ -219,12 +222,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: Colors.accent.primary,
-  },
-  legendLine: {
-    width: 14,
-    borderTopWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: TARGET_LINE_COLOR,
   },
   legendLabel: {
     fontSize: 11,

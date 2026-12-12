@@ -3,6 +3,7 @@ import {
   getConsistencyChart,
   getModeScoreTrend,
   getRangeStartWeekId,
+  getTrainingBreakdown,
   getTrainingSummary,
 } from "@/lib/utils/progress";
 import { UserMonthAggregate, UserWeekAggregate } from "@builtmode/shared";
@@ -151,4 +152,19 @@ describe("getConsistencyChart", () => {
 test("formatRangeLabel shows the year once when both dates share it", () => {
   expect(formatRangeLabel("2026-09-21", "2026-12-11")).toBe("Sep 21 – Dec 11, 2026");
   expect(formatRangeLabel("2025-12-15", "2026-12-11")).toBe("Dec 15, 2025 – Dec 11, 2026");
+});
+
+test("getTrainingBreakdown sorts types by count and leaves out unused ones", () => {
+  const breakdown = getTrainingBreakdown({
+    strength: 35, conditioning: 9, mixed: 3, skill: 0, recovery: 0, cardio: 7, other: 0,
+  });
+  expect(breakdown.total).toBe(54);
+  expect(breakdown.rows.map((row) => [row.label, row.count, row.percent])).toEqual([
+    ["Strength", 35, 65],
+    ["Conditioning", 9, 17],
+    ["Cardio", 7, 13],
+    ["Mixed", 3, 6],
+  ]);
+  expect(getTrainingBreakdown({ strength: 0, conditioning: 0, mixed: 0, skill: 0, recovery: 0, cardio: 0, other: 0 }))
+    .toEqual({ total: 0, rows: [] });
 });
