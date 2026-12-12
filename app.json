@@ -46,7 +46,10 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/invite/" }],
+          "data": [
+            { "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/invite/" },
+            { "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/workout/" }
+          ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]

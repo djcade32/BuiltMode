@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { AppLinkDestination, invitationDestination } from "@/lib/utils/appLinks";
+import { AppLinkDestination, isValidDestination } from "@/lib/utils/appLinks";
 import { mmkvStorage } from "./mmkv-storage-wrapper";
 
 type PendingLink = { destination: AppLinkDestination; ownerUid: string | null; receivedAt: number };
@@ -19,12 +19,12 @@ export const usePendingAppLinkStore = create<PendingLinkStore>()(persist(
     isHydrated: false,
     setHydrated: () => set({ isHydrated: true }),
     receive: (destination, ownerUid) => {
-      if (destination.type !== "friend-invitation" || !invitationDestination(destination.uid)) return;
+      if (!isValidDestination(destination)) return;
       set((state) => ({ pending: { destination, ownerUid, receivedAt: Math.max(Date.now(), (state.pending?.receivedAt ?? 0) + 1) } }));
     },
     claim: (ownerUid) => set((state) => state.pending && !state.pending.ownerUid
       ? { pending: { ...state.pending, ownerUid } } : state),
-    // Do not let an older screen clear a newer invitation.
+    // Do not let an older screen clear a newer link.
     clear: (receivedAt) => set((state) => state.pending?.receivedAt === receivedAt ? { pending: null } : state),
   }),
   {

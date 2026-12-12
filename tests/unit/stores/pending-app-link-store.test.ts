@@ -16,7 +16,12 @@ test("new invitations replace older ones and an old screen cannot clear the new 
   const first = store.getState().pending!;
   store.getState().receive({ type: "friend-invitation", uid: "bob" }, "recipient");
   store.getState().clear(first.receivedAt);
-  expect(store.getState().pending?.destination.uid).toBe("bob");
+  expect(store.getState().pending?.destination).toEqual({ type: "friend-invitation", uid: "bob" });
   store.getState().clear(store.getState().pending!.receivedAt);
   expect(store.getState().pending).toBeNull();
+});
+test("saves workout links and ignores malformed ones", () => {
+  store.getState().receive({ type: "shared-workout", sessionId: "session-1" }, null);
+  store.getState().receive({ type: "shared-workout", sessionId: "../bad" }, null);
+  expect(store.getState().pending?.destination).toEqual({ type: "shared-workout", sessionId: "session-1" });
 });

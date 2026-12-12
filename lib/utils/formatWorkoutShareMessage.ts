@@ -85,6 +85,7 @@ export function formatWorkoutShareMessage({
   displayDate,
   displayTime,
   exercises,
+  link,
 }: {
   name?: string;
   durationSeconds?: number;
@@ -93,6 +94,8 @@ export function formatWorkoutShareMessage({
   /** Preformatted workout time, e.g. "5:27 AM". */
   displayTime?: string;
   exercises: Exercise[];
+  /** Opens this workout in BuiltMode, or the app store when it isn't installed. */
+  link: string;
 }): string {
   const title = name?.trim() || "Workout";
   // e.g. "Thursday, Dec 10 at 5:27 AM · 45 min"; any missing part is left out.
@@ -128,7 +131,7 @@ export function formatWorkoutShareMessage({
     ...(dateLine ? [dateLine] : []),
     ...blocks.flatMap((block) => ["", block]),
     "",
-    "Logged with BuiltMode",
-    "https://apps.apple.com/us/app/builtmode/id6785689135",
+    "Try it in BuiltMode:",
+    link,
   ].join("\n");
 }

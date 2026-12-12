@@ -7,6 +7,7 @@ import {
   PublishableWorkoutFields,
   PublishCompletedWorkoutToFeedRequest,
   PublishCompletedWorkoutToFeedResponse,
+  SharedWorkout,
 } from "@builtmode/shared/types/workout";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone.js";
@@ -38,9 +39,11 @@ import {
   getWorkoutsWithinLast30Days,
 } from "../firestore/workout.js";
 import { db } from "../lib/firebaseAdmin.js";
+import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { LeaderboardEntry } from "../types/leaderboard.js";
 import { DayMarker, UserWeekAggregate, Workout } from "../types/workout.js";
 import { handleGetWeekId, handleGetWeekWindow } from "../utils/weekId.js";
+import { isBlockedBetween } from "./blocking.js";
 import { createWorkoutCompletedFeedItem, fanoutFeedItemToFriends } from "./social.js";
 
 dayjs.extend(utc);
@@ -551,4 +554,33 @@ export async function handlePublishCompletedWorkoutToFeed(
   }
 
   return result;
+}
+
+/**
+ * Loads a completed workout for someone who opened its share link.
+ *
+ * Firestore rules only let friends read a workout. Here, having the link (and so the
+ * workout's random session ID) is the permission, so only what is needed to repeat the
+ * workout is returned. Every refusal looks the same, so a link never reveals a block.
+ */
+export async function handleGetSharedWorkout(uid: string, sessionId: string): Promise<SharedWorkout> {
+  return await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(db.collection("workouts").doc(sessionId));
+    const workout = snapshot.data() as Workout | undefined;
+
+    if (!workout || workout.status !== "completed" ||
+      await isAccountDeleting(workout.uid, tx) || await isBlockedBetween(tx, uid, workout.uid)) {
+      throw new HttpsError("not-found", "This workout is unavailable.");
+    }
+
+    return {
+      name: workout.name ?? "",
+      workoutType: workout.workoutType ?? "other",
+      exercises: workout.exercises.map((exercise) => {
+        const sharedExercise = { ...exercise };
+        delete sharedExercise.notes;
+        return sharedExercise;
+      }),
+    };
+  });
 }
