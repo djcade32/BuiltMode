@@ -14,6 +14,8 @@ export type UserDoc = {
   displayName: string;
   avatarUrl?: string;
   goal: Goal;
+  /** Calendar date like "1995-06-14". Private to the user, and missing if they skipped it. */
+  birthday?: string;
   metrics?: Metrics | null;
 
   // Time & eligibility

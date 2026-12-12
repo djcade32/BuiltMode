@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import { Timestamp } from "firebase-admin/firestore";
-import { deleteAccountData, processAccountDeletion, validateDeletionRequest } from "../../functions/deleteAccount.js";
+import { deleteAccountData, handleDeleteUnfinishedSignup, processAccountDeletion, validateDeletionRequest } from "../../functions/deleteAccount.js";
 import { auth, db } from "../../lib/firebaseAdmin.js";
 import { getStorage } from "firebase-admin/storage";
 import { assertAccountActive } from "../../services/accountDeletionGuard.js";
@@ -150,6 +150,23 @@ describe("account deletion", () => {
     records.set("accountDeletions/alice", { status: "pending" });
     await expect(assertAccountActive("alice")).rejects.toMatchObject({ code: "failed-precondition" });
     await expect(assertAccountActive("bob")).resolves.toBeUndefined();
+  });
+
+  test("deletes a sign-up that never finished onboarding", async () => {
+    (auth.deleteUser as jest.Mock).mockResolvedValue(undefined);
+    records.set("users/newbie/legalAcceptance/terms", { termsVersion: "2026-12-12" });
+    await expect(handleDeleteUnfinishedSignup("newbie")).resolves.toEqual({ success: true });
+    expect(auth.deleteUser).toHaveBeenCalledWith("newbie");
+    expect(records.has("users/newbie/legalAcceptance/terms")).toBe(false);
+    expect(records.get("accountDeletions/newbie").status).toBe("completed");
+    expect(records.has("users/alice")).toBe(true);
+  });
+
+  test("the unfinished sign-up path never deletes a finished account", async () => {
+    await expect(handleDeleteUnfinishedSignup("alice")).rejects.toMatchObject({ code: "failed-precondition" });
+    await expect(handleDeleteUnfinishedSignup(undefined)).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(records.has("accountDeletions/alice")).toBe(false);
+    expect(auth.deleteUser).not.toHaveBeenCalled();
   });
 
   test("requires authentication, explicit confirmation and recent sign-in; ignores supplied UID", () => {

@@ -8,6 +8,7 @@ import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
 import WeeklyPlanReminderSetting from "@/components/settings/WeeklyPlanReminderSetting";
+import ChangeBirthdayModal from "@/components/settings/ChangeBirthdayModal";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
 import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
 import ChangePasswordModal from "@/components/settings/ChangePasswordModal";
@@ -30,6 +31,7 @@ import {
   changeWeeklyTarget,
   checkForUserProfile,
   startDeloadWeek,
+  updateBirthday,
   updateMetrics,
 } from "@/services/user-service";
 import { Metrics } from "@/packages/shared/src";
@@ -86,6 +88,7 @@ const Settings = () => {
   const [isChangePasswordVisible, setIsChangePasswordVisible] = useState(false);
   const [isChangeWeeklyTargetVisible, setIsChangeWeeklyTargetVisible] = useState(false);
   const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
+  const [isChangeBirthdayVisible, setIsChangeBirthdayVisible] = useState(false);
   const [isChangeMetricsVisible, setIsChangeMetricsVisible] = useState(false);
   const { mutateAsync: handleDeleteAccount, isPending: isDeletingAccount } = useMutation({
     mutationFn: deleteBuiltModeAccount,
@@ -98,6 +101,20 @@ const Settings = () => {
   const { mutateAsync: handleUpdatingMetrics, isPending: isUpdatingMetrics } = useMutation({
     mutationFn: updateMetrics,
   });
+
+  const { mutateAsync: handleUpdatingBirthday, isPending: isUpdatingBirthday } = useMutation({
+    mutationFn: updateBirthday,
+  });
+
+  const saveBirthday = async (birthday: string | null) => {
+    const savedBirthday = await handleUpdatingBirthday(birthday);
+    const currentUser = useUserStore.getState().user;
+    // Only update the store if the same account is still signed in.
+    if (currentUser?.uid === uid) {
+      useUserStore.getState().setUser({ ...currentUser, birthday: savedBirthday ?? undefined });
+    }
+    Toast.show({ type: "success", text1: savedBirthday ? "Birthday updated" : "Birthday removed" });
+  };
 
   const saveMetrics = async (metrics: Metrics) => {
     const savedMetrics = await handleUpdatingMetrics(metrics);
@@ -477,6 +494,18 @@ const Settings = () => {
             <View style={styles.separator} />
 
             <SettingsRow
+              title="Birthday"
+              subtitle={user?.birthday ? dayjs(user.birthday).format("MMMM D, YYYY") : "Add your birthday"}
+              preIcon={{
+                familyIcon: FontAwesome5,
+                name: "birthday-cake",
+              }}
+              onPress={() => setIsChangeBirthdayVisible(true)}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingsRow
               title="Body Metrics"
               subtitle={formatMetricsSummary(user?.metrics)}
               preIcon={{
@@ -685,6 +714,15 @@ const Settings = () => {
         onSave={saveWeeklyTarget}
         pendingWeeklyTargetChange={user?.pendingWeeklyTargetDays ?? null}
       />
+
+      {isChangeBirthdayVisible && (
+        <ChangeBirthdayModal
+          currentBirthday={user?.birthday}
+          isSubmitting={isUpdatingBirthday}
+          onClose={() => setIsChangeBirthdayVisible(false)}
+          onSave={saveBirthday}
+        />
+      )}
 
       <ChangeMetricsModal
         visible={isChangeMetricsVisible}

@@ -294,6 +294,16 @@ export const updateMetrics = async (metrics: Metrics): Promise<Metrics> => {
   return response.data;
 };
 
+/** Saves the user's birthday ("YYYY-MM-DD"), or removes it when null. Returns what the server saved. */
+export const updateBirthday = async (birthday: string | null): Promise<string | null> => {
+  const updateBirthdayFunction = httpsCallable<{ birthday: string | null }, { birthday: string | null }>(
+    functions,
+    "updateBirthday",
+  );
+  const response = await updateBirthdayFunction({ birthday });
+  return response.data.birthday;
+};
+
 export const cancelDeloadWeek = async (): Promise<{ success: boolean; msg: string }> => {
   const cancelDeloadWeekFunction = httpsCallable<void, { success: boolean; msg: string }>(
     functions,

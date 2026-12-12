@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getAge, isValidBirthday, MINIMUM_AGE } from "../utils/birthday.js";
 import { firestoreTimestampSchema, firestoreTimestampV2Schema } from "./firestore.js";
 
 export const WeeklyAdherenceWeekSchema = z.object({
@@ -76,7 +77,17 @@ export const displayNameSchema = z.string().trim().min(1).max(40);
 
 export const avatarUrlSchema = z.string().url().max(500).optional().nullable();
 
+// Uses the latest date anywhere on Earth (UTC+14), so a birthday that is today for the user always passes.
+const latestLocalDate = () => new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+export const birthdaySchema = z
+  .string()
+  .refine((birthday) => isValidBirthday(birthday) && getAge(birthday, latestLocalDate()) >= MINIMUM_AGE, {
+    message: `Enter a valid date. You must be ${MINIMUM_AGE} or older.`,
+  });
+
 export const createUserProfileRequestSchema = z.object({
+  birthday: birthdaySchema.optional(),
   automaticallyShareMilestones: z.boolean().optional(),
   username: usernameSchema,
   goal: goalSchema,
@@ -133,6 +144,9 @@ export const updateWeeklyTargetResponseSchema = z.object({
 export const updateMetricsRequestSchema = z.object({
   metrics: metricsObjectSchema.extend({ gender: genderSchema }),
 });
+
+// null removes the saved birthday.
+export const updateBirthdayRequestSchema = z.object({ birthday: birthdaySchema.nullable() });
 
 export const updateWeeklyPlanReminderRequestSchema = z.object({ enabled: z.boolean() });
 

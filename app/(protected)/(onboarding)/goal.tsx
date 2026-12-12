@@ -58,7 +58,7 @@ const goal = () => {
   const handleContinuePressed = () => {
     selected && setGoal(selected);
     nextScreen();
-    router.replace("/(protected)/(onboarding)/metrics");
+    router.replace("/(protected)/(onboarding)/birthday");
   };
 
   return (

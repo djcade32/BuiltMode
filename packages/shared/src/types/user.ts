@@ -33,6 +33,8 @@ export type User = {
   displayName: string;
   avatarUrl?: string;
   goal: Goal;
+  /** Calendar date like "1995-06-14". Private to the user, and missing if they skipped it. */
+  birthday?: string;
   metrics?: Metrics | null;
 
   // Discipline / eligibility
@@ -99,6 +101,7 @@ export type UserMonthAggregate = {
 };
 
 export type CreateUserProfileRequest = {
+  birthday?: string;
   automaticallyShareMilestones?: boolean;
   username: string;
   goal: Goal;

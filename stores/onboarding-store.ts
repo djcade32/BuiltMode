@@ -16,6 +16,8 @@ import { mmkvStorage } from "./mmkv-storage-wrapper";
 type OnboardingStore = {
   username: string | undefined;
   goal: Goal | undefined;
+  /** Calendar date like "1995-06-14", or undefined if skipped. */
+  birthday: string | undefined;
   metrics: Metrics | null | undefined;
   weeklyStandard: WeeklyTargetDays | undefined;
   avatarUrl: string | null | undefined;
@@ -30,6 +32,7 @@ type OnboardingStore = {
   prevScreen: () => void;
   setUsername: (username: string) => void;
   setGoal: (goal: Goal) => void;
+  setBirthday: (birthday: string | undefined) => void;
   setMetrics: (metric: Metrics | null) => void;
   setWeeklyStandard: (weeklyStandard: WeeklyTargetDays) => void;
   setAvatarUrl: (url: string | null) => void;
@@ -41,13 +44,14 @@ type OnboardingStore = {
 const getInitialValues = () => ({
   username: undefined,
   goal: undefined,
+  birthday: undefined,
   metrics: undefined,
   weeklyStandard: undefined,
   avatarUrl: undefined,
   homeTimezone: undefined,
   automaticallyShareMilestones: false,
   milestoneSharingUid: undefined,
-  numOfScreens: Platform.OS === "ios" || Platform.OS === "android" ? 11 : 10,
+  numOfScreens: Platform.OS === "ios" || Platform.OS === "android" ? 12 : 11,
   currentScreen: 1,
   isCreatingUser: false,
 });
@@ -83,6 +87,11 @@ export const useOnboardingStore = create<OnboardingStore>()(
           goal,
         });
       },
+      setBirthday: (birthday: string | undefined) => {
+        set({
+          birthday,
+        });
+      },
       setMetrics: (metrics: Metrics | null) => {
         set({
           metrics,
@@ -108,7 +117,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
           set({
             isCreatingUser: true,
           });
-          const { avatarUrl, username, goal, metrics, weeklyStandard, homeTimezone, automaticallyShareMilestones, milestoneSharingUid, resetState } = get();
+          const { avatarUrl, username, goal, birthday, metrics, weeklyStandard, homeTimezone, automaticallyShareMilestones, milestoneSharingUid, resetState } = get();
           if (!username || !goal || !weeklyStandard || !homeTimezone) return;
           const accountUid = useAuthStore.getState().user?.uid;
           const displayName = useAuthStore.getState().user?.name;
@@ -135,6 +144,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
             ...(convertedUrl && { avatarUrl: convertedUrl }),
             displayName: displayName ?? "",
             goal,
+            ...(birthday && { birthday }),
             ...(metrics && { metrics }),
             weeklyTargetDays: weeklyStandard,
             homeTimezone,
@@ -143,7 +153,6 @@ export const useOnboardingStore = create<OnboardingStore>()(
 
           const response = await createUserProfile(user);
           if (useAuthStore.getState().user?.uid !== accountUid) return;
-          console.log("createdUser: ", user);
           resetState();
           return response;
         } catch (error) {

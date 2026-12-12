@@ -37,6 +37,7 @@ import {
   handleCreateUserProfile,
   handleFetchingUserHomeTimezone,
   handleStartDeloadWeek,
+  handleUpdateBirthday,
   handleUpdateMetrics,
   handleUpdateWeeklyPlanReminder,
 } from "./functions/user.js";
@@ -303,6 +304,10 @@ export const updateMetrics = onCall(async (request: CallableRequest<{ metrics: M
   return await handleUpdateMetrics(request.auth.uid, parsed.data.metrics);
 });
 
+export const updateBirthday = onCall((request: CallableRequest) =>
+  handleUpdateBirthday(request.auth?.uid, request.data),
+);
+
 export const startDeloadWeek = onCall(async (request: CallableRequest<void>) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "User must be signed in.");
@@ -342,7 +347,7 @@ export { processDeloadWeeks } from "./scheduled/processDeloadWeeks.js";
 export { finalizeExpiredWeeks } from "./scheduled/finalizeExpiredWeeks.js";
 export { sendWeeklyPlanReminders } from "./scheduled/sendWeeklyPlanReminders.js";
 
-export { deleteBuiltModeAccount, retryAccountDeletions } from "./functions/deleteAccount.js";
+export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions } from "./functions/deleteAccount.js";
 
 export const updateWeeklyPlanReminder = onCall((request) =>
   handleUpdateWeeklyPlanReminder(request.auth?.uid, request.data));
