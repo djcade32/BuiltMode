@@ -33,6 +33,10 @@ export type UserDoc = {
   officialStartedAt: Timestamp | null;
   currentWeekId: string;
   lastEnsuredWeekId: string | null;
+  /** The upcoming week this user was last reminded to plan. Prevents repeat reminders. */
+  lastPlanReminderWeekId?: string;
+  /** Sunday reminder to plan the week. Missing means on. */
+  weeklyPlanReminderEnabled?: boolean;
 
   // Meta
   createdAt: Timestamp;

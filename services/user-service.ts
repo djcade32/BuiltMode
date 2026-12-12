@@ -235,6 +235,15 @@ export const fetchUserStats = async ({ params }: { params: { uid: string } }): P
   }
 };
 
+/** Saves the Sunday planning reminder choice for the account and returns the saved value. */
+export const setWeeklyPlanReminder = async (enabled: boolean): Promise<boolean> => {
+  const updateWeeklyPlanReminder = httpsCallable<{ enabled: boolean }, { enabled: boolean }>(
+    functions,
+    "updateWeeklyPlanReminder",
+  );
+  return (await updateWeeklyPlanReminder({ enabled })).data.enabled;
+};
+
 export const changeUserAvatarUrl = async (params: {
   uid: string;
   avatarUrl: string | null;

@@ -1,4 +1,8 @@
-import { CreateUserProfileRequest, CreateUserProfileResponse } from "@builtmode/shared/schemas/user";
+import {
+  CreateUserProfileRequest,
+  CreateUserProfileResponse,
+  updateWeeklyPlanReminderRequestSchema,
+} from "@builtmode/shared/schemas/user";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@builtmode/shared/types/firestore";
 import { Metrics, PublicProfile, User, UserStats } from "@builtmode/shared/types/user";
 import dayjs from "dayjs";
@@ -20,6 +24,7 @@ import {
   updateUserMetrics,
 } from "../firestore/user.js";
 import { db } from "../lib/firebaseAdmin.js";
+import { assertAccountActive } from "../services/accountDeletionGuard.js";
 import { getHomeTimezoneChangeSchedule } from "../utils/homeTimezoneChange.js";
 import { LeaderboardEntry } from "../types/leaderboard.js";
 import { UserDoc, WeeklyTargetDays } from "../types/user.js";
@@ -192,6 +197,25 @@ export async function handleUpdateMetrics(uid: string, metrics: Metrics): Promis
     updateUserMetrics(tx, uid, metrics);
   });
   return metrics;
+}
+
+/** Turns the Sunday plan-your-week reminder on or off for every device on the account. */
+export async function handleUpdateWeeklyPlanReminder(
+  uid: string | undefined,
+  input: unknown,
+): Promise<{ enabled: boolean }> {
+  if (!uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  const parsed = updateWeeklyPlanReminderRequestSchema.safeParse(input);
+  if (!parsed.success) throw new HttpsError("invalid-argument", "Invalid weekly plan reminder payload.");
+  const { enabled } = parsed.data;
+
+  await db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const userRef = db.doc(`users/${uid}`);
+    if (!(await tx.get(userRef)).exists) throw new HttpsError("not-found", "User profile not found.");
+    tx.update(userRef, { weeklyPlanReminderEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { enabled };
 }
 
 export async function handleChangingUserAvatarUrl(

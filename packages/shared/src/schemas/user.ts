@@ -134,6 +134,8 @@ export const updateMetricsRequestSchema = z.object({
   metrics: metricsObjectSchema.extend({ gender: genderSchema }),
 });
 
+export const updateWeeklyPlanReminderRequestSchema = z.object({ enabled: z.boolean() });
+
 export const updateHomeTimezoneRequestSchema = z.object({
   homeTimezone: homeTimezoneSchema,
 });

@@ -38,6 +38,7 @@ import {
   handleFetchingUserHomeTimezone,
   handleStartDeloadWeek,
   handleUpdateMetrics,
+  handleUpdateWeeklyPlanReminder,
 } from "./functions/user.js";
 import { handleUpdateHomeTimezone } from "./functions/homeTimezone.js";
 import { handleCompleteWorkout, handlePublishCompletedWorkoutToFeed } from "./functions/workout.js";
@@ -339,8 +340,12 @@ export { changeUsersWeeklyTargetDays } from "./scheduled/changeUsersWeeklyTarget
 export { ensureCurrentWeekAggregates } from "./scheduled/ensureCurrentWeekAggregates.js";
 export { processDeloadWeeks } from "./scheduled/processDeloadWeeks.js";
 export { finalizeExpiredWeeks } from "./scheduled/finalizeExpiredWeeks.js";
+export { sendWeeklyPlanReminders } from "./scheduled/sendWeeklyPlanReminders.js";
 
 export { deleteBuiltModeAccount, retryAccountDeletions } from "./functions/deleteAccount.js";
+
+export const updateWeeklyPlanReminder = onCall((request) =>
+  handleUpdateWeeklyPlanReminder(request.auth?.uid, request.data));
 
 export const updateHomeTimezone = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");

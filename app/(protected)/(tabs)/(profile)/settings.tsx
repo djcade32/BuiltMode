@@ -7,6 +7,7 @@ import { isHealthExportPlatform } from "@/services/health-platform";
 import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
+import WeeklyPlanReminderSetting from "@/components/settings/WeeklyPlanReminderSetting";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
 import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
 import ChangePasswordModal from "@/components/settings/ChangePasswordModal";
@@ -512,6 +513,8 @@ const Settings = () => {
             <MilestoneSharingSetting uid={uid} />
             <View style={styles.separator} />
             <NotificationSetting key={uid} uid={uid} />
+            <View style={styles.separator} />
+            <WeeklyPlanReminderSetting key={`weekly-plan-${uid}`} uid={uid} />
             <View style={styles.separator} />
             {isHealthExportPlatform() ? (
               <>

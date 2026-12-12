@@ -50,6 +50,10 @@ export type User = {
   pendingDeloadWeekStartsAt?: firestoreTimestamp | firestoreTimestampV2 | null;
   lastDeloadWeekStartedAt?: firestoreTimestamp | firestoreTimestampV2 | null;
 
+  // Preferences
+  /** Sunday reminder to plan the week. Missing means on. */
+  weeklyPlanReminderEnabled?: boolean;
+
   // Meta
   createdAt: firestoreTimestamp;
   homeTimezoneSetAt: firestoreTimestamp;
