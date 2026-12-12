@@ -6,6 +6,7 @@ import {
   PixelRatio,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   useWindowDimensions,
@@ -16,7 +17,7 @@ import AndroidShare from "react-native-share";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
-import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
+import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
 import { Colors, Typography } from "@/constants/theme";
 import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 
@@ -24,10 +25,17 @@ import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 const IMAGE_WIDTH = 1080;
 const IMAGE_HEIGHT = 1350;
 
+/** Space between the two previews when there is a photo. */
+const PREVIEW_GAP = 12;
+
+type CardKind = "graphic" | "photo";
+
 type Props = {
   data: WorkoutShareCardData;
   /** Opens this workout in BuiltMode. Sent with the image. */
   link: string;
+  /** Adds a second image with the workout details over this photo. */
+  photoUri?: string | null;
   /** The existing text share. Receives the button to anchor the iPad popover on. */
   onShareText: (anchor: View | null) => Promise<void>;
   onClose: () => void;
@@ -74,18 +82,23 @@ async function shareImageWithLink(card: RefObject<View | null>, link: string, an
   });
 }
 
-export default function ShareWorkoutSheet({ data, link, onShareText, onClose }: Props) {
+export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const cardRef = useRef<View>(null);
+  const graphicRef = useRef<View>(null);
+  const photoRef = useRef<View>(null);
   const imageButtonRef = useRef<View>(null);
   const textButtonRef = useRef<View>(null);
   const busy = useRef(false);
-  const [logoReady, setLogoReady] = useState(false);
+  const [ready, setReady] = useState<Record<CardKind, boolean>>({ graphic: false, photo: false });
+  const [selected, setSelected] = useState<CardKind>("graphic");
   const [pending, setPending] = useState<"image" | "text" | null>(null);
 
   // The card is drawn at a fixed size; on narrow phones the preview shrinks to fit.
-  const previewScale = Math.min(1, (windowWidth - 40) / SHARE_CARD_WIDTH);
+  // With a photo it shrinks a little more, so the next preview shows at the edge.
+  const previewScale = Math.min(1, (windowWidth - (photoUri ? 80 : 40)) / SHARE_CARD_WIDTH);
+  const previewWidth = SHARE_CARD_WIDTH * previewScale;
+  const pageWidth = previewWidth + PREVIEW_GAP;
 
   const run = async (kind: "image" | "text", task: () => Promise<void>) => {
     if (busy.current) return;
@@ -101,7 +114,7 @@ export default function ShareWorkoutSheet({ data, link, onShareText, onClose }: 
 
   const shareImage = () => run("image", async () => {
     try {
-      await shareImageWithLink(cardRef, link, imageButtonRef.current);
+      await shareImageWithLink(selected === "photo" ? photoRef : graphicRef, link, imageButtonRef.current);
     } catch {
       Alert.alert("Unable to share image", "We couldn’t create the workout image. Please try again.");
     }
@@ -110,6 +123,28 @@ export default function ShareWorkoutSheet({ data, link, onShareText, onClose }: 
   const shareText = () => run("text", () => onShareText(textButtonRef.current));
 
   const handleClose = () => { if (!busy.current) onClose(); };
+
+  const renderPreview = (kind: CardKind) => (
+    <View
+      style={[styles.preview, {
+        width: previewWidth,
+        height: SHARE_CARD_HEIGHT * previewScale,
+        borderRadius: SHARE_CARD_RADIUS * previewScale,
+      }]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Workout ${kind === "photo" ? "photo" : "image"} preview: ${data.title}`}
+    >
+      <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
+        <WorkoutShareCard
+          ref={kind === "photo" ? photoRef : graphicRef}
+          data={data}
+          photoUri={kind === "photo" && photoUri ? photoUri : undefined}
+          onReady={() => setReady((current) => ({ ...current, [kind]: true }))}
+        />
+      </View>
+    </View>
+  );
 
   return (
     <Modal transparent animationType="slide" presentationStyle="overFullScreen" visible onRequestClose={handleClose}>
@@ -124,23 +159,38 @@ export default function ShareWorkoutSheet({ data, link, onShareText, onClose }: 
             </Pressable>
           </View>
 
-          <View
-            style={[styles.preview, { width: SHARE_CARD_WIDTH * previewScale, height: SHARE_CARD_HEIGHT * previewScale }]}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`Workout image preview: ${data.title}`}
-          >
-            <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
-              <WorkoutShareCard ref={cardRef} data={data} onReady={() => setLogoReady(true)} />
-            </View>
-          </View>
+          {photoUri ? (
+            <>
+              <ScrollView
+                testID="share-previews"
+                horizontal
+                style={styles.carousel}
+                // Equal side padding centers each preview when scrolling stops.
+                contentContainerStyle={{ gap: PREVIEW_GAP, paddingHorizontal: (windowWidth - previewWidth) / 2 }}
+                snapToInterval={pageWidth}
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                scrollEnabled={!pending}
+                scrollEventThrottle={16}
+                onScroll={({ nativeEvent }) =>
+                  setSelected(nativeEvent.contentOffset.x > pageWidth / 2 ? "photo" : "graphic")}
+              >
+                {renderPreview("graphic")}
+                {renderPreview("photo")}
+              </ScrollView>
+              <View style={styles.dots}>
+                <View style={[styles.dot, selected === "graphic" && styles.dotSelected]} />
+                <View style={[styles.dot, selected === "photo" && styles.dotSelected]} />
+              </View>
+            </>
+          ) : renderPreview("graphic")}
 
           <View style={styles.actions}>
             <View ref={imageButtonRef} collapsable={false}>
               <ThemedButton
                 title="SHARE IMAGE"
                 onPress={() => void shareImage()}
-                disabled={!logoReady || !!pending}
+                disabled={!ready[selected] || !!pending}
                 isLoading={pending === "image"}
               />
             </View>
@@ -180,8 +230,12 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, lineHeight: 26, fontFamily: Typography.family.primary.bold, color: Colors.text.primary },
   closeText: { color: Colors.accent.primary, fontSize: Typography.size.xs },
   preview: {
-    alignSelf: "center", borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: Colors.inputBorder,
+    alignSelf: "center", overflow: "hidden", borderWidth: 1, borderColor: Colors.inputBorder,
   },
+  carousel: { flexGrow: 0, marginHorizontal: -20 },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 14 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.inputBorder },
+  dotSelected: { width: 18, backgroundColor: Colors.accent.primary },
   actions: { gap: 12, paddingTop: 20 },
   secondaryButton: { backgroundColor: Colors.background.secondary, borderWidth: 1, borderColor: Colors.inputBorder },
 });

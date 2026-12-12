@@ -606,6 +606,7 @@ const WorkoutComplete = () => {
         <ShareWorkoutSheet
           data={shareCardData}
           link={workoutLink}
+          photoUri={workoutPhotoUri}
           onShareText={handleShareWorkoutText}
           onClose={() => setIsShareSheetOpen(false)}
         />

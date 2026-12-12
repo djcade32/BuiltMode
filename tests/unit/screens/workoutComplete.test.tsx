@@ -362,6 +362,56 @@ describe("workoutComplete", () => {
     await waitFor(() => expect(releaseCapture).toHaveBeenCalledWith("file:///workout-card.png"));
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
   });
+  describe("with a workout photo", () => {
+    const openWithPhoto = async () => {
+      prepareSharing();
+      const view = render(<WorkoutComplete />);
+      fireEvent.press(view.getByText("TAKE PHOTO"));
+      await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
+      fireEvent.press(view.getByLabelText("Share workout"));
+      return view;
+    };
+    const swipeTo = (view: ReturnType<typeof render>, x: number) =>
+      fireEvent.scroll(view.getByTestId("share-previews"), { nativeEvent: { contentOffset: { x, y: 0 } } });
+    // The photo is the captured card's first child; the graphic has none there.
+    const capturedPhoto = () => (captureRef as jest.Mock).mock.calls[0][0].current.props.children[0];
+
+    it("shares the graphic until the user swipes", async () => {
+      const view = await openWithPhoto();
+      fireEvent(view.getAllByLabelText("BuiltMode")[0], "load");
+      fireEvent.press(view.getByText("SHARE IMAGE"));
+      await waitFor(() => expect(Share.share).toHaveBeenCalled());
+      expect(capturedPhoto()).toBeNull();
+    });
+    it("shares the photo version after swiping, once the photo has loaded", async () => {
+      const view = await openWithPhoto();
+      swipeTo(view, 400);
+      fireEvent(view.getAllByLabelText("BuiltMode")[1], "load");
+      expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
+      fireEvent(view.getByLabelText("Workout photo"), "load");
+      fireEvent.press(view.getByText("SHARE IMAGE"));
+      await waitFor(() => expect(Share.share).toHaveBeenCalledWith({
+        message: expect.stringContaining("https://links.getbuiltmode.com/workout/session-1"),
+        url: "file:///workout-card.png",
+      }, expect.any(Object)));
+      expect(capturedPhoto().props.source).toEqual({ uri: "file:///workout-photo.jpg" });
+    });
+    it("returns to the graphic when the user swipes back", async () => {
+      const view = await openWithPhoto();
+      fireEvent(view.getAllByLabelText("BuiltMode")[0], "load");
+      swipeTo(view, 400);
+      expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
+      swipeTo(view, 0);
+      expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: false })).toBeTruthy();
+    });
+  });
+  it("shows only the graphic, without scrolling, when there is no photo", () => {
+    prepareSharing();
+    const view = render(<WorkoutComplete />);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    expect(view.getByLabelText("BuiltMode")).toBeTruthy();
+    expect(view.queryByTestId("share-previews")).toBeNull();
+  });
   it("shares the image and link together on Android", async () => {
     jest.replaceProperty(Platform, "OS", "android");
     prepareSharing();
