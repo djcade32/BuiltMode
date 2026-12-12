@@ -7,7 +7,11 @@ jest.mock("@/stores/user-store", () => ({
   useUserStore: (selector: any) => selector({ user: { uid: "user-123" } }),
 }));
 const mockRefetchQueries = jest.fn();
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ refetchQueries: mockRefetchQueries }) }));
+// One client for every render, like the real hook.
+const mockQueryClient = { refetchQueries: mockRefetchQueries };
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => mockQueryClient }));
+let mockIsFocused = true;
+jest.mock("expo-router", () => ({ useIsFocused: () => mockIsFocused }));
 // jest.mock factories run before this file's variables exist, so each one builds its own stand-in.
 jest.mock("@/components/progress/RecentRecordsSection", () => function MockRecentRecords() {
   const { Text } = require("react-native");
@@ -46,7 +50,10 @@ const mockHook = (overrides: object) =>
     ...overrides,
   } as unknown as ReturnType<typeof useProgressData>);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockIsFocused = true;
+});
 
 test("shows the summary and consistency section for the default 12 week range", () => {
   mockHook({ data: loaded });
@@ -96,4 +103,31 @@ test("shows the performance sections even when consistency data fails", () => {
   expect(screen.getByText("Recent PRs section")).toBeTruthy();
   expect(screen.getByText("Exercise progress section")).toBeTruthy();
   expect(screen.getByText("Training breakdown card")).toBeTruthy();
+});
+
+test("refetches every section each time the tab is opened, but not while it is in the background", () => {
+  mockIsFocused = false;
+  mockHook({ data: loaded });
+  const { rerender } = render(<Progress />);
+  expect(mockRefetchQueries).not.toHaveBeenCalled();
+
+  mockIsFocused = true;
+  rerender(<Progress />);
+  expect(mockRefetchQueries.mock.calls.map(([filters]) => filters.queryKey[0])).toEqual([
+    "progress-weeks",
+    "progress-months",
+    "user-stats",
+    "exercise-recent-records",
+    "exercise-most-trained",
+    "progress-workout-types",
+  ]);
+
+  // Re-rendering while open does not refetch again; leaving and coming back does.
+  rerender(<Progress />);
+  expect(mockRefetchQueries).toHaveBeenCalledTimes(6);
+  mockIsFocused = false;
+  rerender(<Progress />);
+  mockIsFocused = true;
+  rerender(<Progress />);
+  expect(mockRefetchQueries).toHaveBeenCalledTimes(12);
 });

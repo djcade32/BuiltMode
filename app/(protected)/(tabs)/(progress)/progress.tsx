@@ -11,29 +11,47 @@ import { useProgressData } from "@/hooks/progress/useProgressData";
 import { ProgressRange } from "@/lib/utils/progress";
 import { useUserStore } from "@/stores/user-store";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-/** Query keys loaded by the Performance sections, refreshed on pull-to-refresh. */
-const PERFORMANCE_QUERY_KEYS = ["exercise-recent-records", "exercise-most-trained", "progress-workout-types"];
+/** Every query this screen shows, across both the Consistency and Performance sections. */
+const PROGRESS_QUERY_KEYS = [
+  "progress-weeks",
+  "progress-months",
+  "user-stats",
+  "exercise-recent-records",
+  "exercise-most-trained",
+  "progress-workout-types",
+];
+
+/** Refetches what is on screen. `active` skips ranges the user viewed earlier. */
+const refreshProgress = (queryClient: QueryClient) =>
+  Promise.all(
+    PROGRESS_QUERY_KEYS.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" })),
+  );
 
 /** The Progress tab: whether the user is becoming more consistent and a better athlete. */
 const Progress = () => {
   const uid = useUserStore((state) => state.user?.uid);
   const queryClient = useQueryClient();
+  const isFocused = useIsFocused();
   const [range, setRange] = useState<ProgressRange>("12W");
   const [refreshing, setRefreshing] = useState(false);
   const { data, isLoading, isError, refetch } = useProgressData(range);
 
+  // Tabs stay mounted, so without this a workout finished elsewhere would not show up here.
+  // useIsFocused also re-renders the screen, which moves the date range on if a new day or week began.
+  useEffect(() => {
+    if (isFocused) void refreshProgress(queryClient);
+  }, [isFocused, queryClient]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        refetch(),
-        ...PERFORMANCE_QUERY_KEYS.map((key) => queryClient.refetchQueries({ queryKey: [key] })),
-      ]);
+      await refreshProgress(queryClient);
     } finally {
       setRefreshing(false);
     }
