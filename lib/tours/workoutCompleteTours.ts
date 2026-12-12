@@ -56,7 +56,7 @@ export const getWorkoutCompleteSteps = (isPracticeWeek: boolean): TourStep[] => 
     id: "share-workout",
     targetId: T.shareWorkout,
     title: "Share anywhere",
-    description: "Send a summary of your workout by text or any other app.",
+    description: "Send a workout image or a text summary to any app.",
     spotlightPadding: 4,
   },
   {

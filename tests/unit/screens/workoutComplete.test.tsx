@@ -10,7 +10,9 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import * as ImagePicker from "expo-image-picker";
-import { Alert, Platform, Share } from "react-native";
+import { Alert, PixelRatio, Platform, Share } from "react-native";
+import * as Sharing from "expo-sharing";
+import { captureRef, releaseCapture } from "react-native-view-shot";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 import {
   makeActiveWorkoutDraft,
@@ -42,6 +44,15 @@ jest.mock("@/hooks/useQuery", () => ({
 }));
 
 jest.mock("@/components/workout/WorkoutMilestoneAnnouncements", () => jest.fn(() => null));
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock("react-native-view-shot", () => ({
+  captureRef: jest.fn().mockResolvedValue("file:///workout-card.png"),
+  releaseCapture: jest.fn(),
+}));
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn().mockResolvedValue(true),
+  shareAsync: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock("@/services/workout-service", () => ({
   publishCompletedWorkoutToFeed: jest.fn(),
@@ -238,6 +249,10 @@ describe("workoutComplete", () => {
     });
   });
 
+  const shareAsText = (view: ReturnType<typeof render>) => {
+    fireEvent.press(view.getByLabelText("Share workout"));
+    fireEvent.press(view.getByText("SHARE AS TEXT"));
+  };
   const prepareSharing = () => {
     useWorkoutStore.setState({ duration: 2700, completeWorkoutResponse: makeCompleteWorkoutResponse() as any, activeWorkoutDraft: { ...makeActiveWorkoutDraft(), name: "Upper Body" } as any });
     useUserStore.setState({ user: defaultUser as any });
@@ -247,9 +262,9 @@ describe("workoutComplete", () => {
     const draft = useWorkoutStore.getState().activeWorkoutDraft;
     (Share.share as jest.Mock).mockResolvedValue({ action });
     const view = render(<WorkoutComplete />);
-    fireEvent.press(view.getByLabelText("Share workout"));
+    shareAsText(view);
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining("Check out this workout I just completed!") }, expect.any(Object)));
-    await waitFor(() => expect(view.getByText("SHARE WORKOUT")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("SHARE AS TEXT")).toBeTruthy());
     expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("Upper Body\n45 min");
     expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
@@ -262,7 +277,7 @@ describe("workoutComplete", () => {
     (Share.share as jest.Mock).mockRejectedValue(new Error("Unavailable"));
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const view = render(<WorkoutComplete />);
-    fireEvent.press(view.getByLabelText("Share workout"));
+    shareAsText(view);
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Unable to share workout", expect.any(String)));
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
@@ -273,9 +288,10 @@ describe("workoutComplete", () => {
     let resolve!: (value: { action: string }) => void;
     (Share.share as jest.Mock).mockReturnValue(new Promise((done) => { resolve = done; }));
     const view = render(<WorkoutComplete />);
-    const button = view.getByLabelText("Share workout");
-    fireEvent.press(button);
-    fireEvent.press(button);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    fireEvent.press(view.getByLabelText("Share workout"));
+    fireEvent.press(view.getByText("SHARE AS TEXT"));
+    fireEvent.press(view.getByText("SHARE AS TEXT"));
     fireEvent.press(view.getByText("SHARE TO FEED"));
     expect(Share.share).toHaveBeenCalledTimes(1);
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
@@ -295,12 +311,12 @@ describe("workoutComplete", () => {
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByText("TAKE PHOTO"));
     await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
-    fireEvent.press(view.getByLabelText("Share workout"));
+    shareAsText(view);
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({
       message: expect.stringContaining("Check out this workout I just completed!"),
       url: "file:///workout-photo.jpg",
     }, expect.any(Object)));
-    await waitFor(() => expect(view.getByText("SHARE WORKOUT")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("SHARE AS TEXT")).toBeTruthy());
     expect(view.getByText("REMOVE")).toBeTruthy();
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -312,7 +328,7 @@ describe("workoutComplete", () => {
     fireEvent.press(view.getByText("TAKE PHOTO"));
     await waitFor(() => expect(view.getByText("REMOVE")).toBeTruthy());
     fireEvent.press(view.getByText("REMOVE"));
-    fireEvent.press(view.getByLabelText("Share workout"));
+    shareAsText(view);
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.any(String) }, expect.any(Object)));
   });
   it("keeps Android sharing text-only even when a workout photo exists", async () => {
@@ -321,7 +337,50 @@ describe("workoutComplete", () => {
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByText("TAKE PHOTO"));
     await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
-    fireEvent.press(view.getByLabelText("Share workout"));
+    shareAsText(view);
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.any(String) }, expect.any(Object)));
+  });
+
+  it("shares the workout image as a 1080 x 1350 PNG once the logo has loaded", async () => {
+    prepareSharing();
+    const view = render(<WorkoutComplete />);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    expect(view.getByText("UPPER BODY")).toBeTruthy();
+    fireEvent.press(view.getByText("SHARE IMAGE"));
+    expect(captureRef).not.toHaveBeenCalled();
+    fireEvent(view.getByLabelText("BuiltMode"), "load");
+    fireEvent.press(view.getByText("SHARE IMAGE"));
+    await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledWith("file:///workout-card.png",
+      expect.objectContaining({ mimeType: "image/png", UTI: "public.png" })));
+    const options = (captureRef as jest.Mock).mock.calls[0][1];
+    expect(options).toEqual(expect.objectContaining({ format: "png", result: "tmpfile" }));
+    expect(options.width * PixelRatio.get()).toBeCloseTo(1080);
+    expect(options.height * PixelRatio.get()).toBeCloseTo(1350);
+    await waitFor(() => expect(releaseCapture).toHaveBeenCalledWith("file:///workout-card.png"));
+    expect(Share.share).not.toHaveBeenCalled();
+    expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
+  });
+  it("sizes the Android capture in pixels", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    prepareSharing();
+    const view = render(<WorkoutComplete />);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    fireEvent(view.getByLabelText("BuiltMode"), "load");
+    fireEvent.press(view.getByText("SHARE IMAGE"));
+    await waitFor(() => expect(captureRef).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ width: 1080, height: 1350 })));
+  });
+  it("shows an error when the image can't be created", async () => {
+    prepareSharing();
+    (captureRef as jest.Mock).mockRejectedValueOnce(new Error("capture failed"));
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const view = render(<WorkoutComplete />);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    fireEvent(view.getByLabelText("BuiltMode"), "load");
+    fireEvent.press(view.getByText("SHARE IMAGE"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Unable to share image", expect.any(String)));
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
+    alert.mockRestore();
   });
 });

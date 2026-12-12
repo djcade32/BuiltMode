@@ -1,5 +1,6 @@
 import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import NewRecordsSection from "@/components/workout/NewRecordsSection";
+import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
 import SupersetSummary from "@/components/workout/SupersetSummary";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
@@ -14,6 +15,7 @@ import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { getWorkoutCompleteSteps, WORKOUT_COMPLETE_TOUR_TARGETS } from "@/lib/tours/workoutCompleteTours";
 import { uploadImageAsync } from "@/lib/firestorage";
 import { breakdownSeconds } from "@/lib/utils/conversions";
+import { buildWorkoutShareCard } from "@/lib/utils/buildWorkoutShareCard";
 import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
 import { ExerciseMetricType } from "@/packages/shared/src";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
@@ -60,16 +62,41 @@ const WorkoutComplete = () => {
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPublishingWorkout, setIsPublishingWorkout] = useState(false);
 
-  const [isSharingWorkout, setIsSharingWorkout] = useState(false);
+  const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const sharingWorkout = useRef(false);
-  const shareButtonRef = useRef<View>(null);
   const canShareWorkout =
     !!activeWorkoutDraft && activeWorkoutDraft.sessionId === completeWorkoutResponse?.sessionId;
 
-  const handleShareWorkout = async () => {
+  const shareCardData = useMemo(() => {
+    if (!activeWorkoutDraft || !completeWorkoutResponse || !user) return null;
+    return buildWorkoutShareCard({
+      name: activeWorkoutDraft.name,
+      durationSeconds: duration,
+      displayDate: completeWorkoutResponse.workoutLocalDisplayDate,
+      displayTime: completeWorkoutResponse.workoutLocalDisplayTime,
+      exercises: activeWorkoutDraft.exercises,
+      newRecords: completeWorkoutResponse.newRecords,
+      week: user.isPracticeWeek
+        ? { kind: "practice" }
+        : {
+            kind: "official",
+            activeDays: completeWorkoutResponse.activeDaysThisWeek,
+            targetDays: completeWorkoutResponse.weeklyTargetDays,
+            streakWeeks: completeWorkoutResponse.streakWeeks,
+          },
+      username: user.username,
+    });
+  }, [activeWorkoutDraft, completeWorkoutResponse, duration, user]);
+
+  const handleOpenShareSheet = () => {
+    if (!canShareWorkout || !shareCardData || isPublishingWorkout) return;
+    setIsShareSheetOpen(true);
+  };
+
+  /** The original text share, now one of the two options in the share sheet. */
+  const handleShareWorkoutText = async (anchorView: View | null) => {
     if (!activeWorkoutDraft || !canShareWorkout || sharingWorkout.current || isPublishingWorkout) return;
     sharingWorkout.current = true;
-    setIsSharingWorkout(true);
     try {
       const message = formatWorkoutShareMessage({
         name: activeWorkoutDraft.name,
@@ -78,7 +105,7 @@ const WorkoutComplete = () => {
         displayTime: completeWorkoutResponse?.workoutLocalDisplayTime,
         exercises: activeWorkoutDraft.exercises,
       });
-      const anchor = Platform.OS === "ios" ? findNodeHandle(shareButtonRef.current) : null;
+      const anchor = Platform.OS === "ios" ? findNodeHandle(anchorView) : null;
       await Share.share(
         { message, ...(Platform.OS === "ios" && workoutPhotoUri ? { url: workoutPhotoUri } : {}) },
         { dialogTitle: "Share workout", ...(anchor ? { anchor } : {}) },
@@ -89,7 +116,6 @@ const WorkoutComplete = () => {
       Alert.alert("Unable to share workout", "We couldn’t open sharing. Please try again.");
     } finally {
       sharingWorkout.current = false;
-      setIsSharingWorkout(false);
     }
   };
 
@@ -554,28 +580,32 @@ const WorkoutComplete = () => {
 
         <View style={styles.footContainer}>
           <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.shareWorkout} style={styles.buttonTourTarget}>
-            <View ref={shareButtonRef} collapsable={false}>
-              <ThemedButton
-                title="SHARE WORKOUT"
-                accessibilityLabel="Share workout"
-                onPress={handleShareWorkout}
-                disabled={!canShareWorkout || isSharingWorkout || isPublishingWorkout}
-                isLoading={isSharingWorkout}
-                style={styles.shareWorkoutButton}
-                textStyle={{ color: Colors.accent.primary }}
-              />
-            </View>
+            <ThemedButton
+              title="SHARE WORKOUT"
+              accessibilityLabel="Share workout"
+              onPress={handleOpenShareSheet}
+              disabled={!canShareWorkout || !shareCardData || isPublishingWorkout}
+              style={styles.shareWorkoutButton}
+              textStyle={{ color: Colors.accent.primary }}
+            />
           </TourTarget>
           <TourTarget id={WORKOUT_COMPLETE_TOUR_TARGETS.shareToFeed} style={styles.buttonTourTarget}>
             <ThemedButton
               title="SHARE TO FEED"
               onPress={handleShareToFeed}
               isLoading={isPublishingWorkout}
-              disabled={isPublishingWorkout || isSharingWorkout}
+              disabled={isPublishingWorkout || isShareSheetOpen}
             />
           </TourTarget>
         </View>
       </ThemedView>
+      {isShareSheetOpen && shareCardData ? (
+        <ShareWorkoutSheet
+          data={shareCardData}
+          onShareText={handleShareWorkoutText}
+          onClose={() => setIsShareSheetOpen(false)}
+        />
+      ) : null}
     </ScrollView>
   );
 };
