@@ -1,7 +1,18 @@
-import { useRef, useState } from "react";
-import { Alert, Modal, PixelRatio, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import {
+  Alert,
+  findNodeHandle,
+  Modal,
+  PixelRatio,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Sharing from "expo-sharing";
+import AndroidShare from "react-native-share";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
@@ -15,6 +26,8 @@ const IMAGE_HEIGHT = 1350;
 
 type Props = {
   data: WorkoutShareCardData;
+  /** Opens this workout in BuiltMode. Sent with the image. */
+  link: string;
   /** The existing text share. Receives the button to anchor the iPad popover on. */
   onShareText: (anchor: View | null) => Promise<void>;
   onClose: () => void;
@@ -30,20 +43,38 @@ const captureSize = () => {
 };
 
 /**
- * Measures a view in window coordinates for the iPad share popover. Gives up after a
- * moment, so a view that never reports its size can't block sharing.
+ * Opens the system share sheet with the image and its link together. Some apps, such as
+ * Instagram, keep only the image.
  */
-const measureAnchor = (view: View | null) =>
-  new Promise<{ x: number; y: number; width: number; height: number } | undefined>((resolve) => {
-    if (Platform.OS !== "ios" || !view) return resolve(undefined);
-    const timeout = setTimeout(() => resolve(undefined), 250);
-    view.measureInWindow((x, y, width, height) => {
-      clearTimeout(timeout);
-      resolve({ x, y, width, height });
-    });
-  });
+async function shareImageWithLink(card: RefObject<View | null>, link: string, anchorView: View | null) {
+  const message = `Check out this workout I just completed! 💪\nTry it in BuiltMode: ${link}`;
 
-export default function ShareWorkoutSheet({ data, onShareText, onClose }: Props) {
+  if (Platform.OS === "ios") {
+    const uri = await captureRef(card, { format: "png", quality: 1, result: "tmpfile", ...captureSize() });
+    try {
+      const anchor = findNodeHandle(anchorView);
+      await Share.share({ message, url: uri }, anchor ? { anchor } : {});
+    } finally {
+      releaseCapture(uri);
+    }
+    return;
+  }
+
+  // React Native's Share can't attach an image on Android. The image is passed as data, so
+  // react-native-share keeps its own copy for the other app to read after this returns.
+  const url = await captureRef(card, { format: "png", quality: 1, result: "data-uri", ...captureSize() });
+  await AndroidShare.open({
+    message,
+    url,
+    type: "image/png",
+    filename: "builtmode-workout",
+    useInternalStorage: true,
+    title: "Share workout",
+    failOnCancel: false,
+  });
+}
+
+export default function ShareWorkoutSheet({ data, link, onShareText, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const cardRef = useRef<View>(null);
@@ -69,21 +100,10 @@ export default function ShareWorkoutSheet({ data, onShareText, onClose }: Props)
   };
 
   const shareImage = () => run("image", async () => {
-    let uri: string | null = null;
     try {
-      if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing unavailable");
-      uri = await captureRef(cardRef, { format: "png", quality: 1, result: "tmpfile", ...captureSize() });
-      const anchor = await measureAnchor(imageButtonRef.current);
-      await Sharing.shareAsync(uri, {
-        mimeType: "image/png",
-        UTI: "public.png",
-        dialogTitle: "Share workout",
-        ...(anchor ? { anchor } : {}),
-      });
+      await shareImageWithLink(cardRef, link, imageButtonRef.current);
     } catch {
       Alert.alert("Unable to share image", "We couldn’t create the workout image. Please try again.");
-    } finally {
-      if (uri) releaseCapture(uri);
     }
   });
 

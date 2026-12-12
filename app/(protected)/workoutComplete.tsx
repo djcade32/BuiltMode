@@ -14,6 +14,7 @@ import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { getWorkoutCompleteSteps, WORKOUT_COMPLETE_TOUR_TARGETS } from "@/lib/tours/workoutCompleteTours";
 import { uploadImageAsync } from "@/lib/firestorage";
+import { buildSharedWorkoutUrl } from "@/lib/utils/appLinks";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { buildWorkoutShareCard } from "@/lib/utils/buildWorkoutShareCard";
 import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
@@ -66,6 +67,7 @@ const WorkoutComplete = () => {
   const sharingWorkout = useRef(false);
   const canShareWorkout =
     !!activeWorkoutDraft && activeWorkoutDraft.sessionId === completeWorkoutResponse?.sessionId;
+  const workoutLink = buildSharedWorkoutUrl(completeWorkoutResponse?.sessionId);
 
   const shareCardData = useMemo(() => {
     if (!activeWorkoutDraft || !completeWorkoutResponse || !user) return null;
@@ -89,13 +91,13 @@ const WorkoutComplete = () => {
   }, [activeWorkoutDraft, completeWorkoutResponse, duration, user]);
 
   const handleOpenShareSheet = () => {
-    if (!canShareWorkout || !shareCardData || isPublishingWorkout) return;
+    if (!canShareWorkout || !workoutLink || !shareCardData || isPublishingWorkout) return;
     setIsShareSheetOpen(true);
   };
 
   /** The original text share, now one of the two options in the share sheet. */
   const handleShareWorkoutText = async (anchorView: View | null) => {
-    if (!activeWorkoutDraft || !canShareWorkout || sharingWorkout.current || isPublishingWorkout) return;
+    if (!activeWorkoutDraft || !canShareWorkout || !workoutLink || sharingWorkout.current || isPublishingWorkout) return;
     sharingWorkout.current = true;
     try {
       const message = formatWorkoutShareMessage({
@@ -104,6 +106,7 @@ const WorkoutComplete = () => {
         displayDate: completeWorkoutResponse?.workoutLocalDisplayDate,
         displayTime: completeWorkoutResponse?.workoutLocalDisplayTime,
         exercises: activeWorkoutDraft.exercises,
+        link: workoutLink,
       });
       const anchor = Platform.OS === "ios" ? findNodeHandle(anchorView) : null;
       await Share.share(
@@ -599,9 +602,10 @@ const WorkoutComplete = () => {
           </TourTarget>
         </View>
       </ThemedView>
-      {isShareSheetOpen && shareCardData ? (
+      {isShareSheetOpen && shareCardData && workoutLink ? (
         <ShareWorkoutSheet
           data={shareCardData}
+          link={workoutLink}
           onShareText={handleShareWorkoutText}
           onClose={() => setIsShareSheetOpen(false)}
         />

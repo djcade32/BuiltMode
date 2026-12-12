@@ -43,7 +43,7 @@ const FindFriends = () => {
 
   useEffect(() => {
     const { pending, clear } = usePendingAppLinkStore.getState();
-    if (pending && pending.destination.uid === inviteUid && (!pending.ownerUid || pending.ownerUid === uid)) {
+    if (pending?.destination.type === "friend-invitation" && pending.destination.uid === inviteUid && (!pending.ownerUid || pending.ownerUid === uid)) {
       clear(pending.receivedAt);
     }
   }, [inviteUid, uid]);

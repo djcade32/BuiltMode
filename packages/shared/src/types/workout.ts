@@ -77,6 +77,13 @@ export type CompleteWorkoutRequest = {
   duration: number; // seconds
 };
 
+/** The parts of a completed workout anyone with its link can load. Never includes notes. */
+export type SharedWorkout = {
+  name: string;
+  workoutType: WorkoutType;
+  exercises: Exercise[];
+};
+
 export type CompleteWorkoutResponse = {
   weekId: string;
   isOfficialWeek: boolean;

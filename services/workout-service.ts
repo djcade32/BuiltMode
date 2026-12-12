@@ -6,6 +6,7 @@ import {
   CompleteWorkoutRequest,
   CompleteWorkoutResponse,
   PublishCompletedWorkoutToFeedResponse,
+  SharedWorkout,
 } from "@/packages/shared/src";
 import { completeWorkoutRequestSchema, workoutTypeSchema } from "@builtmode/shared/schemas/workout";
 import type { WorkoutType } from "@builtmode/shared/schemas/workout";
@@ -60,6 +61,13 @@ export const publishCompletedWorkoutToFeed = async (
     PublishCompletedWorkoutToFeedResponse
   >(functions, "publishCompletedWorkoutToFeed");
   const response = await publishCompletedWorkoutToFeedFunction({ photoUrl, caption, sessionId });
+  return response.data;
+};
+
+/** Loads a workout someone shared by link. Works for non-friends, unlike reading the workout directly. */
+export const getSharedWorkout = async (sessionId: string): Promise<SharedWorkout> => {
+  const getSharedWorkoutFunction = httpsCallable<{ sessionId: string }, SharedWorkout>(functions, "getSharedWorkout");
+  const response = await getSharedWorkoutFunction({ sessionId });
   return response.data;
 };
 

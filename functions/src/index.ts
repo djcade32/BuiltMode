@@ -15,7 +15,7 @@ import {
   updateMetricsRequestSchema,
   weeklyTargetDaysSchema,
 } from "@builtmode/shared/schemas/user";
-import { completeWorkoutRequestSchema } from "@builtmode/shared/schemas/workout";
+import { completeWorkoutRequestSchema, getSharedWorkoutRequestSchema } from "@builtmode/shared/schemas/workout";
 import { SaveAsTemplateRequest } from "@builtmode/shared/types/template";
 import { CreateUserProfileRequest, Metrics } from "@builtmode/shared/types/user";
 import { CompleteWorkoutRequest } from "@builtmode/shared/types/workout";
@@ -42,7 +42,11 @@ import {
   handleUpdateWeeklyPlanReminder,
 } from "./functions/user.js";
 import { handleUpdateHomeTimezone } from "./functions/homeTimezone.js";
-import { handleCompleteWorkout, handlePublishCompletedWorkoutToFeed } from "./functions/workout.js";
+import {
+  handleCompleteWorkout,
+  handleGetSharedWorkout,
+  handlePublishCompletedWorkoutToFeed,
+} from "./functions/workout.js";
 import { assertAccountActive } from "./services/accountDeletionGuard.js";
 import { WeeklyTargetDays } from "./types/user.js";
 import { assertValidTimezone } from "./utils/time.js";
@@ -259,6 +263,20 @@ export const publishCompletedWorkoutToFeed = onCall(
     });
   },
 );
+
+export const getSharedWorkout = onCall(async (request: CallableRequest<{ sessionId: string }>) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "User must be signed in.");
+  }
+  await assertAccountActive(request.auth.uid);
+
+  const parsed = getSharedWorkoutRequestSchema.safeParse(request.data);
+  if (!parsed.success) {
+    throw new HttpsError("invalid-argument", "Invalid getSharedWorkout payload.");
+  }
+
+  return await handleGetSharedWorkout(request.auth.uid, parsed.data.sessionId);
+});
 
 export const changeUserAvatarUrl = onCall(async (request: CallableRequest<{ avatarUrl: string | null }>) => {
   if (!request.auth?.uid) {

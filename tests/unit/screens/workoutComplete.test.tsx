@@ -11,7 +11,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import * as ImagePicker from "expo-image-picker";
 import { Alert, PixelRatio, Platform, Share } from "react-native";
-import * as Sharing from "expo-sharing";
+import AndroidShare from "react-native-share";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 import {
@@ -49,9 +49,9 @@ jest.mock("react-native-view-shot", () => ({
   captureRef: jest.fn().mockResolvedValue("file:///workout-card.png"),
   releaseCapture: jest.fn(),
 }));
-jest.mock("expo-sharing", () => ({
-  isAvailableAsync: jest.fn().mockResolvedValue(true),
-  shareAsync: jest.fn().mockResolvedValue(undefined),
+jest.mock("react-native-share", () => ({
+  __esModule: true,
+  default: { open: jest.fn().mockResolvedValue({ success: true, message: "" }) },
 }));
 
 jest.mock("@/services/workout-service", () => ({
@@ -266,6 +266,7 @@ describe("workoutComplete", () => {
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining("Check out this workout I just completed!") }, expect.any(Object)));
     await waitFor(() => expect(view.getByText("SHARE AS TEXT")).toBeTruthy());
     expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("Upper Body\n45 min");
+    expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("https://links.getbuiltmode.com/workout/session-1");
     expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -346,29 +347,37 @@ describe("workoutComplete", () => {
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByLabelText("Share workout"));
     expect(view.getByText("UPPER BODY")).toBeTruthy();
-    fireEvent.press(view.getByText("SHARE IMAGE"));
-    expect(captureRef).not.toHaveBeenCalled();
+    expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
     fireEvent(view.getByLabelText("BuiltMode"), "load");
     fireEvent.press(view.getByText("SHARE IMAGE"));
-    await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledWith("file:///workout-card.png",
-      expect.objectContaining({ mimeType: "image/png", UTI: "public.png" })));
+    await waitFor(() => expect(Share.share).toHaveBeenCalledWith({
+      message: expect.stringContaining("https://links.getbuiltmode.com/workout/session-1"),
+      url: "file:///workout-card.png",
+    }, expect.any(Object)));
+    expect(AndroidShare.open).not.toHaveBeenCalled();
     const options = (captureRef as jest.Mock).mock.calls[0][1];
     expect(options).toEqual(expect.objectContaining({ format: "png", result: "tmpfile" }));
     expect(options.width * PixelRatio.get()).toBeCloseTo(1080);
     expect(options.height * PixelRatio.get()).toBeCloseTo(1350);
     await waitFor(() => expect(releaseCapture).toHaveBeenCalledWith("file:///workout-card.png"));
-    expect(Share.share).not.toHaveBeenCalled();
     expect(publishCompletedWorkoutToFeed).not.toHaveBeenCalled();
   });
-  it("sizes the Android capture in pixels", async () => {
+  it("shares the image and link together on Android", async () => {
     jest.replaceProperty(Platform, "OS", "android");
     prepareSharing();
+    (captureRef as jest.Mock).mockResolvedValueOnce("data:image/png;base64,AAAA");
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByLabelText("Share workout"));
     fireEvent(view.getByLabelText("BuiltMode"), "load");
     fireEvent.press(view.getByText("SHARE IMAGE"));
     await waitFor(() => expect(captureRef).toHaveBeenCalledWith(expect.anything(),
-      expect.objectContaining({ width: 1080, height: 1350 })));
+      expect.objectContaining({ width: 1080, height: 1350, result: "data-uri" })));
+    await waitFor(() => expect(AndroidShare.open).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining("https://links.getbuiltmode.com/workout/session-1"),
+      url: "data:image/png;base64,AAAA",
+      useInternalStorage: true,
+    })));
+    expect(Share.share).not.toHaveBeenCalled();
   });
   it("shows an error when the image can't be created", async () => {
     prepareSharing();
@@ -379,7 +388,7 @@ describe("workoutComplete", () => {
     fireEvent(view.getByLabelText("BuiltMode"), "load");
     fireEvent.press(view.getByText("SHARE IMAGE"));
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Unable to share image", expect.any(String)));
-    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(Share.share).not.toHaveBeenCalled();
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
     alert.mockRestore();
   });
