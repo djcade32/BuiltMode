@@ -225,6 +225,27 @@ test("a milestone notification for a different account is ignored", () => {
   expect(usePendingMilestoneNotificationStore.getState().pending).toBeNull();
 });
 
+test("tapping a friend request opens the sender for the correct account", () => {
+  subscribeToNotificationOpens();
+  const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+  open({ data: { type: "friend_request", fromUid: "sender", targetUid: "bob", screen: "friendsList" } });
+  expect(router.push).not.toHaveBeenCalled();
+  open({ data: { type: "friend_request", fromUid: "sender", targetUid: "alice", screen: "friendsList" } });
+  expect(router.push).toHaveBeenCalledTimes(1);
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: "sender" },
+  });
+});
+
+test.each([
+  ["an accepted request", { type: "accepted_friend_request", fromUid: "sender" }],
+  ["a request without a sender", { type: "friend_request" }],
+])("tapping %s opens the friends list", (_name, data) => {
+  subscribeToNotificationOpens();
+  (onNotificationOpenedApp as jest.Mock).mock.calls[0][1]({ data: { ...data, targetUid: "alice", screen: "friendsList" } });
+  expect(router.push).toHaveBeenCalledWith("/(protected)/(tabs)/(feed)/friendsList");
+});
+
 test("tapping the weekly plan reminder opens Settings for the correct account", () => {
   subscribeToNotificationOpens();
   const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];

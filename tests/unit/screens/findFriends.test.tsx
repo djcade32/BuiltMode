@@ -1,6 +1,6 @@
 import FindFriends from "@/app/(protected)/(tabs)/(feed)/findFriends";
 import { getPublicProfile } from "@/services/user-service";
-import { searchUserByUsername, sendFriendRequest } from "@/services/social-service";
+import { respondToFriendRequest, searchUserByUsername, sendFriendRequest } from "@/services/social-service";
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -16,16 +16,22 @@ jest.mock("@/services/social-service", () => ({
 }));
 jest.mock("@/components/feed/findFriends/FriendCard", () => {
   const { Text, View } = require("react-native");
-  return ({ data, onSend }: any) => <View>
+  return ({ data, onSend, onAccept, onDecline }: any) => <View>
     <Text>{data.displayName}</Text><Text>{data.relationshipStatus}</Text>
     {data.relationshipStatus === "none" && <Text onPress={() => onSend(data.uid)}>Send Request</Text>}
+    {data.relationshipStatus === "request_received" && <>
+      <Text onPress={() => onAccept("sender_recipient")}>Accept</Text>
+      <Text onPress={() => onDecline("sender_recipient")}>Decline</Text>
+    </>}
   </View>;
 });
 
 const sender = { uid: "sender", username: "newname", usernameLower: "newname", displayName: "Sender", avatarUrl: "", relationshipStatus: "none" as const };
-const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } })}><FindFriends /></QueryClientProvider>);
+let queryClient: QueryClient;
+const show = () => render(<QueryClientProvider client={queryClient}><FindFriends /></QueryClientProvider>);
 beforeEach(() => {
   jest.clearAllMocks();
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
   mockParams = { inviteUid: "sender" };
   jest.mocked(getPublicProfile).mockResolvedValue({ ...sender, avatarVersion: 0 });
   jest.mocked(searchUserByUsername).mockResolvedValue(sender);
@@ -52,6 +58,20 @@ test.each(["friends", "request_sent", "request_received", "self"] as const)("sho
   await waitFor(() => expect(screen.getByText(relationshipStatus)).toBeTruthy());
   expect(sendFriendRequest).not.toHaveBeenCalled();
 });
+test.each([["Accept", "accepted", "friends"], ["Decline", "declined", "none"]] as const)(
+  "%s answers the sender's request and refreshes the friends list", async (button, action, nextStatus) => {
+    jest.mocked(respondToFriendRequest).mockResolvedValue({ success: true });
+    jest.mocked(searchUserByUsername).mockResolvedValue({ ...sender, relationshipStatus: "request_received" });
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+    show();
+    await waitFor(() => expect(screen.getByText(button)).toBeTruthy());
+    jest.mocked(searchUserByUsername).mockResolvedValue({ ...sender, relationshipStatus: nextStatus });
+    fireEvent.press(screen.getByText(button));
+    await waitFor(() => expect(screen.getByText(nextStatus)).toBeTruthy());
+    expect(respondToFriendRequest).toHaveBeenCalledWith("sender_recipient", action);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["user-friends", "recipient"] });
+  },
+);
 test("a deleted profile is unavailable", async () => {
   jest.mocked(getPublicProfile).mockResolvedValue(null);
   show();

@@ -390,6 +390,12 @@ function handleNotificationNavigation(data?: NotificationData): void {
     return;
   }
 
+  // Open the sender so the user can accept or decline right away.
+  if (type === "friend_request" && typeof data?.fromUid === "string") {
+    router.push({ pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: data.fromUid } });
+    return;
+  }
+
   if (
     type === "friend_request" ||
     type === "friend_request_received" ||

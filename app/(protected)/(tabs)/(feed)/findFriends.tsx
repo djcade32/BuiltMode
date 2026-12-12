@@ -96,6 +96,7 @@ const FindFriends = () => {
     onSuccess: () => {
       refreshResult();
       queryClient.invalidateQueries({ queryKey: ["incoming-friend-requests", uid] });
+      queryClient.invalidateQueries({ queryKey: ["user-friends", uid] });
     },
   });
 
