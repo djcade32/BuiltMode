@@ -1,18 +1,23 @@
 import { ThemedText } from "@/components/themed-text";
 import { Colors, Typography } from "@/constants/theme";
-import { getRecordSummary } from "@/lib/utils/exerciseRecordDisplay";
+import { getRecordSummary, RecordSummary } from "@/lib/utils/exerciseRecordDisplay";
 import type { ExerciseStats } from "@/packages/shared/src/schemas/exerciseStats";
+import type { ExerciseMetricType } from "@/packages/shared/src/types/workout";
 import { useRouter } from "expo-router";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type Props = {
-  stats: ExerciseStats;
+  /** An exercise the user has never logged passes empty `records`, and shows no value. */
+  stats: Pick<ExerciseStats, "exerciseId" | "name" | "records"> & { metricType: ExerciseMetricType };
+  /** The record to show. Defaults to the exercise's headline record. */
+  summary?: RecordSummary | null;
+  /** Replaces the line under the name, e.g. "24 sessions". */
+  detail?: string;
 };
 
 /** One exercise and its headline PR. Opens the exercise's PR screen. */
-const ExerciseRecordRow = ({ stats }: Props) => {
+const ExerciseRecordRow = ({ stats, summary = getRecordSummary(stats), detail = summary?.detail }: Props) => {
   const router = useRouter();
-  const summary = getRecordSummary(stats);
 
   return (
     <TouchableOpacity
@@ -31,9 +36,9 @@ const ExerciseRecordRow = ({ stats }: Props) => {
         <ThemedText style={styles.name} numberOfLines={1}>
           {stats.name}
         </ThemedText>
-        {summary ? (
+        {detail ? (
           <ThemedText style={styles.detail} numberOfLines={1}>
-            {summary.detail}
+            {detail}
           </ThemedText>
         ) : null}
       </View>

@@ -67,5 +67,5 @@ test("shows the most recently trained exercises and opens their PR screen", () =
   });
 
   fireEvent.press(screen.getByLabelText("View all personal records"));
-  expect(mockPush).toHaveBeenCalledWith("/(protected)/(tabs)/(profile)/personalRecords");
+  expect(mockPush).toHaveBeenCalledWith("/personalRecords");
 });

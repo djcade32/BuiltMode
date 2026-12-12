@@ -50,6 +50,20 @@ describe("applyWorkoutToExerciseStats", () => {
     expect(stats.records.bestSet?.sessionId).toBe("s1");
   });
 
+  test("latestRecord is set only when a record is beaten, and kept when none is", () => {
+    const statsById = new Map<string, ExerciseStats>();
+    apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
+    // First-ever sets are records, not PRs.
+    expect(statsById.get("bench-press")?.latestRecord).toBeUndefined();
+
+    apply(statsById, "s2", [bench("row", [{ id: "b", weight: 235, reps: 1 }])], 2000);
+    expect(statsById.get("bench-press")?.latestRecord).toEqual({ type: "maxWeight", achievedAt: Timestamp.fromMillis(2000) });
+
+    // A lighter workout beats nothing, so the last PR stays.
+    apply(statsById, "s3", [bench("row", [{ id: "c", weight: 135, reps: 5 }])], 3000);
+    expect(statsById.get("bench-press")?.latestRecord).toEqual({ type: "maxWeight", achievedAt: Timestamp.fromMillis(2000) });
+  });
+
   test("history keeps first-ever and beaten records, and skips records that were not beaten", () => {
     const statsById = new Map<string, ExerciseStats>();
     const first = apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);

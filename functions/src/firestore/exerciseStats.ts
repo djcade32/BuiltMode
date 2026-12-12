@@ -71,6 +71,8 @@ export function applyWorkoutToExerciseStats(
     const latest = [...exercises].reverse().find((exercise) => getExerciseId(exercise) === exerciseId)!;
     const current = statsById.get(exerciseId);
     const records = { ...current?.records };
+    let latestRecord = current?.latestRecord;
+    let beatRecord = false;
 
     for (const { type, score, set, units, distanceUnit } of candidates) {
       const previous = records[type];
@@ -79,6 +81,9 @@ export function applyWorkoutToExerciseStats(
       records[type] = { score, set, units, ...(distanceUnit && { distanceUnit }), sessionId, achievedAt: completedAt };
       recordHistory.push({ exerciseId, entry: { ...records[type]!, recordType: type } });
       if (previous) {
+        // Keep the first record beaten in this workout, so one exercise shows one recent PR.
+        if (!beatRecord) latestRecord = { type, achievedAt: completedAt };
+        beatRecord = true;
         newRecords.push({
           exerciseId,
           name: latest.name,
@@ -98,6 +103,8 @@ export function applyWorkoutToExerciseStats(
       lastSessionId: sessionId,
       lastPerformedAt: completedAt,
       records,
+      // Firestore rejects undefined fields, so add latestRecord only once there is one.
+      ...(latestRecord && { latestRecord }),
       updatedAt: completedAt,
     });
   }

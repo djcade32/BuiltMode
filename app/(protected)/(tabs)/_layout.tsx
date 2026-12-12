@@ -70,6 +70,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="(progress)"
+        options={{
+          title: "Progress",
+          tabBarIcon: ({ color }) => <MaterialIcons name="bar-chart" size={24} color={color} />,
+        }}
+        listeners={{
+          tabPress: (event) => {
+            event.preventDefault();
+            router.navigate("/(protected)/(tabs)/(progress)/progress");
+          },
+        }}
+      />
+      <Tabs.Screen
         name="(profile)"
         options={{
           title: "Profile",

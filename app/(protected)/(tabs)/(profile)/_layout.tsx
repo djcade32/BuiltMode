@@ -12,7 +12,6 @@ const ProfileLayout = () => {
         <Stack.Screen name="profile" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="milestoneHistory" />
-        <Stack.Screen name="personalRecords" />
       </Stack>
     </GestureHandlerRootView>
   );

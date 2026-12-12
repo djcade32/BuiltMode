@@ -19,7 +19,17 @@ import { httpsCallable } from "firebase/functions";
 
 import { uploadImageAsync } from "@/lib/firestorage";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@/packages/shared/src/types/firestore";
-import { doc, getDoc, getDocFromServer, onSnapshot } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+} from "firebase/firestore";
 
 export const checkForUserProfile = async (
   uid: string,
@@ -162,6 +172,50 @@ export const fetchUserMonthAggregate = async ({
   } catch (error: any) {
     throw error;
   }
+};
+
+/**
+ * The user's week aggregates from `startWeekId` through `endWeekId` (inclusive), oldest first.
+ * Pass `startWeekId: null` for every week. Needs the userWeekAggregates index in firestore.indexes.json.
+ */
+export const fetchUserWeekAggregatesInRange = async ({
+  params,
+}: {
+  params: { uid: string; startWeekId: string | null; endWeekId: string };
+}): Promise<UserWeekAggregate[]> => {
+  const { uid, startWeekId, endWeekId } = params;
+  const snapshot = await getDocs(
+    query(
+      collection(db, "userWeekAggregates"),
+      where("uid", "==", uid),
+      ...(startWeekId ? [where("weekId", ">=", startWeekId)] : []),
+      where("weekId", "<=", endWeekId),
+      orderBy("weekId", "asc"),
+    ),
+  );
+  return snapshot.docs.map((week) => week.data() as UserWeekAggregate);
+};
+
+/**
+ * The user's month aggregates from `startMonthId` through `endMonthId` (inclusive), oldest first.
+ * Pass `startMonthId: null` for every month. Needs the userMonthAggregates index in firestore.indexes.json.
+ */
+export const fetchUserMonthAggregatesInRange = async ({
+  params,
+}: {
+  params: { uid: string; startMonthId: string | null; endMonthId: string };
+}): Promise<UserMonthAggregate[]> => {
+  const { uid, startMonthId, endMonthId } = params;
+  const snapshot = await getDocs(
+    query(
+      collection(db, "userMonthAggregates"),
+      where("uid", "==", uid),
+      ...(startMonthId ? [where("monthId", ">=", startMonthId)] : []),
+      where("monthId", "<=", endMonthId),
+      orderBy("monthId", "asc"),
+    ),
+  );
+  return snapshot.docs.map((month) => month.data() as UserMonthAggregate);
 };
 
 export const fetchUserStats = async ({ params }: { params: { uid: string } }): Promise<UserStats | null> => {

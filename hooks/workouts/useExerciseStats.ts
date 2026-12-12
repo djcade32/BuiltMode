@@ -1,9 +1,12 @@
 import { useInfiniteQuery } from "@/hooks/useInfiniteQuery";
 import { useQuery } from "@/hooks/useQuery";
 import {
+  getAllExerciseStats,
   getExerciseStats,
   getExerciseStatsList,
   getExerciseWorkouts,
+  getMostTrainedExercises,
+  getRecentRecords,
   getRecordHistory,
 } from "@/services/exercise-stats-service";
 
@@ -42,5 +45,32 @@ export const useExerciseStatsListInfinite = (uid: string, limit = 20) =>
     queryFn: getExerciseStatsList,
     params: { uid },
     limit,
+    enabled: !!uid,
+  });
+
+/** The exercises with the newest PRs, for Recent PRs on the Progress tab. */
+export const useRecentRecords = (uid: string, count = 3) =>
+  useQuery({
+    queryKey: ["exercise-recent-records", uid],
+    queryFn: getRecentRecords,
+    params: { uid, count },
+    enabled: !!uid,
+  });
+
+/** The exercises trained in the most workouts, for Most Trained on the Progress tab. */
+export const useMostTrainedExercises = (uid: string, count = 3) =>
+  useQuery({
+    queryKey: ["exercise-most-trained", uid],
+    queryFn: getMostTrainedExercises,
+    params: { uid, count },
+    enabled: !!uid,
+  });
+
+/** Every exercise the user has logged, for the searchable exercise list. */
+export const useAllExerciseStats = (uid: string) =>
+  useQuery({
+    queryKey: ["exercise-stats-all", uid],
+    queryFn: getAllExerciseStats,
+    params: { uid },
     enabled: !!uid,
   });

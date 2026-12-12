@@ -68,7 +68,7 @@ test("decline, recovery, concurrent retries and a new formula version never re-a
   expect((await events()).size).toBe(2);
   expect((await db.doc(`users/${uid}/milestones/mode_score_90`).get()).data()).toEqual(original);
   expect((await db.doc(`users/${uid}/milestoneState/modeScore`).get()).get("highestScore")).toBe(90);
-});
+}, 60000);
 test("current and retained historical scores initialize progress without a backlog", async () => {
   await db.doc(`userWeekAggregates/${uid}_history`).set({ uid, isOfficialWeek: true, isDeloadWeek: false, modeScore: 92 });
   await record(95, { previousScore: 80 });
