@@ -173,7 +173,7 @@ export async function handleRespondToFriendRequest(
       recipientUid,
       title: "Accepted friend request",
       body: `${toUserDisplayName} accepted your train request.`,
-      type: "friend_request",
+      type: "accepted_friend_request",
       data: {
         targetUid: recipientUid,
         fromUid: uid,

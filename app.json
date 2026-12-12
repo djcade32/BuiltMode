@@ -41,7 +41,15 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "googleServicesFile": "./google-services.json",
-      "package": "com.djcade32.BuiltMode"
+      "package": "com.djcade32.BuiltMode",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/invite/" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "notification": {
       "icon": "./assets/images/ios-icon.png"

@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
+import * as Haptics from "expo-haptics";
 import Toast from "react-native-toast-message";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -41,7 +42,8 @@ it("expires once in the foreground with feedback", async () => {
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(store().workoutTimer).toBeNull();
   expect(playTimerBell).toHaveBeenCalledTimes(1);
-  expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "Timer complete", props: { icon: "timer" } }));
+  expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+  expect(Toast.show).not.toHaveBeenCalled();
   await act(async () => { jest.advanceTimersByTime(2000); });
   expect(playTimerBell).toHaveBeenCalledTimes(1);
   view.unmount();
@@ -68,13 +70,14 @@ it("keeps the notification of a timer that ran out, since it may still need to r
   expect(cancelDurationTimerNotification).not.toHaveBeenCalled();
 });
 
-it("rest toasts show the timer icon when rest starts and ends", async () => {
+it("rest starts and ends without a toast, and still rings the bell", async () => {
   renderHook(useWorkoutTimer);
   act(() => useWorkoutStore.setState({ workoutTimer: { id: "rest-1", revision: 0, workoutId: store().activeWorkoutDraft!.sessionId,
     kind: "rest", label: "Rest", endsAtMs: Date.now() + 1000, pausedSeconds: 0 } }));
-  expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "Rest started", props: { icon: "timer" } }));
   await act(async () => { jest.advanceTimersByTime(1000); });
-  expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "Rest complete", props: { icon: "timer" } }));
+  expect(store().workoutTimer).toBeNull();
+  expect(playTimerBell).toHaveBeenCalledTimes(1);
+  expect(Toast.show).not.toHaveBeenCalled();
 });
 
 it("recovers remaining time after backgrounding without replaying an expired alert", async () => {
@@ -90,14 +93,14 @@ it("recovers remaining time after backgrounding without replaying an expired ale
   expect(playTimerBell).not.toHaveBeenCalled();
 });
 
-it("rings on time while the app is in the background, without a toast", async () => {
+it("rings on time while the app is in the background, without vibrating", async () => {
   store().startManualTimer(1);
   renderHook(useWorkoutTimer);
   act(() => { AppState.currentState = "background"; });
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(store().workoutTimer).toBeNull();
   expect(playTimerBell).toHaveBeenCalledTimes(1);
-  expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ text1: "Timer complete" }));
+  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
 });
 
 it("cancels a notification that finishes scheduling after the timer stopped", async () => {
