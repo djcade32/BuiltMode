@@ -63,7 +63,12 @@ jest.mock("@expo/vector-icons", () => ({
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: require("react-native").View }));
 jest.mock("expo-image-picker", () => ({}));
 
-const pending = { seconds: 2_000_000_000, nanoseconds: 0 };
+const pending = {
+  seconds: 2_000_000_000,
+  nanoseconds: 0,
+  toDate: () => new Date(2_000_000_000_000),
+  toMillis: () => 2_000_000_000_000,
+};
 const profile = {
   uid: "u1", displayName: "User", homeTimezone: "America/New_York",
   officialStartWeekId: "2026-01-05", weeklyTargetDays: 5, isPracticeWeek: false,

@@ -404,4 +404,9 @@ function handleNotificationNavigation(data?: NotificationData): void {
     router.push("/(protected)/(tabs)");
     return;
   }
+
+  // Settings holds both the weekly target and the home timezone.
+  if (type === "weekly_plan_reminder") {
+    router.push("/(protected)/(tabs)/(profile)/settings");
+  }
 }

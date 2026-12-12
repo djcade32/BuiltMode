@@ -1,5 +1,7 @@
 import { Exercise, WorkoutType } from "@/packages/shared/src";
 
+// Leaves `units` unset unless given, like exercises saved before units existed,
+// so tests cover the store filling in a default unit.
 export const makeExercise = (overrides: Partial<Exercise> = {}): Exercise => ({
   id: overrides.id ?? "exercise-1",
   name: overrides.name ?? "Bench Press",
@@ -12,7 +14,7 @@ export const makeExercise = (overrides: Partial<Exercise> = {}): Exercise => ({
     } as any,
   ],
   ...overrides,
-});
+}) as Exercise;
 
 export const makeExercises = (): Exercise[] => [
   makeExercise({ id: "exercise-1", name: "Bench Press" }),
