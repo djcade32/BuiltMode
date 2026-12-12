@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
-import Toast from "react-native-toast-message";
 import { getTimerRemainingSeconds } from "@/lib/utils/restTimer";
 import { scheduleWorkoutTimerNotification } from "@/services/notification-service";
 import { playTimerBell } from "@/services/timer-audio";
@@ -13,22 +12,12 @@ export function useWorkoutTimer() {
   const draft = useWorkoutStore((state) => state.activeWorkoutDraft);
   const complete = useWorkoutStore((state) => state.isWorkoutComplete);
   const [now, setNow] = useState(Date.now);
-  const announcedId = useRef(timer?.id);
 
   useEffect(() => {
     if (timer && (!draft || timer.workoutId !== draft.sessionId || draft.status !== "active" || complete)) {
       useWorkoutStore.getState().stopWorkoutTimer();
     }
   }, [timer, draft, complete]);
-
-  useEffect(() => {
-    if (timer?.id !== announcedId.current) {
-      announcedId.current = timer?.id;
-      if (timer?.kind === "rest") {
-        Toast.show({ type: "success", text1: "Rest started", visibilityTime: 2000, props: { icon: "timer" } });
-      }
-    }
-  }, [timer?.id, timer?.kind, timer?.label]);
 
   useEffect(() => {
     if (!timer || useWorkoutStore.getState().workoutTimer !== timer || timer.endsAtMs === null
@@ -54,11 +43,6 @@ export function useWorkoutTimer() {
       if (!ringsTimerBellNatively(current.id)) playTimerBell();
       if (AppState.currentState === "active") {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        Toast.show({
-          type: "success",
-          text1: current.kind === "rest" ? "Rest complete" : "Timer complete",
-          props: { icon: "timer" },
-        });
       }
     };
     refresh(false);
