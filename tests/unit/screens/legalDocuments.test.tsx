@@ -28,8 +28,8 @@ beforeEach(() => {
 });
 
 test.each([
-  ["Privacy Policy", PrivacyPolicy, "11. Contact Us", "October 3, 2026"],
-  ["Terms of Service", TermsOfService, "14. Contact", "November 12, 2026"],
+  ["Privacy Policy", PrivacyPolicy, "11. Contact Us", "December 12, 2026"],
+  ["Terms of Service", TermsOfService, "14. Contact", "December 12, 2026"],
 ] as const)("%s displays the supplied document without requiring an account", (title, Screen, lastHeading, effectiveDate) => {
   render(<Screen />);
   expect(screen.getByText(title)).toBeTruthy();
@@ -47,6 +47,11 @@ test("privacy policy renders subheadings and opens the supplied documentation li
   fireEvent.press(screen.getByText("Firebase’s Privacy and Security documentation"));
   expect(openURL).toHaveBeenCalledWith("https://firebase.google.com/support/privacy");
   openURL.mockRestore();
+});
+
+test("terms state the minimum age", () => {
+  render(<TermsOfService />);
+  expect(screen.getByText(/You must be at least 13 years old/)).toBeTruthy();
 });
 
 test("contact email opens the email app", () => {

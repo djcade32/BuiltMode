@@ -38,6 +38,30 @@ export const deleteBuiltModeAccount = onCall(
   },
 );
 
+/**
+ * Deletes the login of someone who said they are under 13 during onboarding.
+ * No recent sign-in is needed because it refuses any account with a finished profile.
+ */
+export async function handleDeleteUnfinishedSignup(uid: string | undefined) {
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in before deleting your account.");
+  const jobRef = db.doc(`accountDeletions/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const profile = await tx.get(db.doc(`users/${uid}`));
+    if (profile.exists) throw new HttpsError("failed-precondition", "Delete your account from Settings.");
+    const job = await tx.get(jobRef);
+    if (!job.exists) {
+      tx.create(jobRef, { requestedAt: Timestamp.now(), nextAttemptAt: Timestamp.now(), status: "pending" });
+    }
+  });
+  await processAccountDeletion(uid);
+  return { success: true };
+}
+
+export const deleteUnfinishedSignup = onCall(
+  { timeoutSeconds: 540, memory: "512MiB", region: "us-central1" },
+  (request) => handleDeleteUnfinishedSignup(request.auth?.uid),
+);
+
 // A durable job lets cleanup resume even if the client disconnects or the
 // callable times out. Completed jobs get one final sweep after old ID tokens expire.
 export const retryAccountDeletions = onSchedule(

@@ -1,5 +1,5 @@
 import Settings from "@/app/(protected)/(tabs)/(profile)/settings";
-import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek, updateMetrics } from "@/services/user-service";
+import { cancelDeloadWeek, checkForUserProfile, startDeloadWeek, updateBirthday, updateMetrics } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { deleteBuiltModeAccount } from "@/services/delete-account-service";
 import { signOutUser } from "@/services/auth-service";
@@ -15,7 +15,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest
 
 jest.mock("@/services/user-service", () => ({
   cancelDeloadWeek: jest.fn(), startDeloadWeek: jest.fn(),
-  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(), updateMetrics: jest.fn(),
+  checkForUserProfile: jest.fn(), changeWeeklyTarget: jest.fn(), updateBirthday: jest.fn(), updateMetrics: jest.fn(),
 }));
 jest.mock("@/stores/auth-store", () => ({
   useAuthStore: Object.assign(() => ({ signout: jest.fn(), user: null }), { getState: () => ({ reset: jest.fn() }) }),
@@ -47,6 +47,15 @@ jest.mock("@/components/settings/ChangeMetricsModal", () => {
   const { Button } = require("react-native");
   return ({ visible, onSave }: any) => visible
     ? <Button title="Save Test Metrics" onPress={() => onSave(testMetrics)} /> : null;
+});
+jest.mock("@/components/settings/ChangeBirthdayModal", () => {
+  const { Button } = require("react-native");
+  return ({ onSave }: any) => (
+    <>
+      <Button title="Save Test Birthday" onPress={() => onSave("1995-06-14")} />
+      <Button title="Remove Test Birthday" onPress={() => onSave(null)} />
+    </>
+  );
 });
 jest.mock("@/components/settings/DeleteAccountModal", () => {
   const React = require("react");
@@ -253,6 +262,20 @@ describe("Settings deload refresh", () => {
     expect(queryClient.getQueryData(["private-user-data"])).toBeUndefined();
     expect(signOutUser).toHaveBeenCalledTimes(1);
     expect(Alert.alert).toHaveBeenLastCalledWith(status === "completed" ? "Account Deleted" : "Account Deletion Started", expect.any(String));
+  });
+
+  test("saves and removes a birthday and updates the row", async () => {
+    (updateBirthday as jest.Mock).mockImplementation(async (birthday) => birthday);
+    renderSettings();
+    expect(screen.getByText("Add your birthday")).toBeTruthy();
+    fireEvent.press(screen.getByText("Birthday"));
+
+    await act(async () => { fireEvent.press(screen.getByText("Save Test Birthday")); });
+    expect(await screen.findByText("June 14, 1995")).toBeTruthy();
+
+    await act(async () => { fireEvent.press(screen.getByText("Remove Test Birthday")); });
+    expect(await screen.findByText("Add your birthday")).toBeTruthy();
+    expect(useUserStore.getState().user?.birthday).toBeUndefined();
   });
 
   test("saves body metrics and shows the new summary", async () => {

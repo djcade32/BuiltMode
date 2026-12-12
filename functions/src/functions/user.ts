@@ -1,6 +1,7 @@
 import {
   CreateUserProfileRequest,
   CreateUserProfileResponse,
+  updateBirthdayRequestSchema,
   updateWeeklyPlanReminderRequestSchema,
 } from "@builtmode/shared/schemas/user";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@builtmode/shared/types/firestore";
@@ -21,6 +22,7 @@ import {
   getPublicProfile,
   getUserByUid,
   getUsernameIndex,
+  updateUserBirthday,
   updateUserMetrics,
 } from "../firestore/user.js";
 import { db } from "../lib/firebaseAdmin.js";
@@ -45,7 +47,7 @@ export async function handleCreateUserProfile(
   uid: string,
   user: CreateUserProfileRequest,
 ): Promise<CreateUserProfileResponse> {
-  const { homeTimezone, username, displayName, avatarUrl, weeklyTargetDays, goal, metrics } = user;
+  const { homeTimezone, username, displayName, avatarUrl, weeklyTargetDays, goal, metrics, birthday } = user;
 
   const usernameLower = username.trim().toLowerCase();
   const now = Timestamp.now();
@@ -82,6 +84,8 @@ export async function handleCreateUserProfile(
       usernameLower,
       displayName: displayName.trim(),
       goal,
+      // Firestore rejects undefined fields, so leave it out when skipped.
+      ...(birthday && { birthday }),
       metrics: metrics ?? null,
       avatarUrl: avatarUrl ?? "",
       homeTimezone,
@@ -197,6 +201,24 @@ export async function handleUpdateMetrics(uid: string, metrics: Metrics): Promis
     updateUserMetrics(tx, uid, metrics);
   });
   return metrics;
+}
+
+/** Saves the user's birthday, or removes it when birthday is null. */
+export async function handleUpdateBirthday(
+  uid: string | undefined,
+  input: unknown,
+): Promise<{ birthday: string | null }> {
+  if (!uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  const parsed = updateBirthdayRequestSchema.safeParse(input);
+  if (!parsed.success) throw new HttpsError("invalid-argument", "Invalid birthday.");
+  const { birthday } = parsed.data;
+
+  await db.runTransaction(async (tx) => {
+    const user = await getUserByUid(tx, uid);
+    if (!user.exists) throw new HttpsError("not-found", "User profile not found.");
+    updateUserBirthday(tx, uid, birthday);
+  });
+  return { birthday };
 }
 
 /** Turns the Sunday plan-your-week reminder on or off for every device on the account. */

@@ -20,6 +20,7 @@ const OnboardingLayout = () => {
       <Stack.Screen name="welcome" />
       <Stack.Screen name="username" />
       <Stack.Screen name="goal" />
+      <Stack.Screen name="birthday" />
       <Stack.Screen name="metrics" />
       <Stack.Screen name="weeklyStandard" />
       <Stack.Screen name="avatar" />
