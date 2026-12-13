@@ -1,7 +1,7 @@
 import { getAuth } from "firebase/auth";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
-import { processAppleHealthExports, queueCompletedWorkoutForAppleHealth, retryAppleHealthExport, mapAppleHealthActivityType } from "@/services/apple-health-service";
+import { getWorkoutCalories, processAppleHealthExports, queueCompletedWorkoutForAppleHealth, retryAppleHealthExport, mapAppleHealthActivityType } from "@/services/apple-health-service";
 import { getAppleHealthWorkoutAuthorizationStatus, requestAppleHealthWorkoutAuthorization } from "@/services/apple-health-service";
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
@@ -10,6 +10,7 @@ jest.mock("expo", () => ({ requireOptionalNativeModule: jest.fn() }));
 
 const nativeModule = {
   saveWorkout: jest.fn(),
+  getActiveCalories: jest.fn(),
   isAvailable: jest.fn(),
   getWorkoutAuthorizationStatus: jest.fn(),
   requestWorkoutAuthorization: jest.fn(),
@@ -182,4 +183,44 @@ test("invalid timing fails safely rather than inventing a duration", async () =>
   await processAppleHealthExports("alice");
   expect(nativeModule.saveWorkout).not.toHaveBeenCalled();
   expect(useAppleHealthExportStore.getState().jobs[jobKey].status).toBe("failed");
+});
+
+const readCalories = (uid = "alice", sessionId = "session-1") => getWorkoutCalories({ params: { uid, sessionId } });
+
+test.each(["ios", "android"] as const)("%s reads rounded calories for the exact workout window", async (platform) => {
+  jest.replaceProperty(Platform, "OS", platform);
+  nativeModule.getActiveCalories.mockResolvedValue(319.6);
+  queue();
+  const { startedAtMs, completedAtMs } = useAppleHealthExportStore.getState().jobs[jobKey].workout;
+  expect(await readCalories()).toBe(320);
+  expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(startedAtMs, completedAtMs);
+});
+
+test.each([null, 0, 0.2])("a reading of %s shows no calories", async (reading) => {
+  nativeModule.getActiveCalories.mockResolvedValue(reading);
+  queue();
+  expect(await readCalories()).toBeNull();
+});
+
+test("a failed calorie read shows no calories", async () => {
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  nativeModule.getActiveCalories.mockRejectedValue(new Error("Locked"));
+  queue();
+  expect(await readCalories()).toBeNull();
+});
+
+test("calories are not read for other accounts, unknown workouts, or a disconnected account", async () => {
+  queue();
+  expect(await readCalories("bob")).toBeNull();
+  expect(await readCalories("alice", "another-session")).toBeNull();
+  useAppleHealthPreferencesStore.getState().setEnabled("alice", false);
+  expect(await readCalories()).toBeNull();
+  expect(nativeModule.getActiveCalories).not.toHaveBeenCalled();
+});
+
+test("older builds without the calorie function show no calories", async () => {
+  const { getActiveCalories, ...olderModule } = nativeModule;
+  jest.mocked(requireOptionalNativeModule).mockReturnValue(olderModule);
+  queue();
+  expect(await readCalories()).toBeNull();
 });

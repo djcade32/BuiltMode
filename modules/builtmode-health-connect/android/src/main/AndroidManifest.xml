@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Export-only: BuiltMode writes completed workouts and never reads health data. -->
+  <!-- BuiltMode writes completed workouts and reads active calories to show on them. -->
   <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+  <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
   <queries>
     <package android:name="com.google.android.apps.healthdata" />
   </queries>

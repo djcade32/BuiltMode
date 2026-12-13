@@ -49,6 +49,7 @@ test("requires confirmation and saves opt-in only after authorization", async ()
   fireEvent(toggle(), "valueChange", true);
   expect(requestAppleHealthWorkoutAuthorization).not.toHaveBeenCalled();
   expect(toggle()).toBeDisabled();
+  expect(Alert.alert).toHaveBeenCalledWith("Connect Apple Health?", expect.stringContaining("read the active calories"), expect.any(Array), expect.any(Object));
   await confirm();
   expect(toggle().props.value).toBe(true);
   expect(useAppleHealthPreferencesStore.getState().enabledByUid.alice).toBe(true);

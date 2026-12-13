@@ -92,7 +92,7 @@ export default function AppleHealth() {
             <Ionicons name="barbell-outline" size={32} color={Colors.accent.primary} />
             <ThemedText type="defaultSemiBold">Your training, in your health history</ThemedText>
             <ThemedText style={styles.cardBody}>
-              Connect once to save future completed workouts. BuiltMode only requests permission to write workouts, not read your health data.
+              Connect once to save future completed workouts. If you wear a watch or tracker, BuiltMode can also read the active calories recorded during your workouts and show them to you.
             </ThemedText>
           </View>
           <ThemedText style={styles.description}>

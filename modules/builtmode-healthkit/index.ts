@@ -13,6 +13,8 @@ export type AppleHealthWorkoutInput = {
 
 export type BuiltModeHealthKitModule = {
   saveWorkout(workout: AppleHealthWorkoutInput): Promise<void>;
+  // Null means no wearable calories were found or read access was not granted.
+  getActiveCalories(startedAtMs: number, completedAtMs: number): Promise<number | null>;
   isAvailable(): boolean;
   getWorkoutAuthorizationStatus(): Promise<AppleHealthWorkoutAuthorizationStatus>;
   requestWorkoutAuthorization(): Promise<AppleHealthWorkoutAuthorizationStatus>;
