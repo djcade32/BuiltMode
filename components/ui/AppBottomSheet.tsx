@@ -18,6 +18,11 @@ type Props = {
    * changes. Leave it out to size the sheet to its content.
    */
   height?: `${number}%`;
+  /**
+   * Only the handle at the top swipes the sheet down. Use it when the content has its
+   * own drag gestures, such as a drag-to-reorder list, so the two don't fight.
+   */
+  swipeFromHandleOnly?: boolean;
   children: ReactNode;
   ref?: Ref<AppBottomSheetRef>;
 };
@@ -34,7 +39,7 @@ const MAX_HEIGHT_RATIO = 0.85;
  *
  * Put scrollable content in `BottomSheetScrollView` so the sheet sizes to fit it.
  */
-export default function AppBottomSheet({ onClose, height: fixedHeight, children, ref }: Props) {
+export default function AppBottomSheet({ onClose, height: fixedHeight, swipeFromHandleOnly = false, children, ref }: Props) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const { height } = useWindowDimensions();
   const snapPoints = useMemo(() => (fixedHeight ? [fixedHeight] : undefined), [fixedHeight]);
@@ -67,6 +72,7 @@ export default function AppBottomSheet({ onClose, height: fixedHeight, children,
       onDismiss={onClose}
       snapPoints={snapPoints}
       enableDynamicSizing={!fixedHeight}
+      enableContentPanningGesture={!swipeFromHandleOnly}
       maxDynamicContentSize={height * MAX_HEIGHT_RATIO}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}
