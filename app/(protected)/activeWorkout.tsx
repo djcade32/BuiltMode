@@ -846,9 +846,8 @@ const ActiveWorkout = () => {
             }}
           />
         )}
-        {activeWorkoutDraft.exercises[currentExerciseIndex] && (
+        {isNotesSheetVisible && activeWorkoutDraft.exercises[currentExerciseIndex] && (
           <ExerciseNoteSheet
-            visible={isNotesSheetVisible}
             name={activeWorkoutDraft.exercises[currentExerciseIndex].name}
             initialValue={activeWorkoutDraft.exercises[currentExerciseIndex].notes}
             onClose={() => setIsNotesSheetVisible(false)}
