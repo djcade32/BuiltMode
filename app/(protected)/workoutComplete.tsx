@@ -8,6 +8,7 @@ import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
+import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
 import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
@@ -27,6 +28,7 @@ import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-
 import { useUserStore } from "@/stores/user-store";
 import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
@@ -59,6 +61,7 @@ const WorkoutComplete = () => {
       ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)]
       : undefined,
   );
+  const calories = useWorkoutCalories(user?.uid, completeWorkoutResponse?.sessionId);
   const [workoutPhotoUri, setWorkoutPhotoUri] = useState<string | null>(null);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPublishingWorkout, setIsPublishingWorkout] = useState(false);
@@ -294,6 +297,12 @@ const WorkoutComplete = () => {
           <View style={styles.timeInfoContainer}>
             <ThemedText style={styles.duration}>{durationStr}</ThemedText>
             <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>DURATION</ThemedText>
+            {calories ? (
+              <View style={styles.caloriesRow}>
+                <MaterialCommunityIcons name="fire" size={20} color={Colors.gray} />
+                <ThemedText style={styles.calories}>{calories} CAL</ThemedText>
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -660,6 +669,18 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.secondary.semibold,
     fontSize: 60,
     textAlign: "center",
+  },
+  caloriesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    marginTop: 16,
+  },
+  calories: {
+    fontFamily: Typography.family.secondary.semibold,
+    fontSize: 20,
+    lineHeight: 28,
   },
   modeScoreContainer: {
     backgroundColor: Colors.background.secondary,

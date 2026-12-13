@@ -1,16 +1,16 @@
-import type { AppleHealthWorkoutInput } from "@/modules/builtmode-healthkit";
 import { getBuiltModeHealthConnectModule } from "@/modules/builtmode-health-connect";
+import type { AppleHealthWorkoutInput } from "@/modules/builtmode-healthkit";
 import {
   AppleHealthWorkoutAuthorizationStatus,
   BuiltModeHealthKitModule,
   getBuiltModeHealthKitModule,
 } from "@/modules/builtmode-healthkit";
+import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import {
   AppleHealthExportJob,
   appleHealthExportKey,
   useAppleHealthExportStore,
 } from "@/stores/apple-health-export-store";
-import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import type { ActiveWorkoutDraft } from "@builtmode/shared/types/workout";
 import { getAuth } from "firebase/auth";
@@ -82,6 +82,34 @@ export function queueCompletedWorkoutForAppleHealth(
       durationSeconds,
     },
   });
+}
+
+/**
+ * Reads the active calories a wearable recorded during a workout logged on this device.
+ * Returns null when there is nothing to show. Calories are never stored or uploaded.
+ */
+export async function getWorkoutCalories({
+  params: { uid, sessionId },
+}: {
+  params: { uid: string; sessionId: string };
+}): Promise<number | null> {
+  if (getAuth().currentUser?.uid !== uid || useAppleHealthPreferencesStore.getState().enabledByUid[uid] !== true)
+    return null;
+  // The export job is the only place that keeps the workout's exact start and finish times.
+  const workout = useAppleHealthExportStore.getState().jobs[appleHealthExportKey(uid, sessionId)]?.workout;
+  if (!workout) return null;
+
+  try {
+    const healthModule = getHealthModule();
+    // Older app builds do not have getActiveCalories.
+    if (!healthModule?.isAvailable() || typeof healthModule.getActiveCalories !== "function") return null;
+    const calories = await healthModule.getActiveCalories(workout.startedAtMs, workout.completedAtMs);
+
+    return Math.round(calories ?? 0) || null;
+  } catch (error) {
+    console.warn("Unable to read workout calories:", error);
+    return null;
+  }
 }
 
 export function retryAppleHealthExport(uid: string, sessionId: string): void {

@@ -5,6 +5,8 @@ type UseQueryOptions<TItem, TParams> = {
   queryFn: (args: { params: TParams }) => Promise<TItem>;
   params: TParams;
   enabled?: boolean;
+  /** Milliseconds between automatic rechecks while the screen is mounted. */
+  refetchInterval?: number;
 };
 
 export function useQuery<TItem, TParams = void>({
@@ -12,10 +14,12 @@ export function useQuery<TItem, TParams = void>({
   queryFn,
   params,
   enabled = true,
+  refetchInterval,
 }: UseQueryOptions<TItem, TParams>) {
   return tanstackUseQuery({
     queryKey: [...queryKey, { params }],
     queryFn: () => queryFn({ params }),
     enabled,
+    refetchInterval,
   });
 }
