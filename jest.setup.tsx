@@ -84,6 +84,11 @@ jest.mock("uuid", () => ({
   v4: jest.fn(() => "mock-uuid"),
 }));
 
+// Components can read safe-area insets without a SafeAreaProvider; they get zero insets.
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("react-native-safe-area-context/jest/mock").default,
+);
+
 // Bottom sheets render their content straight away. The library's mock never calls
 // onDismiss, so make dismiss() close the sheet the way the real one does.
 jest.mock("@gorhom/bottom-sheet", () => {

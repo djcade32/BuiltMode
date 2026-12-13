@@ -5,6 +5,8 @@ import {
 } from "@gorhom/bottom-sheet";
 import { ReactNode, Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import { BackHandler, StyleSheet, useWindowDimensions } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "@/constants/theme";
 
 /** Lets a sheet close itself with the slide-down animation. */
@@ -36,6 +38,18 @@ type Props = {
 const MAX_HEIGHT_RATIO = 0.85;
 
 /**
+ * The tallest a content-sized sheet may be. While the keyboard is open the sheet moves up
+ * above it, so it must also fit between the keyboard and the status bar; otherwise its
+ * handle goes off the top of the screen. Its content scrolls instead.
+ */
+function useMaxSheetHeight() {
+  const { height } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  return Math.min(height * MAX_HEIGHT_RATIO, height - top - keyboardHeight);
+}
+
+/**
  * The app's standard bottom sheet: themed background, backdrop and drag handle.
  *
  * Mount it only while it should be open. It slides up on mount, and `onClose` runs
@@ -56,7 +70,7 @@ export default function AppBottomSheet({
   onClose, height: fixedHeight, swipeFromHandleOnly = false, dismissible = true, children, ref,
 }: Props) {
   const sheetRef = useRef<BottomSheetModal>(null);
-  const { height } = useWindowDimensions();
+  const maxHeight = useMaxSheetHeight();
   const snapPoints = useMemo(() => (fixedHeight ? [fixedHeight] : undefined), [fixedHeight]);
 
   useImperativeHandle(ref, () => ({ dismiss: () => sheetRef.current?.dismiss() }), []);
@@ -91,11 +105,11 @@ export default function AppBottomSheet({
       enableContentPanningGesture={!swipeFromHandleOnly}
       enablePanDownToClose={dismissible}
       // Only applies while a BottomSheetTextInput (Input with inBottomSheet) is focused:
-      // the sheet rises above the keyboard and drops back when it closes.
+      // the sheet rises above the keyboard and drops back when it closes. On Android the
+      // KeyboardProvider keeps the app's view full height, so the sheet library moves the
+      // sheet itself there too (its default android_keyboardInputMode).
       keyboardBlurBehavior="restore"
-      // Matches android:windowSoftInputMode in AndroidManifest.xml.
-      android_keyboardInputMode="adjustResize"
-      maxDynamicContentSize={height * MAX_HEIGHT_RATIO}
+      maxDynamicContentSize={maxHeight}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}
       handleIndicatorStyle={styles.handle}
