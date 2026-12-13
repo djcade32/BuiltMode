@@ -17,6 +17,7 @@ import AndroidShare from "react-native-share";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
+import TargetShareCard from "@/components/workout/TargetShareCard";
 import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
 import { Colors, Typography } from "@/constants/theme";
 import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
@@ -25,16 +26,22 @@ import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 const IMAGE_WIDTH = 1080;
 const IMAGE_HEIGHT = 1350;
 
-/** Space between the two previews when there is a photo. */
+/** Space between previews when there is more than one. */
 const PREVIEW_GAP = 12;
 
-type CardKind = "graphic" | "photo";
+type CardKind = "target" | "workout" | "photo";
+
+const PREVIEW_LABELS: Record<CardKind, string> = {
+  target: "Weekly target image preview",
+  workout: "Workout image preview",
+  photo: "Workout photo preview",
+};
 
 type Props = {
   data: WorkoutShareCardData;
   /** Opens this workout in BuiltMode. Sent with the image. */
   link: string;
-  /** Adds a second image with the workout details over this photo. */
+  /** Adds an image with the workout details over this photo. */
   photoUri?: string | null;
   /** The existing text share. Receives the button to anchor the iPad popover on. */
   onShareText: (anchor: View | null) => Promise<void>;
@@ -85,18 +92,30 @@ async function shareImageWithLink(card: RefObject<View | null>, link: string, an
 export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const graphicRef = useRef<View>(null);
-  const photoRef = useRef<View>(null);
+  const cardRefs: Record<CardKind, RefObject<View | null>> = {
+    target: useRef<View>(null),
+    workout: useRef<View>(null),
+    photo: useRef<View>(null),
+  };
   const imageButtonRef = useRef<View>(null);
   const textButtonRef = useRef<View>(null);
   const busy = useRef(false);
-  const [ready, setReady] = useState<Record<CardKind, boolean>>({ graphic: false, photo: false });
-  const [selected, setSelected] = useState<CardKind>("graphic");
+  const [ready, setReady] = useState<Record<CardKind, boolean>>({ target: false, workout: false, photo: false });
+  const [page, setPage] = useState(0);
   const [pending, setPending] = useState<"image" | "text" | null>(null);
 
+  // In swipe order. Reaching the weekly target is the bigger news, so it goes first.
+  const kinds: CardKind[] = [
+    ...(data.target ? ["target" as const] : []),
+    "workout",
+    ...(photoUri ? ["photo" as const] : []),
+  ];
+  const selected = kinds[page];
+  const canSwipe = kinds.length > 1;
+
   // The card is drawn at a fixed size; on narrow phones the preview shrinks to fit.
-  // With a photo it shrinks a little more, so the next preview shows at the edge.
-  const previewScale = Math.min(1, (windowWidth - (photoUri ? 80 : 40)) / SHARE_CARD_WIDTH);
+  // With more than one it shrinks a little more, so the next preview shows at the edge.
+  const previewScale = Math.min(1, (windowWidth - (canSwipe ? 80 : 40)) / SHARE_CARD_WIDTH);
   const previewWidth = SHARE_CARD_WIDTH * previewScale;
   const pageWidth = previewWidth + PREVIEW_GAP;
 
@@ -114,7 +133,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const shareImage = () => run("image", async () => {
     try {
-      await shareImageWithLink(selected === "photo" ? photoRef : graphicRef, link, imageButtonRef.current);
+      await shareImageWithLink(cardRefs[selected], link, imageButtonRef.current);
     } catch {
       Alert.alert("Unable to share image", "We couldn’t create the workout image. Please try again.");
     }
@@ -124,8 +143,24 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const handleClose = () => { if (!busy.current) onClose(); };
 
+  const renderCard = (kind: CardKind) => {
+    const onReady = () => setReady((current) => ({ ...current, [kind]: true }));
+    if (kind === "target" && data.target) {
+      return <TargetShareCard ref={cardRefs.target} target={data.target} handle={data.handle} onReady={onReady} />;
+    }
+    return (
+      <WorkoutShareCard
+        ref={cardRefs[kind]}
+        data={data}
+        photoUri={kind === "photo" && photoUri ? photoUri : undefined}
+        onReady={onReady}
+      />
+    );
+  };
+
   const renderPreview = (kind: CardKind) => (
     <View
+      key={kind}
       style={[styles.preview, {
         width: previewWidth,
         height: SHARE_CARD_HEIGHT * previewScale,
@@ -133,15 +168,10 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
       }]}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Workout ${kind === "photo" ? "photo" : "image"} preview: ${data.title}`}
+      accessibilityLabel={`${PREVIEW_LABELS[kind]}: ${data.title}`}
     >
       <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
-        <WorkoutShareCard
-          ref={kind === "photo" ? photoRef : graphicRef}
-          data={data}
-          photoUri={kind === "photo" && photoUri ? photoUri : undefined}
-          onReady={() => setReady((current) => ({ ...current, [kind]: true }))}
-        />
+        {renderCard(kind)}
       </View>
     </View>
   );
@@ -159,7 +189,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
             </Pressable>
           </View>
 
-          {photoUri ? (
+          {canSwipe ? (
             <>
               <ScrollView
                 testID="share-previews"
@@ -172,18 +202,21 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
                 showsHorizontalScrollIndicator={false}
                 scrollEnabled={!pending}
                 scrollEventThrottle={16}
-                onScroll={({ nativeEvent }) =>
-                  setSelected(nativeEvent.contentOffset.x > pageWidth / 2 ? "photo" : "graphic")}
+                onScroll={({ nativeEvent }) => {
+                  // iOS scrolls past the ends when it bounces, so keep the page in range.
+                  const nearest = Math.round(nativeEvent.contentOffset.x / pageWidth);
+                  setPage(Math.max(0, Math.min(nearest, kinds.length - 1)));
+                }}
               >
-                {renderPreview("graphic")}
-                {renderPreview("photo")}
+                {kinds.map(renderPreview)}
               </ScrollView>
               <View style={styles.dots}>
-                <View style={[styles.dot, selected === "graphic" && styles.dotSelected]} />
-                <View style={[styles.dot, selected === "photo" && styles.dotSelected]} />
+                {kinds.map((kind) => (
+                  <View key={kind} style={[styles.dot, kind === selected && styles.dotSelected]} />
+                ))}
               </View>
             </>
-          ) : renderPreview("graphic")}
+          ) : renderPreview("workout")}
 
           <View style={styles.actions}>
             <View ref={imageButtonRef} collapsable={false}>

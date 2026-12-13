@@ -100,3 +100,22 @@ test("formats durations and large volumes", () => {
   expect(formatShareVolume(99_999)).toBe("99,999");
   expect(formatShareVolume(123_456)).toBe("123.5k");
 });
+
+describe("weekly target", () => {
+  const week = { kind: "official" as const, activeDays: 4, targetDays: 4, streakWeeks: 6, weekId: "2026-12-07" };
+  const build = (values: Partial<typeof week> = {}) => buildWorkoutShareCard({
+    name: "Lower Body", displayDate: "Saturday, Dec 12", exercises: [], week: { ...week, ...values },
+  }).target;
+
+  test("is set when the workout reaches the target", () => {
+    expect(build()).toEqual({
+      days: 4, streakWeeks: 6, weekLine: "Week of Dec 7", finishLine: "Finished with Lower Body · Saturday, Dec 12",
+    });
+  });
+  test.each([["before the target", 3], ["on extra days past it", 5]])("is left out %s", (_when, activeDays) => {
+    expect(build({ activeDays })).toBeUndefined();
+  });
+  test("is left out in a practice week", () => {
+    expect(buildWorkoutShareCard({ exercises: [], week: { kind: "practice" } }).target).toBeUndefined();
+  });
+});

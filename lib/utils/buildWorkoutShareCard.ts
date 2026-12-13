@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import type { Exercise, ExerciseSet, NewExerciseRecord } from "@/packages/shared/src/types/workout";
 
@@ -19,7 +20,17 @@ export type ShareCardExerciseRow = {
 
 export type ShareCardWeek =
   | { kind: "practice" }
-  | { kind: "official"; activeDays: number; targetDays: number; streakWeeks: number };
+  | {
+      kind: "official";
+      activeDays: number;
+      targetDays: number;
+      streakWeeks: number;
+      /** The week's first day, YYYY-MM-DD. */
+      weekId: string;
+    };
+
+/** What the weekly target image shows. */
+export type ShareCardTarget = { days: number; streakWeeks: number; weekLine: string; finishLine: string };
 
 export type WorkoutShareCardData = {
   title: string;
@@ -28,6 +39,8 @@ export type WorkoutShareCardData = {
   rows: ShareCardExerciseRow[];
   moreCount: number;
   week?: ShareCardWeek;
+  /** Set only when this workout was on the day the weekly target was reached. */
+  target?: ShareCardTarget;
   handle?: string;
 };
 
@@ -92,6 +105,20 @@ function workStat(exercises: Exercise[]): ShareCardStat {
   return { label: "Exercises", value: String(exercises.filter((exercise) => exercise.sets.some(isLogged)).length) };
 }
 
+/**
+ * Extra days past the target don't count as reaching it again. A second workout on the
+ * same day does, because the active day count is all we have to go on.
+ */
+function buildTarget(week: ShareCardWeek | undefined, name = "", displayDate = ""): ShareCardTarget | null {
+  if (week?.kind !== "official" || !week.targetDays || week.activeDays !== week.targetDays) return null;
+  return {
+    days: week.targetDays,
+    streakWeeks: week.streakWeeks,
+    weekLine: `Week of ${dayjs(week.weekId).format("MMM D")}`,
+    finishLine: [name.trim() ? `Finished with ${name.trim()}` : "Finished", displayDate].filter(Boolean).join(" · "),
+  };
+}
+
 /** Builds everything the share image shows from the finished workout. */
 export function buildWorkoutShareCard({
   name,
@@ -136,6 +163,7 @@ export function buildWorkoutShareCard({
 
   const when = displayDate && displayTime ? `${displayDate} · ${displayTime}` : displayDate || displayTime;
   const handle = username?.trim();
+  const target = buildTarget(week, name, displayDate);
 
   return {
     title: name?.trim() || "Workout",
@@ -148,6 +176,7 @@ export function buildWorkoutShareCard({
     rows: allRows.slice(0, visible),
     moreCount: allRows.length - visible,
     ...(week ? { week } : {}),
+    ...(target ? { target } : {}),
     ...(handle ? { handle: `@${handle}` } : {}),
   };
 }

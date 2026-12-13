@@ -405,6 +405,52 @@ describe("workoutComplete", () => {
       expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: false })).toBeTruthy();
     });
   });
+  describe("when the weekly target is reached", () => {
+    const reachTarget = (isPracticeWeek = false) => {
+      prepareSharing();
+      useUserStore.setState({ user: { ...defaultUser, isPracticeWeek } as any });
+      useWorkoutStore.setState({ completeWorkoutResponse: {
+        ...makeCompleteWorkoutResponse(), activeDaysThisWeek: 4, streakWeeks: 6, weekId: "2026-12-07",
+      } as any });
+      return render(<WorkoutComplete />);
+    };
+
+    it("opens on the target graphic, followed by the workout", async () => {
+      const view = reachTarget();
+      fireEvent.press(view.getByLabelText("Share workout"));
+      expect(view.getByText("SAID 4. DID 4.")).toBeTruthy();
+      expect(view.getByText("6-WEEK STREAK")).toBeTruthy();
+      expect(view.getAllByLabelText(/preview:/).map((preview) => preview.props.accessibilityLabel)).toEqual([
+        "Weekly target image preview: Upper Body", "Workout image preview: Upper Body",
+      ]);
+      fireEvent(view.getAllByLabelText("BuiltMode")[0], "load");
+      fireEvent.press(view.getByText("SHARE IMAGE"));
+      await waitFor(() => expect(Share.share).toHaveBeenCalledWith({
+        message: expect.stringContaining("https://links.getbuiltmode.com/workout/session-1"),
+        url: "file:///workout-card.png",
+      }, expect.any(Object)));
+    });
+    it("offers all three images when there is also a photo", async () => {
+      const view = reachTarget();
+      fireEvent.press(view.getByText("TAKE PHOTO"));
+      await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
+      fireEvent.press(view.getByLabelText("Share workout"));
+      expect(view.getAllByLabelText(/preview:/)).toHaveLength(3);
+      // Only the photo version is ready, so sharing is enabled only on the last page.
+      fireEvent(view.getAllByLabelText("BuiltMode")[2], "load");
+      fireEvent(view.getByLabelText("Workout photo"), "load");
+      expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
+      // Far past the end, as when iOS bounces.
+      fireEvent.scroll(view.getByTestId("share-previews"), { nativeEvent: { contentOffset: { x: 5000, y: 0 } } });
+      expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: false })).toBeTruthy();
+    });
+    it("is left out in a practice week", () => {
+      const view = reachTarget(true);
+      fireEvent.press(view.getByLabelText("Share workout"));
+      expect(view.queryByText("SAID 4. DID 4.")).toBeNull();
+      expect(view.queryByTestId("share-previews")).toBeNull();
+    });
+  });
   it("shows only the graphic, without scrolling, when there is no photo", () => {
     prepareSharing();
     const view = render(<WorkoutComplete />);

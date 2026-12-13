@@ -85,6 +85,7 @@ const WorkoutComplete = () => {
             activeDays: completeWorkoutResponse.activeDaysThisWeek,
             targetDays: completeWorkoutResponse.weeklyTargetDays,
             streakWeeks: completeWorkoutResponse.streakWeeks,
+            weekId: completeWorkoutResponse.weekId,
           },
       username: user.username,
     });
