@@ -5,7 +5,7 @@ import ChangeMetricTypeSheet from "@/components/workout/ChangeMetricTypeSheet";
 
 test("the metric sheet offers only allowed metrics", () => {
   const select = jest.fn();
-  const view = render(<ChangeMetricTypeSheet visible exerciseName="Sled Push" currentMetricType="weight_distance"
+  const view = render(<ChangeMetricTypeSheet exerciseName="Sled Push" currentMetricType="weight_distance"
     allowedMetricTypes={["weight_distance", "distance", "duration"]} onClose={jest.fn()} onSelectMetricType={select} />);
 
   expect(view.getByText("Weight + Distance")).toBeTruthy();
@@ -17,7 +17,7 @@ test("the metric sheet offers only allowed metrics", () => {
 });
 
 test("the metric sheet still shows a current metric that is no longer allowed", () => {
-  const view = render(<ChangeMetricTypeSheet visible exerciseName="Bench Press" currentMetricType="distance"
+  const view = render(<ChangeMetricTypeSheet exerciseName="Bench Press" currentMetricType="distance"
     allowedMetricTypes={["weight_reps"]} onClose={jest.fn()} onSelectMetricType={jest.fn()} />);
   expect(view.getByText("Distance")).toBeTruthy();
   expect(view.getByText("Weight + Reps")).toBeTruthy();

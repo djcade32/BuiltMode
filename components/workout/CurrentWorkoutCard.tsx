@@ -567,14 +567,15 @@ const CurrentWorkoutCard = ({
         )}
       </View>
 
-      <ChangeMetricTypeSheet
-        visible={isMetricSheetVisible}
-        exerciseName={name}
-        currentMetricType={metricType}
-        allowedMetricTypes={allowedMetricTypes}
-        onClose={() => setIsMetricSheetVisible(false)}
-        onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
-      />
+      {isMetricSheetVisible && (
+        <ChangeMetricTypeSheet
+          exerciseName={name}
+          currentMetricType={metricType}
+          allowedMetricTypes={allowedMetricTypes}
+          onClose={() => setIsMetricSheetVisible(false)}
+          onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
+        />
+      )}
       {canChangeUnit && (
         <ChangeExerciseUnitSheet
           visible={isUnitSheetVisible}

@@ -345,14 +345,15 @@ const BuildExerciseItem = ({
           </MaybeTourTarget>
         )}
       </View>
-      <ChangeMetricTypeSheet
-        visible={isMetricSheetVisible}
-        exerciseName={name}
-        currentMetricType={metricType}
-        allowedMetricTypes={allowedMetricTypes}
-        onClose={() => setIsMetricSheetVisible(false)}
-        onSelectMetricType={handleChangeMetricType}
-      />
+      {isMetricSheetVisible && (
+        <ChangeMetricTypeSheet
+          exerciseName={name}
+          currentMetricType={metricType}
+          allowedMetricTypes={allowedMetricTypes}
+          onClose={() => setIsMetricSheetVisible(false)}
+          onSelectMetricType={handleChangeMetricType}
+        />
+      )}
       {canChangeUnit && (
         <ChangeExerciseUnitSheet
           visible={isUnitSheetVisible}
