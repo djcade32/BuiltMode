@@ -179,8 +179,9 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   );
 
   return (
-    // The sheet can't be closed while an image or text share is being prepared.
-    <AppBottomSheet ref={sheetRef} onClose={onClose} dismissible={!pending}>
+    // The sheet can't be closed while an image or text share is being prepared. Swiping
+    // through the previews would nudge the sheet, so only the handle swipes it down.
+    <AppBottomSheet ref={sheetRef} onClose={onClose} dismissible={!pending} swipeFromHandleOnly>
       {/* Scrolls only on small phones, where the preview and buttons don't fit. */}
       <BottomSheetScrollView contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom, 28) }]}
         showsVerticalScrollIndicator={false}>
