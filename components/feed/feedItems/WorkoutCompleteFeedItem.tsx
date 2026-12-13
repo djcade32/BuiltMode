@@ -357,12 +357,13 @@ const WorkoutCompleteFeedItem = ({ feedItem }: { feedItem: FeedItem }) => {
         authorUsername={resolvedActorUsername}
         onClose={() => setIsReportVisible(false)}
       />
-      <FeedItemRespectUsersSheet
-        visible={isRespectUsersSheetVisible}
-        feedItemId={feedItemId}
-        respectTotalCount={respectedInfo?.respectCount ?? 0}
-        onClose={() => setIsRespectUsersSheetVisible(false)}
-      />
+      {isRespectUsersSheetVisible && (
+        <FeedItemRespectUsersSheet
+          feedItemId={feedItemId}
+          respectTotalCount={respectedInfo?.respectCount ?? 0}
+          onClose={() => setIsRespectUsersSheetVisible(false)}
+        />
+      )}
     </View>
   );
 };

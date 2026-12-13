@@ -58,7 +58,7 @@ jest.mock("@/components/feed/FeedItemRespectUsersSheet", () => {
 
   return {
     __esModule: true,
-    default: ({ visible }: any) => (visible ? <View testID="respect-users-sheet" /> : null),
+    default: () => <View testID="respect-users-sheet" />,
   };
 });
 

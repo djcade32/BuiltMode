@@ -414,9 +414,8 @@ const WorkoutHistoryDetails = () => {
           handleSaveAsTemplate(name);
         }}
       />
-      {feedItemId && (
+      {feedItemId && isRespectUsersSheetVisible && (
         <FeedItemRespectUsersSheet
-          visible={isRespectUsersSheetVisible}
           feedItemId={feedItemId}
           respectTotalCount={respectedInfo?.respectCount ?? 0}
           onClose={() => setIsRespectUsersSheetVisible(false)}

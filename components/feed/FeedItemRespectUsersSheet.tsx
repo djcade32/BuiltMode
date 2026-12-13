@@ -4,18 +4,32 @@ import { useGetFeedItemRespectUsersInfinite } from "@/hooks/social/useGetFeedIte
 import { PublicProfile } from "@/packages/shared/src";
 import { getPublicProfile } from "@/services/user-service";
 import { FontAwesome6 } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
+import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from "react-native";
+import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import Avatar from "../ui/Avatar";
 
 type Props = {
-  visible: boolean;
   feedItemId: string;
   respectTotalCount: number;
   onClose: () => void;
 };
 
-const FeedItemRespectUsersSheet = ({ visible, respectTotalCount, feedItemId, onClose }: Props) => {
+/** Mount only while open, so the list is fetched only when someone looks at it. */
+const FeedItemRespectUsersSheet = ({ onClose, ...contentProps }: Props) => {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+
+  return (
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="62%">
+      <RespectUsersContent {...contentProps} onDone={() => sheetRef.current?.dismiss()} />
+    </AppBottomSheet>
+  );
+};
+
+type ContentProps = Omit<Props, "onClose"> & { onDone: () => void };
+
+const RespectUsersContent = ({ respectTotalCount, feedItemId, onDone }: ContentProps) => {
   const [respectUsers, setIsRespectUsers] = useState<PublicProfile[]>([]);
 
   const { data, error, isLoading, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, isFetching } =
@@ -54,115 +68,85 @@ const FeedItemRespectUsersSheet = ({ visible, respectTotalCount, feedItemId, onC
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-          <View style={styles.handle} />
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerSide} />
 
-          <View style={styles.header}>
-            <View style={styles.headerSide} />
-
-            <View style={styles.headerTitleContainer}>
-              <ThemedText style={styles.headerTitle}>RESPECT</ThemedText>
-              {!isLoading && !error ? (
-                <View style={styles.countBadge}>
-                  <ThemedText style={styles.countText}>{respectTotalCount}</ThemedText>
-                </View>
-              ) : null}
+        <View style={styles.headerTitleContainer}>
+          <ThemedText style={styles.headerTitle}>RESPECT</ThemedText>
+          {!isLoading && !error ? (
+            <View style={styles.countBadge}>
+              <ThemedText style={styles.countText}>{respectTotalCount}</ThemedText>
             </View>
+          ) : null}
+        </View>
 
-            <TouchableOpacity style={styles.headerSide} onPress={onClose} hitSlop={12}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-            </TouchableOpacity>
+        <TouchableOpacity style={styles.headerSide} onPress={onDone} hitSlop={12}>
+          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.privacyNote}>
+        <FontAwesome6 name="lock" size={10} color={Colors.icon} />
+        <ThemedText style={styles.privacyNoteText}>Only you can see who respected your post</ThemedText>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator color={Colors.accent.primary} />
+          <ThemedText style={styles.stateText}>Loading respect...</ThemedText>
+        </View>
+      ) : error ? (
+        <View style={styles.centerState}>
+          <View style={styles.stateIconContainer}>
+            <FontAwesome6 name="triangle-exclamation" size={18} color={Colors.error} />
           </View>
-
-          <View style={styles.privacyNote}>
-            <FontAwesome6 name="lock" size={10} color={Colors.icon} />
-            <ThemedText style={styles.privacyNoteText}>Only you can see who respected your post</ThemedText>
-          </View>
-
-          {isLoading ? (
-            <View style={styles.centerState}>
-              <ActivityIndicator color={Colors.accent.primary} />
-              <ThemedText style={styles.stateText}>Loading respect...</ThemedText>
-            </View>
-          ) : error ? (
+          <ThemedText style={styles.stateTitle}>Unable to load respect</ThemedText>
+          <ThemedText style={styles.stateText}>Check your connection and try again.</ThemedText>
+          <TouchableOpacity style={styles.retryButton} onPress={() => void refetch()} disabled={isFetching}>
+            {isFetching ? (
+              <ActivityIndicator size="small" color={Colors.background.primary} />
+            ) : (
+              <ThemedText style={styles.retryButtonText}>TRY AGAIN</ThemedText>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <BottomSheetFlatList
+          data={respectUsers}
+          keyExtractor={(item) => item.uid}
+          renderItem={renderUser}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.listContent, respectUsers.length === 0 && styles.emptyListContent]}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListEmptyComponent={
             <View style={styles.centerState}>
               <View style={styles.stateIconContainer}>
-                <FontAwesome6 name="triangle-exclamation" size={18} color={Colors.error} />
+                <FontAwesome6 name="hand-fist" size={18} color={Colors.icon} />
               </View>
-              <ThemedText style={styles.stateTitle}>Unable to load respect</ThemedText>
-              <ThemedText style={styles.stateText}>Check your connection and try again.</ThemedText>
-              <TouchableOpacity style={styles.retryButton} onPress={() => void refetch()} disabled={isFetching}>
-                {isFetching ? (
-                  <ActivityIndicator size="small" color={Colors.background.primary} />
-                ) : (
-                  <ThemedText style={styles.retryButtonText}>TRY AGAIN</ThemedText>
-                )}
-              </TouchableOpacity>
+              <ThemedText style={styles.stateTitle}>No respect yet</ThemedText>
+              <ThemedText style={styles.stateText}>People who respect this post will appear here.</ThemedText>
             </View>
-          ) : (
-            <FlatList
-              data={respectUsers}
-              keyExtractor={(item) => item.uid}
-              renderItem={renderUser}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={[styles.listContent, respectUsers.length === 0 && styles.emptyListContent]}
-              ItemSeparatorComponent={() => <View style={styles.separator} />}
-              ListEmptyComponent={
-                <View style={styles.centerState}>
-                  <View style={styles.stateIconContainer}>
-                    <FontAwesome6 name="hand-fist" size={18} color={Colors.icon} />
-                  </View>
-                  <ThemedText style={styles.stateTitle}>No respect yet</ThemedText>
-                  <ThemedText style={styles.stateText}>People who respect this post will appear here.</ThemedText>
-                </View>
-              }
-              onEndReachedThreshold={0.5}
-              onEndReached={() => {
-                if (hasNextPage && !isFetchingNextPage) {
-                  fetchNextPage();
-                }
-              }}
-            />
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+          }
+          onEndReachedThreshold={0.5}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) {
+              fetchNextPage();
+            }
+          }}
+        />
+      )}
+    </View>
   );
 };
 
 export default FeedItemRespectUsersSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
+  container: {
     flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheet: {
-    height: "62%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+    paddingTop: 6,
     paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     minHeight: 28,
