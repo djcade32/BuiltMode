@@ -876,13 +876,14 @@ const ActiveWorkout = () => {
             onClose={() => setRestExerciseId(null)}
           />
         )}
-        <AddExerciseSheet
-          visible={isAddExerciseSheetOpen}
-          onClose={() => {
-            setIsAddExerciseSheetOpen(false);
-          }}
-          onAdd={handleAddExercises}
-        />
+        {isAddExerciseSheetOpen && (
+          <AddExerciseSheet
+            onClose={() => {
+              setIsAddExerciseSheetOpen(false);
+            }}
+            onAdd={handleAddExercises}
+          />
+        )}
         {isWorkoutNoteSheetVisible && (
           <WorkoutNoteSheet
             workoutName={displayWorkoutName}

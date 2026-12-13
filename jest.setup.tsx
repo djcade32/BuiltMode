@@ -272,29 +272,29 @@ jest.mock("@/components/workout/AddExerciseSheet", () => {
   const React = require("react");
   const { View, Pressable, Text } = require("react-native");
 
-  return ({ visible, onAdd, onClose }: any) =>
-    visible ? (
-      <View>
-        <Pressable
-          onPress={() =>
-            onAdd([
-              {
-                id: "exercise-sheet-1",
-                name: "Sheet Exercise",
-                metricType: "weight_reps",
-                sets: [{ id: "set-1", weight: 100, reps: 10 }],
-              },
-            ])
-          }
-        >
-          <Text>SELECT_EXERCISE</Text>
-        </Pressable>
+  // Screens mount the sheet only while it is open.
+  return ({ onAdd, onClose }: any) => (
+    <View>
+      <Pressable
+        onPress={() =>
+          onAdd([
+            {
+              id: "exercise-sheet-1",
+              name: "Sheet Exercise",
+              metricType: "weight_reps",
+              sets: [{ id: "set-1", weight: 100, reps: 10 }],
+            },
+          ])
+        }
+      >
+        <Text>SELECT_EXERCISE</Text>
+      </Pressable>
 
-        <Pressable onPress={onClose}>
-          <Text>CLOSE_SHEET</Text>
-        </Pressable>
-      </View>
-    ) : null;
+      <Pressable onPress={onClose}>
+        <Text>CLOSE_SHEET</Text>
+      </Pressable>
+    </View>
+  );
 });
 
 jest.mock("@/components/workout/BuildExerciseItem", () => {

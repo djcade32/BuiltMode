@@ -7,21 +7,12 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { Exercise, ExerciseMetricType, ExerciseType, getDefaultUnits, toCustomExerciseId } from "@builtmode/shared";
 import { Entypo, MaterialIcons } from "@expo/vector-icons";
+import { BottomSheetScrollView, BottomSheetSectionList } from "@gorhom/bottom-sheet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
 import { v4 as uuidv4 } from "uuid";
 import { ThemedView } from "../themed-view";
+import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import Input from "../ui/Input";
 import ThemedButton from "../ui/ThemedButton";
 
@@ -48,19 +39,45 @@ const getOptionKey = (option: ExerciseOption) =>
   JSON.stringify([option.type, option.metricType, option.name.trim().replace(/\s+/g, " ").toLowerCase()]);
 
 type Props = {
-  visible: boolean;
+  /** Called once the sheet has finished closing, after an add or a cancel. */
   onClose: () => void;
   onAdd: (exercises: Exercise[]) => void;
 };
 
-const AddExerciseSheet = (props: Props) => {
+/** Mount only while open, so each opening starts with an empty search and selection. */
+const AddExerciseSheet = ({ onClose, onAdd }: Props) => {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
   const uid = useUserStore((state) => state.user?.uid) ?? "";
-  // Each opening and account gets fresh form state and its own pending-save lifetime.
-  return <AddExerciseSheetContent key={`${uid}:${props.visible}`} {...props} uid={uid} />;
+  // Stays open while a new exercise saves, so a swipe can't close it just before the
+  // save adds the exercise anyway.
+  const [isSaving, setIsSaving] = useState(false);
+
+  return (
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="78%" dismissible={!isSaving}>
+      {/* A new account gets fresh form state and its own pending-save lifetime. */}
+      <AddExerciseSheetContent
+        key={uid}
+        uid={uid}
+        onAdd={onAdd}
+        onSavingChange={setIsSaving}
+        onDone={() => sheetRef.current?.dismiss()}
+      />
+    </AppBottomSheet>
+  );
 };
 
-const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid: string }) => {
-  const { exercises: savedExercises, isLoading, error, refetch, save } = useCustomExercises(uid, visible);
+type ContentProps = Pick<Props, "onAdd"> & {
+  uid: string;
+  onSavingChange: (isSaving: boolean) => void;
+  onDone: () => void;
+};
+
+/**
+ * The search text, selection and new-exercise form live here, inside the sheet, so the
+ * inputs get each keystroke in the same render. See "Controlled inputs" in AppBottomSheet.
+ */
+const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: ContentProps) => {
+  const { exercises: savedExercises, isLoading, error, refetch, save } = useCustomExercises(uid, true);
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const sessionRef = useRef(0);
@@ -74,6 +91,7 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
   const isClosingRef = useRef(false);
 
   useEffect(() => () => { sessionRef.current += 1; }, []);
+  useEffect(() => { onSavingChange(isSaving); }, [isSaving, onSavingChange]);
 
   const filteredExerciseGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -93,16 +111,12 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
     }).filter((section) => section.data.length > 0);
   }, [query, savedExercises]);
 
+  // The sheet keeps showing this content while it slides away, so ignore typing and any
+  // save that finishes from here on. Unmounting then clears the form.
   const handleClose = () => {
     sessionRef.current += 1;
     isClosingRef.current = true;
-    setQuery("");
-    setSelectedOptions([]);
-    setNewExerciseInput("");
-    setNewExerciseWorkoutType(SECTION_TITLES[0]);
-    setNewExerciseMetric(METRICS[0]);
-    setShowAddExerciseView(false);
-    onClose();
+    onDone();
   };
 
   const buildExerciseObject = (item: ExerciseOption) => {
@@ -200,260 +214,231 @@ const AddExerciseSheetContent = ({ visible, onClose, onAdd, uid }: Props & { uid
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={handleClose}
-    >
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <Pressable style={styles.backdrop} onPress={handleClose}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.handle} />
-            {showAddExerciseView ? (
-              <View style={{ flex: 1 }}>
-                <View style={styles.newExerciseHeader}>
-                  <TouchableOpacity
-                    disabled={isSaving}
-                    onPress={() => {
-                      setShowAddExerciseView(false);
-                      setNewExerciseWorkoutType(SECTION_TITLES[0]);
-                      setNewExerciseMetric(METRICS[0]);
-                      setNewExerciseInput("");
-                    }}
-                    style={{ position: "absolute", zIndex: 100 }}
-                  >
-                    <MaterialIcons name="keyboard-arrow-left" size={24} color={Colors.icon} />
-                  </TouchableOpacity>
+    <View style={styles.container}>
+      {showAddExerciseView ? (
+        <View style={{ flex: 1 }}>
+          <View style={styles.newExerciseHeader}>
+            <TouchableOpacity
+              disabled={isSaving}
+              onPress={() => {
+                setShowAddExerciseView(false);
+                setNewExerciseWorkoutType(SECTION_TITLES[0]);
+                setNewExerciseMetric(METRICS[0]);
+                setNewExerciseInput("");
+              }}
+              style={{ position: "absolute", zIndex: 100 }}
+            >
+              <MaterialIcons name="keyboard-arrow-left" size={24} color={Colors.icon} />
+            </TouchableOpacity>
 
-                  <ThemedText type="defaultSemiBold" style={{ textAlign: "center" }}>
-                    NEW EXERCISE
-                  </ThemedText>
-                </View>
+            <ThemedText type="defaultSemiBold" style={{ textAlign: "center" }}>
+              NEW EXERCISE
+            </ThemedText>
+          </View>
 
-                <View>
-                  <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE NAME</ThemedText>
-                  <Input
-                    maxLength={100}
-                    editable={!isSaving}
-                    autoCapitalize="words"
-                    placeholder="e.g., Cable Tricep Pushdowns"
-                    placeholderTextColor={Colors.icon}
-                    value={newExerciseInput}
-                    onChangeText={(text) => {
-                      if (isClosingRef.current) return;
-                      setNewExerciseInput(text);
-                    }}
-                    containerStyle={{
-                      marginBottom: 16,
-                    }}
-                  />
-                </View>
-                <ScrollView
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={{ paddingBottom: 24 }}
-                >
-                  <View>
-                    <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE TYPE</ThemedText>
-                    {SECTION_TITLES.map((title) => (
-                      <Pressable
-                        key={title}
-                        style={[
-                          styles.row,
-                          {
-                            justifyContent: "center",
-                            borderColor:
-                              newExerciseWorkoutType === title ? Colors.accent.primary : Colors.cardBorder,
-                          },
-                        ]}
-                        disabled={isSaving}
-                        onPress={() => setNewExerciseWorkoutType(title)}
-                      >
-                        <ThemedText style={{ fontFamily: Typography.family.primary.bold }}>
-                          {firstLetterToUpperCase(title)}
-                        </ThemedText>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <View style={{ marginTop: 16 }}>
-                    <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE METRICS</ThemedText>
-                    {METRICS.map((metric) => (
-                      <Pressable
-                        key={metric}
-                        style={[
-                          styles.row,
-                          {
-                            justifyContent: "center",
-                            borderColor: newExerciseMetric === metric ? Colors.accent.primary : Colors.cardBorder,
-                          },
-                        ]}
-                        disabled={isSaving}
-                        onPress={() => setNewExerciseMetric(metric)}
-                      >
-                        <ThemedText style={{ fontFamily: Typography.family.primary.bold }}>{metric}</ThemedText>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <View style={{ marginTop: 20 }}>
-                    <ThemedButton
-                      title="SAVE & ADD EXERCISE"
-                      disabled={isSaving}
-                      isLoading={isSaving}
-                      onPress={handleCreate}
-                    />
-                  </View>
-                </ScrollView>
-              </View>
-            ) : (
-              <>
-                <View style={styles.header}>
-                  <TouchableOpacity style={{ width: 50 }} onPress={() => setShowAddExerciseView(true)}>
-                    <Entypo name="plus" size={20} color={Colors.accent.primary} />
-                  </TouchableOpacity>
-
-                  <ThemedText type="defaultSemiBold">ADD EXERCISE</ThemedText>
-                  <TouchableOpacity onPress={handleClose} style={{ width: 50 }}>
-                    <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-                  </TouchableOpacity>
-                </View>
-
-                <Input
-                  autoCapitalize="words"
-                  placeholder="Search exercises"
-                  placeholderTextColor={Colors.icon}
-                  value={query}
-                  onChangeText={(text) => {
-                    if (isClosingRef.current) return;
-                    setQuery(text);
-                  }}
-                  containerStyle={{
-                    marginBottom: 16,
-                  }}
-                  preIcon={{
-                    familyIcon: MaterialIcons,
-                    name: "search",
-                  }}
-                />
-
-                {isLoading ? <ThemedText style={{ color: Colors.icon }}>Loading saved exercises…</ThemedText> : null}
-                {error ? (
-                  <TouchableOpacity accessibilityRole="button" onPress={() => { void refetch(); }}>
-                    <ThemedText style={{ color: Colors.error }}>Saved exercises couldn’t load. Tap to retry.</ThemedText>
-                  </TouchableOpacity>
-                ) : null}
-                <SectionList
-                  showsVerticalScrollIndicator={false}
-                  sections={filteredExerciseGroups}
-                  keyExtractor={getOptionKey}
-                  renderSectionHeader={({ section }) => (
-                    <ThemedView style={{ marginBottom: 5, paddingTop: 15 }}>
-                      <ThemedText style={styles.exerciseSectionSubtitle}>{section.title}</ThemedText>
-                    </ThemedView>
-                  )}
-                  renderItem={({ item }) => {
-                    const isSelected = selectedKeys.has(getOptionKey(item));
-                    return (
-                      <TouchableOpacity
-                        style={[styles.row, isSelected && styles.selectedRow]}
-                        onPress={() => handleToggleOption(item)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: isSelected }}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <ThemedText>{item.name}</ThemedText>
-                          {item.isSaved ? (
-                            <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-                              {`Saved • ${METRIC_LABELS[item.metricType] ?? firstLetterToUpperCase(item.metricType)}`}
-                            </ThemedText>
-                          ) : null}
-                        </View>
-                        <MaterialIcons
-                          name={isSelected ? "check-circle" : "radio-button-unchecked"}
-                          size={22}
-                          color={isSelected ? Colors.accent.primary : Colors.icon}
-                        />
-                      </TouchableOpacity>
-                    );
-                  }}
-                  contentContainerStyle={[
+          <View>
+            <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE NAME</ThemedText>
+            <Input
+              inBottomSheet
+              maxLength={100}
+              editable={!isSaving}
+              autoCapitalize="words"
+              placeholder="e.g., Cable Tricep Pushdowns"
+              placeholderTextColor={Colors.icon}
+              value={newExerciseInput}
+              onChangeText={(text) => {
+                if (isClosingRef.current) return;
+                setNewExerciseInput(text);
+              }}
+              containerStyle={{
+                marginBottom: 16,
+              }}
+            />
+          </View>
+          <BottomSheetScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 24 }}
+          >
+            <View>
+              <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE TYPE</ThemedText>
+              {SECTION_TITLES.map((title) => (
+                <Pressable
+                  key={title}
+                  style={[
+                    styles.row,
                     {
-                      paddingBottom: 24,
+                      justifyContent: "center",
+                      borderColor:
+                        newExerciseWorkoutType === title ? Colors.accent.primary : Colors.cardBorder,
                     },
                   ]}
-                  keyboardShouldPersistTaps="handled"
-                  // An inline component function would remount the button on
-                  // each active-workout timer update, interrupting presses.
-                  ListEmptyComponent={(
-                    <View
-                      style={{
-                        justifyContent: "center",
-                        alignItems: "center",
-                        gap: 10,
-                      }}
-                    >
-                      <ThemedText style={{ color: Colors.icon }}>Exercise not listed</ThemedText>
-                      <ThemedButton
-                        title="CREATE EXERCISE"
-                        onPress={() => {
-                          setNewExerciseInput(query);
-                          setShowAddExerciseView(true);
-                          setQuery("");
-                        }}
-                      />
-                    </View>
-                  )}
-                />
+                  disabled={isSaving}
+                  onPress={() => setNewExerciseWorkoutType(title)}
+                >
+                  <ThemedText style={{ fontFamily: Typography.family.primary.bold }}>
+                    {firstLetterToUpperCase(title)}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ marginTop: 16 }}>
+              <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE METRICS</ThemedText>
+              {METRICS.map((metric) => (
+                <Pressable
+                  key={metric}
+                  style={[
+                    styles.row,
+                    {
+                      justifyContent: "center",
+                      borderColor: newExerciseMetric === metric ? Colors.accent.primary : Colors.cardBorder,
+                    },
+                  ]}
+                  disabled={isSaving}
+                  onPress={() => setNewExerciseMetric(metric)}
+                >
+                  <ThemedText style={{ fontFamily: Typography.family.primary.bold }}>{metric}</ThemedText>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ marginTop: 20 }}>
+              <ThemedButton
+                title="SAVE & ADD EXERCISE"
+                disabled={isSaving}
+                isLoading={isSaving}
+                onPress={handleCreate}
+              />
+            </View>
+          </BottomSheetScrollView>
+        </View>
+      ) : (
+        <>
+          <View style={styles.header}>
+            <TouchableOpacity style={{ width: 50 }} onPress={() => setShowAddExerciseView(true)}>
+              <Entypo name="plus" size={20} color={Colors.accent.primary} />
+            </TouchableOpacity>
 
-                {selectedCount > 0 && (
-                  <View style={styles.selectionFooter}>
-                    <View style={styles.selectionSummary}>
-                      <ThemedText style={styles.selectedCountText}>{selectedCount} selected</ThemedText>
-                      <TouchableOpacity onPress={() => setSelectedOptions([])} accessibilityRole="button">
-                        <ThemedText style={styles.clearText}>Clear</ThemedText>
-                      </TouchableOpacity>
-                    </View>
-                    <ThemedButton
-                      title={`ADD ${selectedCount} ${selectedCount === 1 ? "EXERCISE" : "EXERCISES"}`}
-                      onPress={() => handleAdd()}
-                    />
-                  </View>
-                )}
-              </>
+            <ThemedText type="defaultSemiBold">ADD EXERCISE</ThemedText>
+            <TouchableOpacity onPress={handleClose} style={{ width: 50 }}>
+              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+            </TouchableOpacity>
+          </View>
+
+          <Input
+            inBottomSheet
+            autoCapitalize="words"
+            placeholder="Search exercises"
+            placeholderTextColor={Colors.icon}
+            value={query}
+            onChangeText={(text) => {
+              if (isClosingRef.current) return;
+              setQuery(text);
+            }}
+            containerStyle={{
+              marginBottom: 16,
+            }}
+            preIcon={{
+              familyIcon: MaterialIcons,
+              name: "search",
+            }}
+          />
+
+          {isLoading ? <ThemedText style={{ color: Colors.icon }}>Loading saved exercises…</ThemedText> : null}
+          {error ? (
+            <TouchableOpacity accessibilityRole="button" onPress={() => { void refetch(); }}>
+              <ThemedText style={{ color: Colors.error }}>Saved exercises couldn’t load. Tap to retry.</ThemedText>
+            </TouchableOpacity>
+          ) : null}
+          <BottomSheetSectionList
+            showsVerticalScrollIndicator={false}
+            sections={filteredExerciseGroups}
+            keyExtractor={getOptionKey}
+            renderSectionHeader={({ section }) => (
+              <ThemedView style={{ marginBottom: 5, paddingTop: 15 }}>
+                <ThemedText style={styles.exerciseSectionSubtitle}>{section.title}</ThemedText>
+              </ThemedView>
             )}
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+            renderItem={({ item }) => {
+              const isSelected = selectedKeys.has(getOptionKey(item));
+              return (
+                <TouchableOpacity
+                  style={[styles.row, isSelected && styles.selectedRow]}
+                  onPress={() => handleToggleOption(item)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSelected }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <ThemedText>{item.name}</ThemedText>
+                    {item.isSaved ? (
+                      <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
+                        {`Saved • ${METRIC_LABELS[item.metricType] ?? firstLetterToUpperCase(item.metricType)}`}
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                  <MaterialIcons
+                    name={isSelected ? "check-circle" : "radio-button-unchecked"}
+                    size={22}
+                    color={isSelected ? Colors.accent.primary : Colors.icon}
+                  />
+                </TouchableOpacity>
+              );
+            }}
+            contentContainerStyle={[
+              {
+                paddingBottom: 24,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            // An inline component function would remount the button on
+            // each active-workout timer update, interrupting presses.
+            ListEmptyComponent={(
+              <View
+                style={{
+                  justifyContent: "center",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
+                <ThemedText style={{ color: Colors.icon }}>Exercise not listed</ThemedText>
+                <ThemedButton
+                  title="CREATE EXERCISE"
+                  onPress={() => {
+                    setNewExerciseInput(query);
+                    setShowAddExerciseView(true);
+                    setQuery("");
+                  }}
+                />
+              </View>
+            )}
+          />
+
+          {selectedCount > 0 && (
+            <View style={styles.selectionFooter}>
+              <View style={styles.selectionSummary}>
+                <ThemedText style={styles.selectedCountText}>{selectedCount} selected</ThemedText>
+                <TouchableOpacity onPress={() => setSelectedOptions([])} accessibilityRole="button">
+                  <ThemedText style={styles.clearText}>Clear</ThemedText>
+                </TouchableOpacity>
+              </View>
+              <ThemedButton
+                title={`ADD ${selectedCount} ${selectedCount === 1 ? "EXERCISE" : "EXERCISES"}`}
+                onPress={() => handleAdd()}
+              />
+            </View>
+          )}
+        </>
+      )}
+    </View>
   );
 };
 
 export default AddExerciseSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
+  container: {
     flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheet: {
-    height: "78%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+    paddingTop: 6,
     paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     flexDirection: "row",
