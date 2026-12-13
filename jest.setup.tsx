@@ -84,6 +84,21 @@ jest.mock("uuid", () => ({
   v4: jest.fn(() => "mock-uuid"),
 }));
 
+// Bottom sheets render their content straight away. The library's mock never calls
+// onDismiss, so make dismiss() close the sheet the way the real one does.
+jest.mock("@gorhom/bottom-sheet", () => {
+  const mock = jest.requireActual("@gorhom/bottom-sheet/mock");
+
+  class BottomSheetModal extends mock.BottomSheetModal {
+    dismiss() {
+      super.dismiss();
+      this.props.onDismiss?.();
+    }
+  }
+
+  return { ...mock, BottomSheetModal };
+});
+
 // ======================
 // Popup Menu (fixes your error)
 // ======================

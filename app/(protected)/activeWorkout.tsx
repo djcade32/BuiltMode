@@ -1,4 +1,5 @@
 import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import RestTimerSheet from "@/components/workout/RestTimerSheet";
 import { configureRestTimer } from "@/lib/utils/restTimer";
@@ -905,10 +906,13 @@ const ActiveWorkout = () => {
   );
 };
 
-// Active Workout is a native full-screen modal, so it needs its own tour overlay.
+// Active Workout is a native full-screen modal, so it needs its own tour overlay and
+// its own bottom sheet provider. Sheets from the app root would open behind it on iOS.
 const ActiveWorkoutScreen = () => (
   <ModalScreenTourProvider>
-    <ActiveWorkout />
+    <BottomSheetModalProvider>
+      <ActiveWorkout />
+    </BottomSheetModalProvider>
   </ModalScreenTourProvider>
 );
 
