@@ -3,7 +3,7 @@ import { subscribeToNotificationOpens, handleInitialNotification } from "@/servi
 import { onNotificationOpenedApp, getInitialNotification } from "@react-native-firebase/messaging";
 import { useNotificationPreferencesStore } from "@/stores/notification-preferences-store";
 import Toast from "react-native-toast-message";
-import { registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification, scheduleWorkoutTimerNotification, ensureTimerNotificationChannel } from "@/services/notification-service";
+import { openInboxNotification, registerPushToken, requestNotificationPermission, subscribeToPushTokenRefresh, disableNotifications, areNotificationsEnabled, subscribeToForegroundNotifications, scheduleDurationTimerExpiredNotification, scheduleWorkoutTimerNotification, ensureTimerNotificationChannel } from "@/services/notification-service";
 import * as Notifications from "expo-notifications";
 import { getAuth } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -244,6 +244,19 @@ test.each([
   subscribeToNotificationOpens();
   (onNotificationOpenedApp as jest.Mock).mock.calls[0][1]({ data: { ...data, targetUid: "alice", screen: "friendsList" } });
   expect(router.push).toHaveBeenCalledWith("/(protected)/(tabs)/(feed)/friendsList");
+});
+
+test("an inbox friend request opens the sender, like a lock screen tap", () => {
+  openInboxNotification({ type: "friend_request", fromUid: "sender", recipientUid: "alice" });
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: "sender" },
+  });
+});
+
+test("an inbox milestone opens every time, even after its push was already handled", () => {
+  usePendingMilestoneNotificationStore.setState({ pending: null, handled: ["alice:mode_score_90"], isHydrated: true });
+  openInboxNotification({ type: "milestone_achieved", recipientUid: "alice", milestoneId: "mode_score_90" });
+  expect(router.push).toHaveBeenCalledWith("/(protected)/(tabs)/(profile)/milestoneHistory");
 });
 
 test("tapping the weekly plan reminder opens Settings for the correct account", () => {

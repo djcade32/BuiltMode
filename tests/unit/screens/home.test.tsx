@@ -10,6 +10,10 @@ jest.mock("@/components/home/MilestoneAnnouncement", () => function MockMileston
   const { Text } = require("react-native");
   return <Text>Milestone announcement</Text>;
 });
+jest.mock("@/components/home/NotificationsButton", () => function MockNotificationsButton({ uid }: { uid: string }) {
+  const { Text } = require("react-native");
+  return <Text>Notifications for {uid}</Text>;
+});
 const mockPush = jest.fn();
 const mockSetInitialWorkout = jest.fn();
 const mockRefetchActivity = jest.fn().mockResolvedValue(undefined);
@@ -429,6 +433,7 @@ describe("HomeScreen", () => {
 
     render(<HomeScreen />);
 
+    expect(screen.getByText("Notifications for user-123")).toBeTruthy();
     expect(screen.getByText("MODE SCORE")).toBeTruthy();
     expect(screen.getByText("72")).toBeTruthy();
     expect(screen.getByTestId("mode-score-diff")).toHaveTextContent("arrow-down -6 This Week");
