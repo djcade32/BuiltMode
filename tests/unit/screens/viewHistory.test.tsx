@@ -72,7 +72,7 @@ jest.mock("@/components/workout/workoutHistory/WorkoutHistoryCard", () => {
   ); };
 });
 
-jest.mock("@/components/workout/workoutHistory/WorkoutHistoryMonthJumpModal", () => {
+jest.mock("@/components/workout/workoutHistory/WorkoutHistoryMonthJumpSheet", () => {
   const React = require("react");
   const { View, Text } = require("react-native");
 

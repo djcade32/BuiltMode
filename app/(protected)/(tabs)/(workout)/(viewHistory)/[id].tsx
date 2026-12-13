@@ -1,7 +1,7 @@
 import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
 import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHistoryCard";
-import WorkoutHistoryMonthJumpModal from "@/components/workout/workoutHistory/WorkoutHistoryMonthJumpModal";
+import WorkoutHistoryMonthJumpSheet from "@/components/workout/workoutHistory/WorkoutHistoryMonthJumpSheet";
 import WorkoutHistorySectionHeader from "@/components/workout/workoutHistory/WorkoutHistorySectionHeader";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
@@ -31,13 +31,13 @@ const WorkoutHistory = ({ id }: { id: string }) => {
   const { returnTo } = useLocalSearchParams<{ returnTo?: RelativePathString }>();
 
   const [query, setQuery] = useState("");
-  const [isMonthJumpModalVisible, setIsMonthJumpModalVisible] = useState(false);
+  const [isMonthJumpSheetVisible, setIsMonthJumpSheetVisible] = useState(false);
 
   const sectionListRef = useRef<SectionList<Workout, WorkoutHistorySection>>(null);
 
   const history = useUserWorkoutsInfinite(id, 20);
   const { data, error, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = history;
-  const monthJump = useWorkoutHistoryMonthJump(id, isMonthJumpModalVisible, history);
+  const monthJump = useWorkoutHistoryMonthJump(id, isMonthJumpSheetVisible, history);
   const [pendingMonth, setPendingMonth] = useState<string | null>(null);
   const scrollTarget = useRef<{ sectionIndex: number; attempts: number } | null>(null);
   const scrollRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,11 +82,11 @@ const WorkoutHistory = ({ id }: { id: string }) => {
     }));
   }, [filteredWorkouts]);
 
-  const handleOpenMonthJumpModal = () => {
+  const handleOpenMonthJumpSheet = () => {
     Keyboard.dismiss();
     cancelScroll();
     setPendingMonth(null);
-    setIsMonthJumpModalVisible(true);
+    setIsMonthJumpSheetVisible(true);
   };
 
   const scrollToTarget = useCallback(() => {
@@ -123,13 +123,13 @@ const WorkoutHistory = ({ id }: { id: string }) => {
 
   const closeMonthJump = () => {
     monthJump.cancel();
-    setIsMonthJumpModalVisible(false);
+    setIsMonthJumpSheetVisible(false);
   };
 
   const handleJumpToMonth = async (month: string) => {
     if (await monthJump.jumpToMonth(month)) {
       setQuery("");
-      setIsMonthJumpModalVisible(false);
+      setIsMonthJumpSheetVisible(false);
       setPendingMonth(month);
     }
   };
@@ -180,7 +180,7 @@ const WorkoutHistory = ({ id }: { id: string }) => {
               }}
             />
 
-            <TouchableOpacity onPress={handleOpenMonthJumpModal} style={styles.jumpToDateButton}>
+            <TouchableOpacity onPress={handleOpenMonthJumpSheet} style={styles.jumpToDateButton}>
               <MaterialIcons name="calendar-today" size={14} color={Colors.icon} />
               <ThemedText style={styles.datePickerText}>Jump to Month</ThemedText>
             </TouchableOpacity>
@@ -206,7 +206,7 @@ const WorkoutHistory = ({ id }: { id: string }) => {
               onScrollBeginDrag={() => { cancelScroll(); setPendingMonth(null); }}
               onEndReachedThreshold={0.5}
               onEndReached={() => {
-                if (hasNextPage && !isFetchingNextPage && !isMonthJumpModalVisible) {
+                if (hasNextPage && !isFetchingNextPage && !isMonthJumpSheetVisible) {
                   fetchNextPage();
                 }
               }}
@@ -240,8 +240,8 @@ const WorkoutHistory = ({ id }: { id: string }) => {
             />
           )}
 
-          {isMonthJumpModalVisible && (
-            <WorkoutHistoryMonthJumpModal
+          {isMonthJumpSheetVisible && (
+            <WorkoutHistoryMonthJumpSheet
               months={monthJump.monthsQuery.isError ? [] : monthJump.monthsQuery.data ?? []}
               isLoading={monthJump.monthsQuery.isPending}
               error={monthJump.monthsQuery.isError ? "Unable to load workout months." : monthJump.jumpError}

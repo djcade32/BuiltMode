@@ -20,7 +20,7 @@ type Props = {
 };
 
 /** Mount only while open, so each opening starts from the newest month. */
-export default function WorkoutHistoryMonthJumpModal({
+export default function WorkoutHistoryMonthJumpSheet({
   months, isLoading, error, isJumping, pagesLoaded, onClose, onRetry, onSelectMonth,
 }: Props) {
   const insets = useSafeAreaInsets();
