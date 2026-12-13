@@ -4,7 +4,7 @@ import {
   BottomSheetModal,
 } from "@gorhom/bottom-sheet";
 import { ReactNode, Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
-import { BackHandler, StyleSheet, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "@/constants/theme";
@@ -88,10 +88,27 @@ export default function AppBottomSheet({
     return () => subscription.remove();
   }, [dismissible]);
 
+  // Close the keyboard as soon as the sheet starts closing, while its text input still
+  // exists. On Android, removing a focused input hands focus to the next input on the
+  // screen (such as a set's field), which keeps the keyboard open.
+  const handleAnimate = useCallback((_fromIndex: number, toIndex: number) => {
+    if (toIndex === -1) Keyboard.dismiss();
+  }, []);
+
+  // The backdrop closes the sheet through dismiss(), like the buttons and Android back.
+  // The library's own backdrop close can be undone when the keyboard closes at the same time.
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.55}
-        pressBehavior={dismissible ? "close" : "none"} />
+      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.55} pressBehavior="none">
+        {dismissible && (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => sheetRef.current?.dismiss()}
+            accessibilityRole="button"
+            accessibilityLabel="Close sheet"
+          />
+        )}
+      </BottomSheetBackdrop>
     ),
     [dismissible],
   );
@@ -100,6 +117,7 @@ export default function AppBottomSheet({
     <BottomSheetModal
       ref={sheetRef}
       onDismiss={onClose}
+      onAnimate={handleAnimate}
       snapPoints={snapPoints}
       enableDynamicSizing={!fixedHeight}
       enableContentPanningGesture={!swipeFromHandleOnly}
