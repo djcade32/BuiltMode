@@ -44,6 +44,9 @@ const MAX_HEIGHT_RATIO = 0.85;
  *
  * Put scrollable content in `BottomSheetScrollView` so the sheet sizes to fit it.
  *
+ * Text inputs: use `Input` with `inBottomSheet` (or `BottomSheetTextInput`) so the sheet
+ * moves above the keyboard. A plain TextInput is hidden behind it.
+ *
  * Controlled inputs: the content is drawn through a portal, which passes it new props one
  * render late. A Picker or TextInput whose value is state in the component that renders
  * this sheet will briefly snap back to the old value. Keep that state in a component
@@ -87,6 +90,11 @@ export default function AppBottomSheet({
       enableDynamicSizing={!fixedHeight}
       enableContentPanningGesture={!swipeFromHandleOnly}
       enablePanDownToClose={dismissible}
+      // Only applies while a BottomSheetTextInput (Input with inBottomSheet) is focused:
+      // the sheet rises above the keyboard and drops back when it closes.
+      keyboardBlurBehavior="restore"
+      // Matches android:windowSoftInputMode in AndroidManifest.xml.
+      android_keyboardInputMode="adjustResize"
       maxDynamicContentSize={height * MAX_HEIGHT_RATIO}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}

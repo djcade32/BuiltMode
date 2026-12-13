@@ -1,4 +1,5 @@
 import { Border, Colors, Typography } from "@/constants/theme";
+import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import React, { useRef, useState } from "react";
 import {
   Pressable,
@@ -18,6 +19,8 @@ type props = TextInputProps & {
   preTextStyle?: TextStyle;
   postText?: string;
   postTextStyle?: TextStyle;
+  /** Set when the input is inside an AppBottomSheet, so the sheet moves above the keyboard. */
+  inBottomSheet?: boolean;
 };
 
 const Input = ({
@@ -28,12 +31,15 @@ const Input = ({
   preTextStyle,
   postText,
   postTextStyle,
+  inBottomSheet = false,
   style,
   onBlur,
   onFocus,
   ...rest
 }: props) => {
   const textInputRef = useRef<TextInput>(null);
+  // BottomSheetTextInput renders a TextInput and forwards the ref to it; only its ref type differs.
+  const TextInputComponent = (inBottomSheet ? BottomSheetTextInput : TextInput) as typeof TextInput;
   const [isFocused, setIsFocused] = useState<boolean>(false);
 
   const renderIcon = (familyIcon: any, name: string) => {
@@ -70,7 +76,7 @@ const Input = ({
       ]}
     >
       {preIconComponent}
-      <TextInput
+      <TextInputComponent
         maxFontSizeMultiplier={Typography.maxFontScale.default}
         {...rest}
         ref={textInputRef}

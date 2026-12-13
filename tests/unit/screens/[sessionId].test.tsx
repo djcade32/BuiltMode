@@ -148,9 +148,7 @@ jest.mock("@/components/workout/WorkoutNameSheet", () => {
   const React = require("react");
   const { View, Text, TouchableOpacity } = require("react-native");
 
-  const MockWorkoutNameSheet = ({ visible, onSave, onClose }: any) => {
-    if (!visible) return null;
-
+  const MockWorkoutNameSheet = ({ onSave, onClose }: any) => {
     return (
       <View>
         <Text>Workout Name Sheet</Text>

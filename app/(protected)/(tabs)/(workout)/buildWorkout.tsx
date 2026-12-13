@@ -788,17 +788,18 @@ const BuildWorkout = () => {
               onAdd={handleAddExercises}
             />
 
-            <WorkoutNameSheet
-              visible={isWorkoutNameSheetVisible}
-              initialValue={workoutName}
-              onClose={() => {
-                setIsWorkoutNameSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(name) => {
-                setWorkoutName(name);
-              }}
-            />
+            {isWorkoutNameSheetVisible && (
+              <WorkoutNameSheet
+                initialValue={workoutName}
+                onClose={() => {
+                  setIsWorkoutNameSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(name) => {
+                  setWorkoutName(name);
+                }}
+              />
+            )}
 
             <WorkoutNoteSheet
               visible={isWorkoutNoteSheetVisible}
