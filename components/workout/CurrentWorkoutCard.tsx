@@ -576,9 +576,8 @@ const CurrentWorkoutCard = ({
           onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
         />
       )}
-      {canChangeUnit && (
+      {canChangeUnit && isUnitSheetVisible && (
         <ChangeExerciseUnitSheet
-          visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
           currentDistanceUnit={exercise.distanceUnit}

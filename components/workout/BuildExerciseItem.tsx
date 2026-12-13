@@ -354,9 +354,8 @@ const BuildExerciseItem = ({
           onSelectMetricType={handleChangeMetricType}
         />
       )}
-      {canChangeUnit && (
+      {canChangeUnit && isUnitSheetVisible && (
         <ChangeExerciseUnitSheet
-          visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
           currentDistanceUnit={exercise.distanceUnit}

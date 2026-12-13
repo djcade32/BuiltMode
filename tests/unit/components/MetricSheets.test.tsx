@@ -26,7 +26,7 @@ test("the metric sheet still shows a current metric that is no longer allowed", 
 
 test("the unit sheet shows weight and distance sections for weight + distance", () => {
   const select = jest.fn();
-  const view = render(<ChangeExerciseUnitSheet visible exerciseName="Sled Push" metricType="weight_distance"
+  const view = render(<ChangeExerciseUnitSheet exerciseName="Sled Push" metricType="weight_distance"
     currentUnit="lbs" currentDistanceUnit="yd" onClose={jest.fn()} onSelectUnit={select} />);
 
   expect(view.getByText("WEIGHT")).toBeTruthy();
@@ -37,7 +37,7 @@ test("the unit sheet shows weight and distance sections for weight + distance", 
 });
 
 test("the unit sheet has no section titles for single-unit metrics", () => {
-  const view = render(<ChangeExerciseUnitSheet visible exerciseName="Bench Press" metricType="weight_reps"
+  const view = render(<ChangeExerciseUnitSheet exerciseName="Bench Press" metricType="weight_reps"
     currentUnit="lbs" onClose={jest.fn()} onSelectUnit={jest.fn()} />);
   expect(view.queryByText("WEIGHT")).toBeNull();
   expect(view.queryByText("Meters")).toBeNull();
