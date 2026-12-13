@@ -381,6 +381,8 @@ export { changeUsersHomeTimezone } from "./scheduled/changeUsersHomeTimezone.js"
 
 export { registerPushToken, unregisterPushToken } from "./functions/pushTokens.js";
 
+export { clearNotifications, markNotificationsSeen } from "./functions/notifications.js";
+
 export { reportFeedPost } from "./functions/reportPost.js";
 
 export { blockUser, unblockUser, cleanUpBlockedUserFeed } from "./functions/blocking.js";

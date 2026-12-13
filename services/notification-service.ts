@@ -313,6 +313,17 @@ export async function cancelDurationTimerNotification(notificationId?: string | 
 
   await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
+
+/** Opens a notification from the inbox, going to the same place as tapping it on the lock screen. */
+export function openInboxNotification(data: NotificationData): void {
+  // The pending-milestone store ignores milestones that were already opened, but inbox rows can be tapped again.
+  if (data?.type === "milestone_achieved") {
+    router.push("/(protected)/(tabs)/(profile)/milestoneHistory");
+    return;
+  }
+  handleNotificationNavigation(data);
+}
+
 // HELPERS
 
 async function getCurrentFcmToken(): Promise<string | null> {
