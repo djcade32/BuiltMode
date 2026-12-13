@@ -240,17 +240,18 @@ const WorkoutHistory = ({ id }: { id: string }) => {
             />
           )}
 
-          <WorkoutHistoryMonthJumpModal
-            visible={isMonthJumpModalVisible}
-            months={monthJump.monthsQuery.isError ? [] : monthJump.monthsQuery.data ?? []}
-            isLoading={monthJump.monthsQuery.isPending}
-            error={monthJump.monthsQuery.isError ? "Unable to load workout months." : monthJump.jumpError}
-            isJumping={monthJump.isJumping}
-            pagesLoaded={monthJump.pagesLoaded}
-            onRetry={() => void monthJump.monthsQuery.refetch()}
-            onClose={closeMonthJump}
-            onSelectMonth={handleJumpToMonth}
-          />
+          {isMonthJumpModalVisible && (
+            <WorkoutHistoryMonthJumpModal
+              months={monthJump.monthsQuery.isError ? [] : monthJump.monthsQuery.data ?? []}
+              isLoading={monthJump.monthsQuery.isPending}
+              error={monthJump.monthsQuery.isError ? "Unable to load workout months." : monthJump.jumpError}
+              isJumping={monthJump.isJumping}
+              pagesLoaded={monthJump.pagesLoaded}
+              onRetry={() => void monthJump.monthsQuery.refetch()}
+              onClose={closeMonthJump}
+              onSelectMonth={handleJumpToMonth}
+            />
+          )}
         </View>
       </SafeAreaView>
     </KeyboardAvoidingView>

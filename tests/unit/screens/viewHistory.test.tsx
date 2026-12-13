@@ -76,15 +76,14 @@ jest.mock("@/components/workout/workoutHistory/WorkoutHistoryMonthJumpModal", ()
   const React = require("react");
   const { View, Text } = require("react-native");
 
-  return function MockMonthPicker({ visible, months, onSelectMonth, onClose }: any) { return (
-    visible ? (
-      <View>
-        <Text>Jump to Month Modal</Text><Text onPress={onClose}>Close picker</Text>
-        {months.map((month: string) => (
-          <Text key={month} onPress={() => onSelectMonth(month)}>{month}</Text>
-        ))}
-      </View>
-    ) : null); };
+  return function MockMonthPicker({ months, onSelectMonth, onClose }: any) { return (
+    <View>
+      <Text>Jump to Month Modal</Text><Text onPress={onClose}>Close picker</Text>
+      {months.map((month: string) => (
+        <Text key={month} onPress={() => onSelectMonth(month)}>{month}</Text>
+      ))}
+    </View>
+  ); };
 });
 
 const buildWorkout = ({

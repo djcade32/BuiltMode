@@ -9,7 +9,7 @@ jest.mock("@react-native-picker/picker", () => {
 });
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 const defaults = {
-  visible: true, months: ["2026-11", "2026-09", "2025-03"], isLoading: false,
+  months: ["2026-11", "2026-09", "2025-03"], isLoading: false,
   error: null, isJumping: false, pagesLoaded: 0,
   onClose: jest.fn(), onRetry: jest.fn(), onSelectMonth: jest.fn(),
 };
