@@ -23,6 +23,11 @@ type Props = {
    * own drag gestures, such as a drag-to-reorder list, so the two don't fight.
    */
   swipeFromHandleOnly?: boolean;
+  /**
+   * Set to false while the sheet must stay open, such as during a save. Swiping, the
+   * backdrop and Android back then do nothing. Defaults to true.
+   */
+  dismissible?: boolean;
   children: ReactNode;
   ref?: Ref<AppBottomSheetRef>;
 };
@@ -39,7 +44,9 @@ const MAX_HEIGHT_RATIO = 0.85;
  *
  * Put scrollable content in `BottomSheetScrollView` so the sheet sizes to fit it.
  */
-export default function AppBottomSheet({ onClose, height: fixedHeight, swipeFromHandleOnly = false, children, ref }: Props) {
+export default function AppBottomSheet({
+  onClose, height: fixedHeight, swipeFromHandleOnly = false, dismissible = true, children, ref,
+}: Props) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const { height } = useWindowDimensions();
   const snapPoints = useMemo(() => (fixedHeight ? [fixedHeight] : undefined), [fixedHeight]);
@@ -53,17 +60,18 @@ export default function AppBottomSheet({ onClose, height: fixedHeight, swipeFrom
   // React Native's Modal closed on Android back; BottomSheetModal does not by default.
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      sheetRef.current?.dismiss();
+      if (dismissible) sheetRef.current?.dismiss();
       return true;
     });
     return () => subscription.remove();
-  }, []);
+  }, [dismissible]);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.55} />
+      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.55}
+        pressBehavior={dismissible ? "close" : "none"} />
     ),
-    [],
+    [dismissible],
   );
 
   return (
@@ -73,6 +81,7 @@ export default function AppBottomSheet({ onClose, height: fixedHeight, swipeFrom
       snapPoints={snapPoints}
       enableDynamicSizing={!fixedHeight}
       enableContentPanningGesture={!swipeFromHandleOnly}
+      enablePanDownToClose={dismissible}
       maxDynamicContentSize={height * MAX_HEIGHT_RATIO}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}
