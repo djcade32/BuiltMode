@@ -1,6 +1,6 @@
 import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
-import { createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
+import { addExercisesToSuperset, createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
 import type { ExerciseMetricType } from "@/packages/shared/src";
 import { isAppUpdateRequired } from "./app-version-store";
 import { queueCompletedWorkoutForAppleHealth } from "@/services/apple-health-service";
@@ -107,7 +107,8 @@ export interface WorkoutState {
 }
 
 export type ActiveWorkoutEdit =
-  | { kind: "pair"; firstId: string; secondId: string; fillMissingSets: boolean }
+  | { kind: "createSuperset"; exerciseIds: string[]; fillMissingSets: boolean }
+  | { kind: "addToSuperset"; supersetId: string; exerciseIds: string[]; fillMissingSets: boolean }
   | { kind: "addRound" | "removeRound" | "separate"; supersetId: string }
   | { kind: "deleteGroup"; supersetId: string; confirmed?: boolean }
   | { kind: "deleteExercise"; exerciseId: string; confirmed?: boolean }
@@ -137,8 +138,9 @@ function reconcileActiveExercises(state: WorkoutState, exercises: Exercise[]): P
   }
   const completed = exercises.length > 0 && exercises.every((exercise) => progress[exercise.id]?.completed);
   const restTimer = state.workoutTimer;
+  // A superset's rest belongs to the whole group, so it survives losing the member that started it.
   const keepRest = restTimer && !completed && (restTimer.kind === "manual" || exercises.some((exercise) =>
-    exercise.id === restTimer.exerciseId && exercise.supersetId === restTimer.supersetId));
+    exercise.supersetId === restTimer.supersetId && (restTimer.supersetId || exercise.id === restTimer.exerciseId)));
   if (!keepRest) cancelWorkoutTimerNotification(restTimer);
   return {
     workoutTimer: keepRest ? restTimer : null,
@@ -240,18 +242,25 @@ export const useWorkoutStore = create<WorkoutState>()(
           || state.workoutProgress?.[exercise.id]?.completed || exercise.sets.some((set) => set.completed));
         const hasTimer = (exercise: Exercise) => state.durationSetTimer?.exerciseId === exercise.id;
         const members = "supersetId" in edit ? draft.exercises.filter((exercise) => exercise.supersetId === edit.supersetId) : [];
-        if ("supersetId" in edit && members.length !== 2) return "This superset no longer exists.";
+        if ("supersetId" in edit && members.length < 2) return "This superset no longer exists.";
         const createSetId = () => `${uuidv4()}-set`;
         let exercises = draft.exercises;
         try {
           switch (edit.kind) {
-            case "pair": {
-              const pair = [edit.firstId, edit.secondId].map((id) => exercises.find((exercise) => exercise.id === id));
-              if (pair.some((exercise) => !exercise || exercise.supersetId || hasProgress(exercise) || hasTimer(exercise))) {
-                return "Choose two ungrouped exercises with no completed sets or duration timer.";
+            case "createSuperset":
+            case "addToSuperset": {
+              const selected = edit.exerciseIds.map((id) => exercises.find((exercise) => exercise.id === id));
+              if (selected.some((exercise) => !exercise || exercise.supersetId || hasProgress(exercise) || hasTimer(exercise))) {
+                return "Choose ungrouped exercises with no completed sets or duration timer.";
               }
-              exercises = createSuperset(exercises, { firstExerciseId: edit.firstId, secondExerciseId: edit.secondId,
-                supersetId: uuidv4(), ...(edit.fillMissingSets ? { fillMissingSets: { createSetId } } : {}) });
+              if (members.some((exercise) => hasProgress(exercise) || hasTimer(exercise))) {
+                return "Exercises can’t be added after a superset has started.";
+              }
+              const options = { exerciseIds: edit.exerciseIds,
+                ...(edit.fillMissingSets ? { fillMissingSets: { createSetId } } : {}) };
+              exercises = edit.kind === "createSuperset"
+                ? createSuperset(exercises, { ...options, supersetId: uuidv4() })
+                : addExercisesToSuperset(exercises, { ...options, supersetId: edit.supersetId });
               break;
             }
             case "addRound":
@@ -269,7 +278,7 @@ export const useWorkoutStore = create<WorkoutState>()(
               exercises = separateSuperset(exercises, edit.supersetId);
               break;
             case "deleteGroup":
-              if (!edit.confirmed) return "Confirm deletion of both exercises first.";
+              if (!edit.confirmed) return "Confirm deletion of the superset’s exercises first.";
               exercises = exercises.filter((exercise) => exercise.supersetId !== edit.supersetId);
               break;
             case "deleteExercise": {

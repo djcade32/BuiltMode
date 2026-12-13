@@ -468,7 +468,7 @@ const CurrentWorkoutCard = ({
             <View style={styles.supersetHeader}>
               <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
               <ThemedText style={styles.supersetHeaderText}>
-                Superset {supersetLabel.slice(0, -1)} ·{" "}
+                Superset {supersetLabel.replace(/\d+$/, "")} ·{" "}
                 {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
               </ThemedText>
             </View>

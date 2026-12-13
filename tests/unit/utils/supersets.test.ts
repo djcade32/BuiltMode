@@ -1,6 +1,6 @@
 import type { Exercise } from "@/packages/shared/src/types/workout";
 import {
-  addSupersetRound, createSuperset, getSupersetValidationIssues, removeExerciseWithSuperset,
+  addExercisesToSuperset, addSupersetRound, createSuperset, getSupersetValidationIssues, removeExerciseWithSuperset,
   removeLastSupersetRound, separateSuperset,
 } from "@/packages/shared/src/utils/supersets";
 
@@ -8,7 +8,7 @@ const exercise = (id: string, count = 2): Exercise => ({
   id, name: id, metricType: "weight_reps", units: "kg", notes: "Keep this note",
   sets: Array.from({ length: count }, (_, i) => ({ id: `${id}-${i}`, weight: 20 + i, reps: 8 })),
 });
-const options = { firstExerciseId: "a", secondExerciseId: "b", supersetId: "pair" };
+const options = { exerciseIds: ["a", "b"], supersetId: "pair" };
 const pair = () => createSuperset([exercise("a"), exercise("b")], options);
 
 test.each([
@@ -36,16 +36,16 @@ test("mismatched counts require explicit permission and append only blank sets",
 });
 
 test("cannot pair an exercise with itself, a missing exercise, or an existing member", () => {
-  expect(() => createSuperset([exercise("a")], { ...options, secondExerciseId: "a" })).toThrow("different");
+  expect(() => createSuperset([exercise("a")], { ...options, exerciseIds: ["a", "a"] })).toThrow("different");
   expect(() => createSuperset([exercise("a")], options)).toThrow("existing exercise");
-  expect(() => createSuperset([...pair(), exercise("c")], { ...options, secondExerciseId: "c" })).toThrow("Separate");
+  expect(() => createSuperset([...pair(), exercise("c")], { ...options, exerciseIds: ["a", "c"] })).toThrow("Separate");
 });
 
 test("rejects empty rounds, duplicate exercise identities, and reused group IDs", () => {
   expect(() => createSuperset([exercise("a", 0), exercise("b", 0)], options)).toThrow("at least one set");
   expect(() => createSuperset([exercise("a"), exercise("a"), exercise("b")], options)).toThrow("unique ID");
   expect(() => createSuperset([...pair(), exercise("c"), exercise("d")], {
-    ...options, firstExerciseId: "c", secondExerciseId: "d",
+    ...options, exerciseIds: ["c", "d"],
   })).toThrow("new, nonempty superset ID");
 });
 
@@ -89,7 +89,7 @@ test.each(["", "a-0", "same-new-id"])("invalid generated set IDs fail without mu
 
 test("group operations reject unknown groups and malformed pairs", () => {
   expect(() => separateSuperset(pair(), "missing")).toThrow("not found");
-  expect(() => addSupersetRound(pair().slice(0, 1), "pair", () => "new")).toThrow("exactly two");
+  expect(() => addSupersetRound(pair().slice(0, 1), "pair", () => "new")).toThrow("at least two");
 });
 
 it("preserves individual rest while pairing and restores it when separating", () => {
@@ -100,4 +100,64 @@ it("preserves individual rest while pairing and restores it when separating", ()
   const configured = paired.map((item) => ({ ...item, supersetRestSeconds: 90 }));
   expect(separateSuperset(configured, "pair")).toEqual(original);
   expect(removeExerciseWithSuperset(configured, "a")).toEqual([original[1]]);
+});
+
+describe("supersets with more than two exercises", () => {
+  const ids = (exercises: Exercise[]) => exercises.map((item) => item.id);
+  const trio = () => createSuperset(["a", "b", "c"].map((id) => exercise(id)), { exerciseIds: ["a", "b", "c"], supersetId: "trio" });
+
+  test("groups exercises in the order they were selected", () => {
+    const result = createSuperset(["a", "x", "b", "c"].map((id) => exercise(id)), {
+      exerciseIds: ["a", "c", "b"], supersetId: "trio",
+    });
+    expect(ids(result)).toEqual(["a", "c", "b", "x"]);
+    expect(result.map((item) => item.supersetId)).toEqual(["trio", "trio", "trio", undefined]);
+    expect(getSupersetValidationIssues(result)).toEqual([]);
+  });
+
+  test("fills every shorter exercise up to the longest", () => {
+    let id = 0;
+    const result = createSuperset([exercise("a", 1), exercise("b", 3), exercise("c", 2)], {
+      exerciseIds: ["a", "b", "c"], supersetId: "trio", fillMissingSets: { createSetId: () => `new-${id++}` },
+    });
+    expect(result.map((item) => item.sets.length)).toEqual([3, 3, 3]);
+  });
+
+  test("requires at least two exercises", () => {
+    expect(() => createSuperset([exercise("a")], { exerciseIds: ["a"], supersetId: "solo" })).toThrow("at least two");
+  });
+
+  test("adding moves exercises to the end of the superset and shares its rest", () => {
+    const input = [...pair().map((item) => ({ ...item, supersetRestSeconds: 90 })), exercise("x"), exercise("c", 3)];
+    let id = 0;
+    const result = addExercisesToSuperset(input, {
+      exerciseIds: ["c"], supersetId: "pair", fillMissingSets: { createSetId: () => `new-${id++}` },
+    });
+    expect(ids(result)).toEqual(["a", "b", "c", "x"]);
+    expect(result.slice(0, 3).every((item) => item.supersetRestSeconds === 90 && item.sets.length === 3)).toBe(true);
+    expect(getSupersetValidationIssues(result)).toEqual([]);
+    expect(input).toHaveLength(4);
+  });
+
+  test("adding rejects grouped exercises, missing groups, and unapproved blank sets", () => {
+    expect(() => addExercisesToSuperset(pair(), { exerciseIds: ["a"], supersetId: "pair" })).toThrow("Separate");
+    expect(() => addExercisesToSuperset([exercise("a")], { exerciseIds: ["a"], supersetId: "none" })).toThrow("not found");
+    expect(() => addExercisesToSuperset([...pair(), exercise("c", 1)], { exerciseIds: ["c"], supersetId: "pair" }))
+      .toThrow("explicitly requested");
+  });
+
+  test.each(["a", "b", "c"])("deleting %s keeps the others together until one is left", (id) => {
+    const remaining = removeExerciseWithSuperset(trio(), id);
+    expect(remaining.map((item) => item.supersetId)).toEqual(["trio", "trio"]);
+    expect(getSupersetValidationIssues(remaining)).toEqual([]);
+    expect(removeExerciseWithSuperset(remaining, remaining[0].id)[0]).not.toHaveProperty("supersetId");
+  });
+
+  test("validation finds a problem in any member", () => {
+    const [a, b, c] = trio();
+    expect(getSupersetValidationIssues([a, b, { ...c, sets: [] }])[0].message).toMatch(/same nonzero number/);
+    expect(getSupersetValidationIssues([a, b, { ...c, supersetRestSeconds: 60 }])[0].message).toMatch(/same rest/);
+    expect(getSupersetValidationIssues([a, b, exercise("x"), c])[0].message).toMatch(/adjacent/);
+    expect(getSupersetValidationIssues([a, b, { ...c, id: "b" }])[0].message).toMatch(/unique/);
+  });
 });

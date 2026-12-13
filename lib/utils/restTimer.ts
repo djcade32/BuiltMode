@@ -66,7 +66,7 @@ export function getAutomaticRestSeconds(
   if (!exercise.supersetId) return exercise.restSeconds;
   const roundIndex = exercise.sets.findIndex((set) => set.id === setId);
   const members = exercises.filter((item) => item.supersetId === exercise.supersetId);
-  const roundComplete = roundIndex >= 0 && members.length === 2 && members.every((member) =>
+  const roundComplete = roundIndex >= 0 && members.length > 1 && members.every((member) =>
     progress[member.id]?.sets.some((set) => set.id === member.sets[roundIndex]?.id));
   return roundComplete ? exercise.supersetRestSeconds : undefined;
 }

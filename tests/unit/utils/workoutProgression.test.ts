@@ -55,3 +55,13 @@ test("entering another superset resumes its earliest unfinished round", () => {
   const progress = { c: { sets: exercises[2].sets, completed: true }, "other-a": { sets: [{ id: "a1" }], completed: false } };
   expect(getNextExerciseIndex(all, progress, 2)).toBe(4);
 });
+
+test("a superset of three goes through every member before the next round", () => {
+  const trio = exercises.map((exercise) => ({ ...exercise, supersetId: "trio" }));
+  const progress = { a: { sets: [{ id: "a1" }], completed: false }, b: { sets: [{ id: "b1" }], completed: false } };
+  expect(getNextExerciseIndex(trio, progress, 1)).toBe(2);
+  expect(getSupersetProgress(trio, progress)).toEqual({ totalRounds: 2, completedRounds: 0 });
+  const roundDone = { ...progress, c: { sets: [{ id: "c1" }], completed: false } };
+  expect(getNextExerciseIndex(trio, roundDone, 2)).toBe(0);
+  expect(getSupersetProgress(trio, roundDone)).toEqual({ totalRounds: 2, completedRounds: 1 });
+});

@@ -40,11 +40,11 @@ export type Exercise = {
   id: string;
   /** Stable catalog ID shared by every instance of this exercise. Older workouts lack it. */
   exerciseId?: string;
-  /** Two adjacent exercises with the same ID form a superset, in array order. */
+  /** Two or more adjacent exercises with the same ID form a superset, in array order. */
   supersetId?: string;
   /** Configured rest between standalone sets, in seconds. */
   restSeconds?: number;
-  /** Shared rest between rounds; identical on both superset members. */
+  /** Shared rest between rounds; identical on every superset member. */
   supersetRestSeconds?: number;
   name: string;
   metricType: ExerciseMetricType;

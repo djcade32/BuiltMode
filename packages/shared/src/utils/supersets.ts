@@ -22,22 +22,23 @@ export function getSupersetValidationIssues(exercises: readonly Exercise[]): Sup
     groups.set(exercise.supersetId, members);
   });
 
-  for (const members of groups.values()) {
-    const [firstIndex, secondIndex] = members;
+  for (const indexes of groups.values()) {
+    const firstIndex = indexes[0];
     const first = exercises[firstIndex];
-    const second = exercises[secondIndex];
+    const members = indexes.map((index) => exercises[index]);
+    const memberIds = new Set(members.map((member) => member.id));
     let message: string | undefined;
 
-    if (members.length !== 2) {
-      message = "A superset must contain exactly two exercises.";
-    } else if (first.id === second.id || exercises.some((exercise, index) =>
-      index !== firstIndex && index !== secondIndex && (exercise.id === first.id || exercise.id === second.id))) {
+    if (members.length < 2) {
+      message = "A superset must contain at least two exercises.";
+    } else if (exercises.filter((exercise) => memberIds.has(exercise.id)).length !== members.length
+      || memberIds.size !== members.length) {
       message = "Superset members must have unique exercise IDs.";
-    } else if (secondIndex !== firstIndex + 1) {
+    } else if (indexes.some((index, position) => index !== firstIndex + position)) {
       message = "Superset exercises must be adjacent.";
-    } else if (first.supersetRestSeconds !== second.supersetRestSeconds) {
+    } else if (members.some((member) => member.supersetRestSeconds !== first.supersetRestSeconds)) {
       message = "Superset members must share the same rest duration.";
-    } else if (first.sets.length === 0 || first.sets.length !== second.sets.length) {
+    } else if (first.sets.length === 0 || members.some((member) => member.sets.length !== first.sets.length)) {
       message = "Superset exercises must have the same nonzero number of sets.";
     }
 
@@ -57,11 +58,11 @@ function getExercise(exercises: readonly Exercise[], exerciseId: string): Exerci
   return matches[0];
 }
 
-function getSuperset(exercises: readonly Exercise[], supersetId: string): [Exercise, Exercise] {
+function getSuperset(exercises: readonly Exercise[], supersetId: string): Exercise[] {
   assertValidSupersets(exercises);
   const members = exercises.filter((exercise) => exercise.supersetId === supersetId);
-  if (members.length !== 2) throw new Error("Superset not found.");
-  return [members[0], members[1]];
+  if (members.length === 0) throw new Error("Superset not found.");
+  return members;
 }
 
 // IDs come from the caller so these helpers work in both the app and backend.
@@ -75,47 +76,69 @@ function blankSetFactory(exercises: readonly Exercise[], createSetId: () => stri
   };
 }
 
-type CreateSupersetOptions = {
-  firstExerciseId: string;
-  secondExerciseId: string;
+/** Supply only after the user agrees to append blank sets to the shorter exercises. */
+type FillMissingSets = { createSetId: () => string };
+
+type SupersetExercisesOptions = {
   supersetId: string;
-  /** Supply only after the user agrees to append blank sets to the shorter exercise. */
-  fillMissingSets?: { createSetId: () => string };
+  /** In the order they will be performed. */
+  exerciseIds: readonly string[];
+  fillMissingSets?: FillMissingSets;
 };
 
-/** Structural edits only: callers must check active progress and timer eligibility. */
-export function createSuperset(exercises: readonly Exercise[], options: CreateSupersetOptions): Exercise[] {
-  assertValidSupersets(exercises);
-  const { firstExerciseId, secondExerciseId, supersetId, fillMissingSets } = options;
-  const first = getExercise(exercises, firstExerciseId);
-  const second = getExercise(exercises, secondExerciseId);
-  if (first.id === second.id) throw new Error("Select two different exercises.");
-  if (first.supersetId !== undefined || second.supersetId !== undefined) {
-    throw new Error("Separate existing supersets before pairing their exercises.");
+function getUngroupedExercises(exercises: readonly Exercise[], exerciseIds: readonly string[]): Exercise[] {
+  if (new Set(exerciseIds).size !== exerciseIds.length) throw new Error("Select different exercises.");
+  const selected = exerciseIds.map((id) => getExercise(exercises, id));
+  if (selected.some((exercise) => exercise.supersetId !== undefined)) {
+    throw new Error("Separate existing supersets before grouping their exercises.");
   }
-  if (!supersetId.trim() || supersetId !== supersetId.trim() || exercises.some((e) => e.supersetId === supersetId)) {
-    throw new Error("Use a new, nonempty superset ID without surrounding whitespace.");
-  }
+  return selected;
+}
 
-  const roundCount = Math.max(first.sets.length, second.sets.length);
+/** Puts every member where the first one is, with matching set counts. Other exercises keep their order. */
+function groupExercises(
+  exercises: readonly Exercise[], members: readonly Exercise[], supersetId: string, fillMissingSets?: FillMissingSets,
+): Exercise[] {
+  const roundCount = Math.max(...members.map((member) => member.sets.length));
   if (roundCount === 0) throw new Error("Add at least one set before creating a superset.");
-  if (first.sets.length !== second.sets.length && !fillMissingSets) {
+  if (members.some((member) => member.sets.length !== roundCount) && !fillMissingSets) {
     throw new Error("Set counts must match unless adding blank sets is explicitly requested.");
   }
   const createBlankSet = fillMissingSets ? blankSetFactory(exercises, fillMissingSets.createSetId) : undefined;
-  const pair = [first, second].map((exercise) => {
-    const sets = [...exercise.sets];
+  const { supersetRestSeconds } = members[0];
+  const grouped = members.map((member) => {
+    const sets = [...member.sets];
     if (createBlankSet) {
       while (sets.length < roundCount) sets.push(createBlankSet());
     }
-    return { ...exercise, supersetId, sets };
+    return { ...member, supersetId, sets, ...(supersetRestSeconds !== undefined && { supersetRestSeconds }) };
   });
 
-  // Remove the partner from its old position; retain the initiator's position relative to other exercises.
+  const memberIds = new Set(members.map((member) => member.id));
   return exercises.flatMap((exercise) => {
-    if (exercise.id === second.id) return [];
-    return exercise.id === first.id ? pair : [exercise];
+    if (exercise.id === members[0].id) return grouped;
+    return memberIds.has(exercise.id) ? [] : [exercise];
   });
+}
+
+/** Structural edits only: callers must check active progress and timer eligibility. */
+export function createSuperset(exercises: readonly Exercise[], options: SupersetExercisesOptions): Exercise[] {
+  assertValidSupersets(exercises);
+  const { exerciseIds, supersetId, fillMissingSets } = options;
+  const members = getUngroupedExercises(exercises, exerciseIds);
+  if (members.length < 2) throw new Error("Select at least two exercises.");
+  if (!supersetId.trim() || supersetId !== supersetId.trim() || exercises.some((e) => e.supersetId === supersetId)) {
+    throw new Error("Use a new, nonempty superset ID without surrounding whitespace.");
+  }
+  return groupExercises(exercises, members, supersetId, fillMissingSets);
+}
+
+/** Appends exercises to a superset. Callers must check active progress and timer eligibility. */
+export function addExercisesToSuperset(exercises: readonly Exercise[], options: SupersetExercisesOptions): Exercise[] {
+  const { exerciseIds, supersetId, fillMissingSets } = options;
+  const members = getSuperset(exercises, supersetId);
+  const added = getUngroupedExercises(exercises, exerciseIds);
+  return groupExercises(exercises, [...members, ...added], supersetId, fillMissingSets);
 }
 
 export function separateSuperset(exercises: readonly Exercise[], supersetId: string): Exercise[] {
@@ -129,11 +152,13 @@ export function separateSuperset(exercises: readonly Exercise[], supersetId: str
   });
 }
 
+/** The rest of the superset stays together. A last remaining member becomes a standalone exercise. */
 export function removeExerciseWithSuperset(exercises: readonly Exercise[], exerciseId: string): Exercise[] {
   assertValidSupersets(exercises);
-  const exercise = getExercise(exercises, exerciseId);
-  const ungrouped = exercise.supersetId === undefined ? exercises : separateSuperset(exercises, exercise.supersetId);
-  return ungrouped.filter((item) => item.id !== exerciseId);
+  const { supersetId } = getExercise(exercises, exerciseId);
+  const isPair = supersetId !== undefined && getSuperset(exercises, supersetId).length === 2;
+  const remaining = isPair ? separateSuperset(exercises, supersetId) : exercises;
+  return remaining.filter((item) => item.id !== exerciseId);
 }
 
 export function addSupersetRound(

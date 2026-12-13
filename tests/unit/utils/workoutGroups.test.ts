@@ -24,3 +24,10 @@ test("supports more than 26 supersets and does not drop an orphaned exercise", (
   expect(getWorkoutGroups(pair("x").slice(0, 1))[0].exercises).toHaveLength(1);
   expect(getWorkoutGroups([])).toEqual([]);
 });
+
+test("keeps every neighboring member of a larger superset in one group", () => {
+  const trio = [1, 2, 3].map((number) => makeExercise({ id: `t${number}`, supersetId: "t" }));
+  const groups = getWorkoutGroups([...trio, ...pair("x"), makeExercise({ id: "solo" })]);
+  expect(groups.map((group) => group.exercises.length)).toEqual([3, 2, 1]);
+  expect(groups.slice(0, 2)).toMatchObject([{ label: "A" }, { label: "B" }]);
+});
