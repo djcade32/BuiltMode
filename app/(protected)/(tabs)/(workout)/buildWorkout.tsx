@@ -801,18 +801,19 @@ const BuildWorkout = () => {
               />
             )}
 
-            <WorkoutNoteSheet
-              visible={isWorkoutNoteSheetVisible}
-              workoutName={displayWorkoutName}
-              initialValue={workoutNotes}
-              onClose={() => {
-                setIsWorkoutNoteSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(note) => {
-                setWorkoutNotes(note);
-              }}
-            />
+            {isWorkoutNoteSheetVisible && (
+              <WorkoutNoteSheet
+                workoutName={displayWorkoutName}
+                initialValue={workoutNotes}
+                onClose={() => {
+                  setIsWorkoutNoteSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(note) => {
+                  setWorkoutNotes(note);
+                }}
+              />
+            )}
           </View>
         </SafeAreaView>
       </KeyboardAvoidingView>

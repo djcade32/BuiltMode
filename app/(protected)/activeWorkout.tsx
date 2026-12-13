@@ -884,13 +884,14 @@ const ActiveWorkout = () => {
           }}
           onAdd={handleAddExercises}
         />
-        <WorkoutNoteSheet
-          visible={isWorkoutNoteSheetVisible}
-          workoutName={displayWorkoutName}
-          initialValue={workoutNotes}
-          onClose={() => setIsWorkoutNoteSheetVisible(false)}
-          onSave={handleChangeWorkoutNotes}
-        />
+        {isWorkoutNoteSheetVisible && (
+          <WorkoutNoteSheet
+            workoutName={displayWorkoutName}
+            initialValue={workoutNotes}
+            onClose={() => setIsWorkoutNoteSheetVisible(false)}
+            onSave={handleChangeWorkoutNotes}
+          />
+        )}
       </KeyboardAvoidingView>
       {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
         && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
