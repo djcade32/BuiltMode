@@ -1,8 +1,8 @@
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRef, useState, type RefObject } from "react";
 import {
   Alert,
   findNodeHandle,
-  Modal,
   PixelRatio,
   Platform,
   Pressable,
@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AndroidShare from "react-native-share";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { ThemedText } from "@/components/themed-text";
+import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
 import ThemedButton from "@/components/ui/ThemedButton";
 import TargetShareCard from "@/components/workout/TargetShareCard";
 import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
@@ -100,6 +101,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const imageButtonRef = useRef<View>(null);
   const textButtonRef = useRef<View>(null);
   const busy = useRef(false);
+  const sheetRef = useRef<AppBottomSheetRef>(null);
   const [ready, setReady] = useState<Record<CardKind, boolean>>({ target: false, workout: false, photo: false });
   const [page, setPage] = useState(0);
   const [pending, setPending] = useState<"image" | "text" | null>(null);
@@ -141,7 +143,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const shareText = () => run("text", () => onShareText(textButtonRef.current));
 
-  const handleClose = () => { if (!busy.current) onClose(); };
+  const handleClose = () => { if (!busy.current) sheetRef.current?.dismiss(); };
 
   const renderCard = (kind: CardKind) => {
     const onReady = () => setReady((current) => ({ ...current, [kind]: true }));
@@ -177,88 +179,74 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   );
 
   return (
-    <Modal transparent animationType="slide" presentationStyle="overFullScreen" visible onRequestClose={handleClose}>
-      <View style={styles.root}>
-        <Pressable style={styles.backdrop} onPress={handleClose} accessibilityLabel="Close share preview" />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 28) }]}>
-          <View style={styles.handle} />
-          <View style={styles.header}>
-            <ThemedText style={styles.title}>Share Workout</ThemedText>
-            <Pressable onPress={handleClose} disabled={!!pending} accessibilityRole="button" hitSlop={12}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-            </Pressable>
+    // The sheet can't be closed while an image or text share is being prepared.
+    <AppBottomSheet ref={sheetRef} onClose={onClose} dismissible={!pending}>
+      {/* Scrolls only on small phones, where the preview and buttons don't fit. */}
+      <BottomSheetScrollView contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom, 28) }]}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <ThemedText style={styles.title}>Share Workout</ThemedText>
+          <Pressable onPress={handleClose} disabled={!!pending} accessibilityRole="button" hitSlop={12}>
+            <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+          </Pressable>
+        </View>
+
+        {canSwipe ? (
+          <>
+            <ScrollView
+              testID="share-previews"
+              horizontal
+              style={styles.carousel}
+              // Equal side padding centers each preview when scrolling stops.
+              contentContainerStyle={{ gap: PREVIEW_GAP, paddingHorizontal: (windowWidth - previewWidth) / 2 }}
+              snapToInterval={pageWidth}
+              decelerationRate="fast"
+              showsHorizontalScrollIndicator={false}
+              scrollEnabled={!pending}
+              scrollEventThrottle={16}
+              onScroll={({ nativeEvent }) => {
+                // iOS scrolls past the ends when it bounces, so keep the page in range.
+                const nearest = Math.round(nativeEvent.contentOffset.x / pageWidth);
+                setPage(Math.max(0, Math.min(nearest, kinds.length - 1)));
+              }}
+            >
+              {kinds.map(renderPreview)}
+            </ScrollView>
+            <View style={styles.dots}>
+              {kinds.map((kind) => (
+                <View key={kind} style={[styles.dot, kind === selected && styles.dotSelected]} />
+              ))}
+            </View>
+          </>
+        ) : renderPreview("workout")}
+
+        <View style={styles.actions}>
+          <View ref={imageButtonRef} collapsable={false}>
+            <ThemedButton
+              title="SHARE IMAGE"
+              onPress={() => void shareImage()}
+              disabled={!ready[selected] || !!pending}
+              isLoading={pending === "image"}
+            />
           </View>
-
-          {canSwipe ? (
-            <>
-              <ScrollView
-                testID="share-previews"
-                horizontal
-                style={styles.carousel}
-                // Equal side padding centers each preview when scrolling stops.
-                contentContainerStyle={{ gap: PREVIEW_GAP, paddingHorizontal: (windowWidth - previewWidth) / 2 }}
-                snapToInterval={pageWidth}
-                decelerationRate="fast"
-                showsHorizontalScrollIndicator={false}
-                scrollEnabled={!pending}
-                scrollEventThrottle={16}
-                onScroll={({ nativeEvent }) => {
-                  // iOS scrolls past the ends when it bounces, so keep the page in range.
-                  const nearest = Math.round(nativeEvent.contentOffset.x / pageWidth);
-                  setPage(Math.max(0, Math.min(nearest, kinds.length - 1)));
-                }}
-              >
-                {kinds.map(renderPreview)}
-              </ScrollView>
-              <View style={styles.dots}>
-                {kinds.map((kind) => (
-                  <View key={kind} style={[styles.dot, kind === selected && styles.dotSelected]} />
-                ))}
-              </View>
-            </>
-          ) : renderPreview("workout")}
-
-          <View style={styles.actions}>
-            <View ref={imageButtonRef} collapsable={false}>
-              <ThemedButton
-                title="SHARE IMAGE"
-                onPress={() => void shareImage()}
-                disabled={!ready[selected] || !!pending}
-                isLoading={pending === "image"}
-              />
-            </View>
-            <View ref={textButtonRef} collapsable={false}>
-              <ThemedButton
-                title="SHARE AS TEXT"
-                onPress={() => void shareText()}
-                disabled={!!pending}
-                isLoading={pending === "text"}
-                style={styles.secondaryButton}
-                textStyle={{ color: Colors.accent.primary }}
-              />
-            </View>
+          <View ref={textButtonRef} collapsable={false}>
+            <ThemedButton
+              title="SHARE AS TEXT"
+              onPress={() => void shareText()}
+              disabled={!!pending}
+              isLoading={pending === "text"}
+              style={styles.secondaryButton}
+              textStyle={{ color: Colors.accent.primary }}
+            />
           </View>
         </View>
-      </View>
-    </Modal>
+      </BottomSheetScrollView>
+    </AppBottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.6)" },
-  sheet: {
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42, height: 4, borderRadius: 999, backgroundColor: Colors.inputBorder, alignSelf: "center", marginBottom: 16,
-  },
+  container: { paddingTop: 6, paddingHorizontal: 20 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
   title: { fontSize: 20, lineHeight: 26, fontFamily: Typography.family.primary.bold, color: Colors.text.primary },
   closeText: { color: Colors.accent.primary, fontSize: Typography.size.xs },
