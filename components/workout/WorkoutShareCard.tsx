@@ -1,7 +1,7 @@
 import { Colors, Typography } from "@/constants/theme";
 import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 import { forwardRef, useRef } from "react";
-import { Image, StyleSheet, Text, TextProps, View } from "react-native";
+import { Image, StyleSheet, Text, TextProps, TextStyle, View } from "react-native";
 import Svg, { Defs, Line, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 /** Logical size; the share sheet captures it at 1080 × 1350 (4:5). */
@@ -12,9 +12,38 @@ export const SHARE_CARD_RADIUS = 20;
 
 const logo = require("@/assets/images/full_logo.png");
 const LOGO_RATIO = 5270 / 893;
+const SIDE = 32;
 
 /** Card text ignores the phone's text size so every exported image has the same layout. */
-const CardText = (props: TextProps) => <Text allowFontScaling={false} {...props} />;
+export const CardText = (props: TextProps) => <Text allowFontScaling={false} {...props} />;
+
+/** The logo and @handle at the bottom of every share image. */
+export const ShareCardFooter = ({
+  handle,
+  handleStyle,
+  onReady,
+}: {
+  handle?: string;
+  handleStyle?: TextStyle | null;
+  /** Called once the logo has loaded, or can't be. */
+  onReady?: () => void;
+}) => (
+  <View style={styles.footer}>
+    <Image
+      source={logo}
+      style={styles.logo}
+      resizeMode="contain"
+      onLoad={onReady}
+      onError={onReady}
+      accessibilityLabel="BuiltMode"
+    />
+    {handle ? (
+      <CardText style={[styles.handle, handleStyle]} numberOfLines={1}>
+        {handle}
+      </CardText>
+    ) : null}
+  </View>
+);
 
 type Props = {
   data: WorkoutShareCardData;
@@ -36,7 +65,7 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
   };
 
   return (
-    <View ref={ref} collapsable={false} style={styles.card}>
+    <View ref={ref} collapsable={false} style={shareCardStyles.card}>
       {photoUri ? (
         // No fade-in on Android, or the photo could be captured half transparent.
         <Image
@@ -79,7 +108,7 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
       </Svg>
 
       <View style={photoUri ? [styles.summaryOnPhoto, { bottom: week ? 80 : 52 }] : null}>
-        <CardText style={styles.eyebrow}>SESSION LOGGED</CardText>
+        <CardText style={shareCardStyles.eyebrow}>SESSION LOGGED</CardText>
         <CardText style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {data.title.toUpperCase()}
         </CardText>
@@ -172,21 +201,7 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
         </View>
       ) : null}
 
-      <View style={styles.footer}>
-        <Image
-          source={logo}
-          style={styles.logo}
-          resizeMode="contain"
-          onLoad={() => markLoaded("logo")}
-          onError={() => markLoaded("logo")}
-          accessibilityLabel="BuiltMode"
-        />
-        {data.handle ? (
-          <CardText style={[styles.handle, mutedOnPhoto]} numberOfLines={1}>
-            {data.handle}
-          </CardText>
-        ) : null}
-      </View>
+      <ShareCardFooter handle={data.handle} handleStyle={mutedOnPhoto} onReady={() => markLoaded("logo")} />
     </View>
   );
 });
@@ -194,10 +209,10 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
 WorkoutShareCard.displayName = "WorkoutShareCard";
 export default WorkoutShareCard;
 
-const SIDE = 32;
 /** Column widths: the middle stat (e.g. "12,900 lbs") gets 1.4, time and sets stay narrow. */
 const STAT_FLEX: Record<string, number> = { Time: 1, Sets: 0.8 };
-const styles = StyleSheet.create({
+/** Shared by every share image. */
+export const shareCardStyles = StyleSheet.create({
   card: {
     width: SHARE_CARD_WIDTH,
     height: SHARE_CARD_HEIGHT,
@@ -207,17 +222,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIDE,
     paddingTop: 36,
   },
-  summaryOnPhoto: { position: "absolute", left: SIDE, right: SIDE },
-  // Lighter than the usual gray and borders, which are hard to see over a photo.
-  mutedOnPhoto: { color: "#C9CDD3" },
-  lineOnPhoto: { borderColor: "rgba(255,255,255,0.18)", borderLeftColor: "rgba(255,255,255,0.18)" },
-  dotOnPhoto: { backgroundColor: "rgba(255,255,255,0.28)" },
   eyebrow: {
     fontFamily: Typography.family.primary.semibold,
     fontSize: 9,
     letterSpacing: 2,
     color: Colors.accent.primary,
   },
+});
+
+const styles = StyleSheet.create({
+  summaryOnPhoto: { position: "absolute", left: SIDE, right: SIDE },
+  // Lighter than the usual gray and borders, which are hard to see over a photo.
+  mutedOnPhoto: { color: "#C9CDD3" },
+  lineOnPhoto: { borderColor: "rgba(255,255,255,0.18)", borderLeftColor: "rgba(255,255,255,0.18)" },
+  dotOnPhoto: { backgroundColor: "rgba(255,255,255,0.28)" },
   title: {
     fontFamily: Typography.family.tertiary.regular,
     fontSize: 24,
