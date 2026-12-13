@@ -1,20 +1,42 @@
 import { ThemedText } from "@/components/themed-text";
+import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { getTimezoneOptions, TimezoneOption } from "@/constants/timezones";
 import { MaterialIcons } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
+import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import React, { useMemo, useRef, useState } from "react";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import Input from "../ui/Input";
 
 type Props = {
-  visible: boolean;
   selectedTimezone: string;
+  /** Called once the sheet has finished closing, after a pick or a cancel. */
   onClose: () => void;
-  onDismiss?: () => void;
   onSelect: (timezone: TimezoneOption) => void;
 };
 
-const TimezonePickerSheet = ({ visible, selectedTimezone, onClose, onSelect, onDismiss }: Props) => {
+/** Mount only while open, so each opening starts with an empty search. */
+const TimezonePickerSheet = ({ selectedTimezone, onClose, onSelect }: Props) => {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+
+  return (
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="78%">
+      <TimezonePickerContent
+        selectedTimezone={selectedTimezone}
+        onSelect={onSelect}
+        onDone={() => sheetRef.current?.dismiss()}
+      />
+    </AppBottomSheet>
+  );
+};
+
+type ContentProps = Omit<Props, "onClose"> & { onDone: () => void };
+
+/**
+ * The search text lives here, inside the sheet, so the input gets each keystroke in the
+ * same render. See "Controlled inputs" in AppBottomSheet.
+ */
+const TimezonePickerContent = ({ selectedTimezone, onSelect, onDone }: ContentProps) => {
   const [query, setQuery] = useState("");
 
   const timezoneOptions = useMemo(() => getTimezoneOptions(), []);
@@ -33,109 +55,72 @@ const TimezonePickerSheet = ({ visible, selectedTimezone, onClose, onSelect, onD
     });
   }, [query, timezoneOptions]);
 
-  const handleClose = () => {
-    setQuery("");
-    onClose();
-  };
-
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={handleClose}
-      onDismiss={onDismiss}
-    >
-      <Pressable style={styles.backdrop} onPress={handleClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.handle} />
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <ThemedText type="defaultSemiBold" style={styles.title}>
+          Select timezone
+        </ThemedText>
+        <TouchableOpacity onPress={onDone}>
+          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+        </TouchableOpacity>
+      </View>
 
-          <View style={styles.header}>
-            <ThemedText type="defaultSemiBold" style={styles.title}>
-              Select timezone
-            </ThemedText>
-            <TouchableOpacity onPress={handleClose}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+      <Input
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search city or timezone"
+        containerStyle={{
+          marginBottom: 16,
+        }}
+        preIcon={{
+          familyIcon: MaterialIcons,
+          name: "search",
+        }}
+      />
+
+      <BottomSheetFlatList
+        data={filteredTimezones}
+        keyExtractor={(item: TimezoneOption) => item.id}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.listContent}
+        renderItem={({ item }: { item: TimezoneOption }) => {
+          const isSelected = item.id === selectedTimezone;
+
+          return (
+            <TouchableOpacity
+              style={[styles.row, isSelected && styles.selectedRow]}
+              onPress={() => {
+                onSelect(item);
+                onDone();
+              }}
+            >
+              <View style={styles.rowTextContainer}>
+                <ThemedText type="defaultSemiBold">{item.label}</ThemedText>
+                <ThemedText style={styles.rowSubtitle}>{item.subtitle}</ThemedText>
+                <ThemedText style={styles.rowId}>{item.id}</ThemedText>
+              </View>
+
+              {isSelected ? (
+                <View style={styles.selectedDot} />
+              ) : (
+                <View style={styles.unselectedDot} />
+              )}
             </TouchableOpacity>
-          </View>
-
-          <Input
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search city or timezone"
-            containerStyle={{
-              marginBottom: 16,
-            }}
-            preIcon={{
-              familyIcon: MaterialIcons,
-              name: "search",
-            }}
-          />
-
-          <FlatList
-            data={filteredTimezones}
-            keyExtractor={(item) => item.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.listContent}
-            renderItem={({ item }) => {
-              const isSelected = item.id === selectedTimezone;
-
-              return (
-                <TouchableOpacity
-                  style={[styles.row, isSelected && styles.selectedRow]}
-                  onPress={() => {
-                    onSelect(item);
-                    handleClose();
-                  }}
-                >
-                  <View style={styles.rowTextContainer}>
-                    <ThemedText type="defaultSemiBold">{item.label}</ThemedText>
-                    <ThemedText style={styles.rowSubtitle}>{item.subtitle}</ThemedText>
-                    <ThemedText style={styles.rowId}>{item.id}</ThemedText>
-                  </View>
-
-                  {isSelected ? (
-                    <View style={styles.selectedDot} />
-                  ) : (
-                    <View style={styles.unselectedDot} />
-                  )}
-                </TouchableOpacity>
-              );
-            }}
-          />
-        </Pressable>
-      </Pressable>
-    </Modal>
+          );
+        }}
+      />
+    </View>
   );
 };
 
 export default TimezonePickerSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
+  container: {
     flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheet: {
-    height: "78%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+    paddingTop: 6,
     paddingHorizontal: 20,
-    paddingBottom: 24,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     flexDirection: "row",
@@ -151,7 +136,7 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.xs,
   },
   listContent: {
-    paddingBottom: 20,
+    paddingBottom: 44,
   },
   row: {
     minHeight: 72,
