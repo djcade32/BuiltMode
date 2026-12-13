@@ -3,7 +3,7 @@ import {
   BottomSheetBackdropProps,
   BottomSheetModal,
 } from "@gorhom/bottom-sheet";
-import { ReactNode, Ref, useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import { ReactNode, Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import { BackHandler, StyleSheet, useWindowDimensions } from "react-native";
 import { Colors } from "@/constants/theme";
 
@@ -13,6 +13,11 @@ export type AppBottomSheetRef = { dismiss: () => void };
 type Props = {
   /** Called once the sheet has finished closing, however it was closed. */
   onClose: () => void;
+  /**
+   * A fixed height such as "88%", for sheets whose content should not move as it
+   * changes. Leave it out to size the sheet to its content.
+   */
+  height?: `${number}%`;
   children: ReactNode;
   ref?: Ref<AppBottomSheetRef>;
 };
@@ -29,9 +34,10 @@ const MAX_HEIGHT_RATIO = 0.85;
  *
  * Put scrollable content in `BottomSheetScrollView` so the sheet sizes to fit it.
  */
-export default function AppBottomSheet({ onClose, children, ref }: Props) {
+export default function AppBottomSheet({ onClose, height: fixedHeight, children, ref }: Props) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const { height } = useWindowDimensions();
+  const snapPoints = useMemo(() => (fixedHeight ? [fixedHeight] : undefined), [fixedHeight]);
 
   useImperativeHandle(ref, () => ({ dismiss: () => sheetRef.current?.dismiss() }), []);
 
@@ -59,6 +65,8 @@ export default function AppBottomSheet({ onClose, children, ref }: Props) {
     <BottomSheetModal
       ref={sheetRef}
       onDismiss={onClose}
+      snapPoints={snapPoints}
+      enableDynamicSizing={!fixedHeight}
       maxDynamicContentSize={height * MAX_HEIGHT_RATIO}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}
