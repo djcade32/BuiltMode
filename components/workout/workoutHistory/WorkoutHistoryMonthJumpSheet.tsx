@@ -20,79 +20,91 @@ type Props = {
 };
 
 /** Mount only while open, so each opening starts from the newest month. */
-export default function WorkoutHistoryMonthJumpSheet({
-  months, isLoading, error, isJumping, pagesLoaded, onClose, onRetry, onSelectMonth,
-}: Props) {
+export default function WorkoutHistoryMonthJumpSheet({ onClose, ...contentProps }: Props) {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+
+  return (
+    // Spinning the iOS picker wheels would drag the sheet, so only the handle swipes it down.
+    <AppBottomSheet ref={sheetRef} onClose={onClose} swipeFromHandleOnly>
+      <MonthJumpContent {...contentProps} onCancel={() => sheetRef.current?.dismiss()} />
+    </AppBottomSheet>
+  );
+}
+
+type ContentProps = Omit<Props, "onClose"> & { onCancel: () => void };
+
+/**
+ * The selected month lives here, inside the sheet, so the pickers get each new value in
+ * the same render. See "Controlled inputs" in AppBottomSheet.
+ */
+function MonthJumpContent({
+  months, isLoading, error, isJumping, pagesLoaded, onCancel, onRetry, onSelectMonth,
+}: ContentProps) {
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState("");
-  const sheetRef = useRef<AppBottomSheetRef>(null);
-  const close = () => sheetRef.current?.dismiss();
   const years = [...new Set(months.map((month) => month.slice(0, 4)))];
   const selection = months.includes(selected) ? selected : (months[0] ?? "");
   const year = selection.slice(0, 4);
   const yearMonths = months.filter((month) => month.startsWith(`${year}-`));
 
   return (
-    // Spinning the iOS picker wheels would drag the sheet, so only the handle swipes it down.
-    <AppBottomSheet ref={sheetRef} onClose={onClose} swipeFromHandleOnly>
-      <BottomSheetScrollView bounces={false}
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-        <View style={styles.header}>
-          <ThemedText style={styles.title}>Jump to Month</ThemedText>
-          <Pressable accessibilityRole="button" onPress={close} hitSlop={10}>
-            <ThemedText style={styles.action}>{isJumping ? "Cancel" : "Close"}</ThemedText>
-          </Pressable>
+    <BottomSheetScrollView bounces={false}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+      <View style={styles.header}>
+        <ThemedText style={styles.title}>Jump to Month</ThemedText>
+        <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={10}>
+          <ThemedText style={styles.action}>{isJumping ? "Cancel" : "Close"}</ThemedText>
+        </Pressable>
+      </View>
+      {isLoading ? (
+        <View style={styles.status}>
+          <ActivityIndicator color={Colors.accent.primary} />
+          <ThemedText style={styles.subtitle}>Finding your workout months…</ThemedText>
         </View>
-        {isLoading ? (
-          <View style={styles.status}>
-            <ActivityIndicator color={Colors.accent.primary} />
-            <ThemedText style={styles.subtitle}>Finding your workout months…</ThemedText>
-          </View>
-        ) : (
-          <>
-            {error && (
-              <View style={styles.status}>
-                <ThemedText style={styles.subtitle}>{error}</ThemedText>
-                {!months.length && <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
-                  <ThemedText style={styles.action}>Try again</ThemedText>
-                </Pressable>}
-              </View>
-            )}
-            {!!months.length ? (
-              <>
-                <View style={styles.pickers}>
-                  <View style={styles.monthPicker}>
-                    <ThemedText style={styles.subtitle}>Month</ThemedText>
-                    <Picker accessibilityLabel="Month" selectedValue={selection} enabled={!isJumping}
-                      onValueChange={(value) => setSelected(value)} style={styles.picker} itemStyle={styles.pickerItem}>
-                      {yearMonths.map((month) => <Picker.Item key={month} value={month} label={formatWorkoutHistoryMonth(month).split(" ")[0]} color={Colors.text.primary} />)}
-                    </Picker>
-                  </View>
-                  <View style={styles.yearPicker}>
-                    <ThemedText style={styles.subtitle}>Year</ThemedText>
-                    <Picker accessibilityLabel="Year" selectedValue={year} enabled={!isJumping}
-                      onValueChange={(value) => {
-                        const preferred = `${value}-${selection.slice(5)}`;
-                        setSelected(months.includes(preferred) ? preferred : months.find((month) => month.startsWith(`${value}-`)) ?? "");
-                      }} style={styles.picker} itemStyle={styles.pickerItem}>
-                      {years.map((value) => <Picker.Item key={value} value={value} label={value} color={Colors.text.primary} />)}
-                    </Picker>
-                  </View>
+      ) : (
+        <>
+          {error && (
+            <View style={styles.status}>
+              <ThemedText style={styles.subtitle}>{error}</ThemedText>
+              {!months.length && <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
+                <ThemedText style={styles.action}>Try again</ThemedText>
+              </Pressable>}
+            </View>
+          )}
+          {!!months.length ? (
+            <>
+              <View style={styles.pickers}>
+                <View style={styles.monthPicker}>
+                  <ThemedText style={styles.subtitle}>Month</ThemedText>
+                  <Picker accessibilityLabel="Month" selectedValue={selection} enabled={!isJumping}
+                    onValueChange={(value) => setSelected(value)} style={styles.picker} itemStyle={styles.pickerItem}>
+                    {yearMonths.map((month) => <Picker.Item key={month} value={month} label={formatWorkoutHistoryMonth(month).split(" ")[0]} color={Colors.text.primary} />)}
+                  </Picker>
                 </View>
-                {isJumping && <ThemedText style={styles.subtitle} accessibilityLiveRegion="polite">
-                  Loading older workouts… {pagesLoaded} {pagesLoaded === 1 ? "page" : "pages"} loaded
-                </ThemedText>}
-                <Pressable accessibilityRole="button" accessibilityState={{ disabled: isJumping || !selection }}
-                  disabled={isJumping || !selection} onPress={() => onSelectMonth(selection)}
-                  style={[styles.jump, isJumping && styles.disabled]}>
-                  <ThemedText style={styles.jumpText}>{isJumping ? "Loading workouts…" : "Jump to Month"}</ThemedText>
-                </Pressable>
-              </>
-            ) : !error && <ThemedText style={styles.status}>No workout months available.</ThemedText>}
-          </>
-        )}
-      </BottomSheetScrollView>
-    </AppBottomSheet>
+                <View style={styles.yearPicker}>
+                  <ThemedText style={styles.subtitle}>Year</ThemedText>
+                  <Picker accessibilityLabel="Year" selectedValue={year} enabled={!isJumping}
+                    onValueChange={(value) => {
+                      const preferred = `${value}-${selection.slice(5)}`;
+                      setSelected(months.includes(preferred) ? preferred : months.find((month) => month.startsWith(`${value}-`)) ?? "");
+                    }} style={styles.picker} itemStyle={styles.pickerItem}>
+                    {years.map((value) => <Picker.Item key={value} value={value} label={value} color={Colors.text.primary} />)}
+                  </Picker>
+                </View>
+              </View>
+              {isJumping && <ThemedText style={styles.subtitle} accessibilityLiveRegion="polite">
+                Loading older workouts… {pagesLoaded} {pagesLoaded === 1 ? "page" : "pages"} loaded
+              </ThemedText>}
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: isJumping || !selection }}
+                disabled={isJumping || !selection} onPress={() => onSelectMonth(selection)}
+                style={[styles.jump, isJumping && styles.disabled]}>
+                <ThemedText style={styles.jumpText}>{isJumping ? "Loading workouts…" : "Jump to Month"}</ThemedText>
+              </Pressable>
+            </>
+          ) : !error && <ThemedText style={styles.status}>No workout months available.</ThemedText>}
+        </>
+      )}
+    </BottomSheetScrollView>
   );
 }
 

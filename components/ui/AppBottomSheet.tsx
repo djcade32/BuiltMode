@@ -43,6 +43,11 @@ const MAX_HEIGHT_RATIO = 0.85;
  * sheet calls `ref.dismiss()`. The parent should then stop rendering it.
  *
  * Put scrollable content in `BottomSheetScrollView` so the sheet sizes to fit it.
+ *
+ * Controlled inputs: the content is drawn through a portal, which passes it new props one
+ * render late. A Picker or TextInput whose value is state in the component that renders
+ * this sheet will briefly snap back to the old value. Keep that state in a component
+ * rendered inside the sheet instead.
  */
 export default function AppBottomSheet({
   onClose, height: fixedHeight, swipeFromHandleOnly = false, dismissible = true, children, ref,
