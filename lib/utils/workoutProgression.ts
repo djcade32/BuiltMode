@@ -7,11 +7,11 @@ export type WorkoutProgressSnapshot = Record<string, {
 
 export function getSupersetProgress(exercises: readonly Exercise[], progress: WorkoutProgressSnapshot) {
   const totalRounds = exercises[0]?.sets.length ?? 0;
-  if (exercises.length !== 2) return { totalRounds: 0, completedRounds: 0 };
+  if (exercises.length < 2) return { totalRounds: 0, completedRounds: 0 };
   const completed = exercises.map((exercise) => new Set((progress?.[exercise.id]?.sets ?? []).flatMap((set) =>
     set !== null && typeof set === "object" && "id" in set && typeof set.id === "string" ? [set.id] : [])));
-  const completedRounds = exercises[0].sets.filter((set, index) => completed[0].has(set.id)
-    && completed[1].has(exercises[1].sets[index]?.id)).length;
+  const completedRounds = exercises[0].sets.filter((_, round) =>
+    exercises.every((exercise, member) => completed[member].has(exercise.sets[round]?.id))).length;
   return { totalRounds, completedRounds };
 }
 
@@ -35,7 +35,7 @@ export function getNextExerciseIndex(
     const exercise = exercises[index];
     if (!exercise.supersetId) return getCurrentSetIndex(exercise, progress) >= 0 ? index : null;
 
-    // The lowest unfinished set number wins; array order breaks ties (A1 before A2).
+    // The lowest unfinished set number wins; array order breaks ties (A1, then A2, then A3).
     let nextIndex: number | null = null;
     let nextSetIndex = Infinity;
     exercises.forEach((member, memberIndex) => {
