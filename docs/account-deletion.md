@@ -17,6 +17,8 @@ workout and React Query state and signs out.
 - Respects on other posts, decrementing their authoritative respectCount once.
 - Notifications in other accounts with matching fromUid, targetUid or actorUid.
 - Global push-token registrations still owned by the user.
+- The aiConnections record and the matching WorkOS user, which ends AI assistant
+  access. Accounts without that record never contact WorkOS.
 - The exact avatar object and each workout's exact photo object. Storage objects
   are deleted before their owning workout, so interrupted cleanup retains the
   mapping needed to retry. Prefix matching is not used for photos because it can
