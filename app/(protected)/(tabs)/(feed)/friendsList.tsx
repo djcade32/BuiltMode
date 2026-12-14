@@ -301,30 +301,31 @@ const FriendsList = () => {
           </View>
         </View>
 
-        <FriendRequestsSheet
-          visible={requestsSheetVisible}
-          initialTab={requestsSheetTab}
-          incomingRequests={incomingRequests ?? []}
-          sentRequests={sentRequests ?? []}
-          isLoading={isLoadingIncomingRequests || isLoadingSentRequests}
-          isPendingAction={isPendingResponse || isPendingCancel}
-          onClose={() => setRequestsSheetVisible(false)}
-          onAccept={(requestId) => {
-            respondToFriendRequestFunc({
-              requestId,
-              action: "accepted",
-            });
-          }}
-          onDecline={(requestId) => {
-            respondToFriendRequestFunc({
-              requestId,
-              action: "declined",
-            });
-          }}
-          onCancel={(requestId) => {
-            cancelFriendRequestFunc(requestId);
-          }}
-        />
+        {requestsSheetVisible && (
+          <FriendRequestsSheet
+            initialTab={requestsSheetTab}
+            incomingRequests={incomingRequests ?? []}
+            sentRequests={sentRequests ?? []}
+            isLoading={isLoadingIncomingRequests || isLoadingSentRequests}
+            isPendingAction={isPendingResponse || isPendingCancel}
+            onClose={() => setRequestsSheetVisible(false)}
+            onAccept={(requestId) => {
+              respondToFriendRequestFunc({
+                requestId,
+                action: "accepted",
+              });
+            }}
+            onDecline={(requestId) => {
+              respondToFriendRequestFunc({
+                requestId,
+                action: "declined",
+              });
+            }}
+            onCancel={(requestId) => {
+              cancelFriendRequestFunc(requestId);
+            }}
+          />
+        )}
       </SafeAreaView>
     </KeyboardAvoidingView>
   );

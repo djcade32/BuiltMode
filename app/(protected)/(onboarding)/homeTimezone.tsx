@@ -102,12 +102,13 @@ const HomeTimezone = () => {
         </View>
       </ThemedView>
 
-      <TimezonePickerSheet
-        visible={isSheetOpen}
-        selectedTimezone={selectedTimezone}
-        onClose={() => setIsSheetOpen(false)}
-        onSelect={(timezone) => setSelectedTimezone(timezone.id)}
-      />
+      {isSheetOpen && (
+        <TimezonePickerSheet
+          selectedTimezone={selectedTimezone}
+          onClose={() => setIsSheetOpen(false)}
+          onSelect={(timezone) => setSelectedTimezone(timezone.id)}
+        />
+      )}
     </OnboardingView>
   );
 };

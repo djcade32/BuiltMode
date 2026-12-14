@@ -779,39 +779,42 @@ const BuildWorkout = () => {
                 onClose={() => setRestExerciseId(null)}
               />
             )}
-            <AddExerciseSheet
-              visible={isAddExerciseSheetOpen}
-              onClose={() => {
-                setIsAddExerciseSheetOpen(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onAdd={handleAddExercises}
-            />
+            {isAddExerciseSheetOpen && (
+              <AddExerciseSheet
+                onClose={() => {
+                  setIsAddExerciseSheetOpen(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onAdd={handleAddExercises}
+              />
+            )}
 
-            <WorkoutNameSheet
-              visible={isWorkoutNameSheetVisible}
-              initialValue={workoutName}
-              onClose={() => {
-                setIsWorkoutNameSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(name) => {
-                setWorkoutName(name);
-              }}
-            />
+            {isWorkoutNameSheetVisible && (
+              <WorkoutNameSheet
+                initialValue={workoutName}
+                onClose={() => {
+                  setIsWorkoutNameSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(name) => {
+                  setWorkoutName(name);
+                }}
+              />
+            )}
 
-            <WorkoutNoteSheet
-              visible={isWorkoutNoteSheetVisible}
-              workoutName={displayWorkoutName}
-              initialValue={workoutNotes}
-              onClose={() => {
-                setIsWorkoutNoteSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(note) => {
-                setWorkoutNotes(note);
-              }}
-            />
+            {isWorkoutNoteSheetVisible && (
+              <WorkoutNoteSheet
+                workoutName={displayWorkoutName}
+                initialValue={workoutNotes}
+                onClose={() => {
+                  setIsWorkoutNoteSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(note) => {
+                  setWorkoutNotes(note);
+                }}
+              />
+            )}
           </View>
         </SafeAreaView>
       </KeyboardAvoidingView>

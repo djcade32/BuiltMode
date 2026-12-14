@@ -1,4 +1,5 @@
 import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import NewRecordsSection from "@/components/workout/NewRecordsSection";
 import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
 import SupersetSummary from "@/components/workout/SupersetSummary";
@@ -625,10 +626,13 @@ const WorkoutComplete = () => {
   );
 };
 
-// Workout Complete is a native full-screen modal, so it needs its own tour overlay.
+// Workout Complete is a native full-screen modal, so it needs its own tour overlay and
+// its own bottom sheet provider. Sheets from the app root would open behind it on iOS.
 const WorkoutCompleteScreen = () => (
   <ModalScreenTourProvider>
-    <WorkoutComplete />
+    <BottomSheetModalProvider>
+      <WorkoutComplete />
+    </BottomSheetModalProvider>
   </ModalScreenTourProvider>
 );
 

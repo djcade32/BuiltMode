@@ -12,9 +12,9 @@ jest.mock('@/hooks/user/usePublicProfile', () => ({ usePublicProfile: () => ({ p
 jest.mock('@/components/feed/ReportPostModal', () => () => null);
 jest.mock('@/components/feed/feedItems/WeeklyProgressBar', () => () => null);
 jest.mock('react-native-linear-gradient', () => require('react-native').View);
-jest.mock('@/components/feed/FeedItemRespectUsersSheet', () => function MockRespectUsersSheet({ visible }: { visible: boolean }) {
+jest.mock('@/components/feed/FeedItemRespectUsersSheet', () => function MockRespectUsersSheet() {
   const { Text } = require('react-native');
-  return visible ? <Text>Respect users sheet</Text> : null;
+  return <Text>Respect users sheet</Text>;
 });
 
 const post = { feedItemId: 'post1', actorUid: 'bob', actorUsername: 'bob', actorDisplayName: 'Bob', workoutName: 'Leg Day', workoutId: 'w1', completedAt: { seconds: 1, nanoseconds: 0 } } as FeedItem;

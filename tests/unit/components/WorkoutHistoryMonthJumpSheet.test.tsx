@@ -1,4 +1,4 @@
-import WorkoutHistoryMonthJumpModal from "@/components/workout/workoutHistory/WorkoutHistoryMonthJumpModal";
+import WorkoutHistoryMonthJumpSheet from "@/components/workout/workoutHistory/WorkoutHistoryMonthJumpSheet";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 jest.mock("@react-native-picker/picker", () => {
@@ -9,14 +9,14 @@ jest.mock("@react-native-picker/picker", () => {
 });
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 const defaults = {
-  visible: true, months: ["2026-11", "2026-09", "2025-03"], isLoading: false,
+  months: ["2026-11", "2026-09", "2025-03"], isLoading: false,
   error: null, isJumping: false, pagesLoaded: 0,
   onClose: jest.fn(), onRetry: jest.fn(), onSelectMonth: jest.fn(),
 };
 beforeEach(() => jest.clearAllMocks());
 
 test("shows separate month/year choices and submits only on Jump", () => {
-  render(<WorkoutHistoryMonthJumpModal {...defaults} />);
+  render(<WorkoutHistoryMonthJumpSheet {...defaults} />);
   expect(screen.getByText("NOVEMBER")).toBeTruthy();
   expect(screen.queryByText("MARCH")).toBeNull();
   fireEvent(screen.getByLabelText("Month"), "valueChange", "2026-09");
@@ -26,7 +26,7 @@ test("shows separate month/year choices and submits only on Jump", () => {
 });
 
 test("changing year selects a valid month from that year", () => {
-  render(<WorkoutHistoryMonthJumpModal {...defaults} />);
+  render(<WorkoutHistoryMonthJumpSheet {...defaults} />);
   fireEvent(screen.getByLabelText("Year"), "valueChange", "2025");
   expect(screen.getByText("MARCH")).toBeTruthy();
   expect(screen.queryByText("NOVEMBER")).toBeNull();
@@ -35,7 +35,7 @@ test("changing year selects a valid month from that year", () => {
 });
 
 test("shows progress, prevents duplicate submissions, and allows cancelling", () => {
-  render(<WorkoutHistoryMonthJumpModal {...defaults} isJumping pagesLoaded={3} />);
+  render(<WorkoutHistoryMonthJumpSheet {...defaults} isJumping pagesLoaded={3} />);
   expect(screen.getByText("Loading older workouts… 3 pages loaded")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Loading workouts…" })).toBeDisabled();
   expect(screen.getByLabelText("Month").props.enabled).toBe(false);
@@ -44,11 +44,11 @@ test("shows progress, prevents duplicate submissions, and allows cancelling", ()
 });
 
 test("handles loading, error retry, and empty histories", () => {
-  const view = render(<WorkoutHistoryMonthJumpModal {...defaults} months={[]} isLoading />);
+  const view = render(<WorkoutHistoryMonthJumpSheet {...defaults} months={[]} isLoading />);
   expect(screen.getByText("Finding your workout months…")).toBeTruthy();
-  view.rerender(<WorkoutHistoryMonthJumpModal {...defaults} months={[]} error="Unable to load workout months." />);
+  view.rerender(<WorkoutHistoryMonthJumpSheet {...defaults} months={[]} error="Unable to load workout months." />);
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(defaults.onRetry).toHaveBeenCalled();
-  view.rerender(<WorkoutHistoryMonthJumpModal {...defaults} months={[]} />);
+  view.rerender(<WorkoutHistoryMonthJumpSheet {...defaults} months={[]} />);
   expect(screen.getByText("No workout months available.")).toBeTruthy();
 });

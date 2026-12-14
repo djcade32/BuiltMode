@@ -405,18 +405,15 @@ const WorkoutHistoryDetails = () => {
           ListFooterComponent={renderPostActions}
         />
       )}
-      <WorkoutNameSheet
-        title="Name Template"
-        visible={isWorkoutNameSheetVisible}
-        onClose={() => setIsWorkoutNameSheetVisible(false)}
-        onSave={(name) => {
-          setIsWorkoutNameSheetVisible(false);
-          handleSaveAsTemplate(name);
-        }}
-      />
-      {feedItemId && (
+      {isWorkoutNameSheetVisible && (
+        <WorkoutNameSheet
+          title="Name Template"
+          onClose={() => setIsWorkoutNameSheetVisible(false)}
+          onSave={(name) => handleSaveAsTemplate(name)}
+        />
+      )}
+      {feedItemId && isRespectUsersSheetVisible && (
         <FeedItemRespectUsersSheet
-          visible={isRespectUsersSheetVisible}
           feedItemId={feedItemId}
           respectTotalCount={respectedInfo?.respectCount ?? 0}
           onClose={() => setIsRespectUsersSheetVisible(false)}

@@ -1,4 +1,5 @@
 import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import RestTimerSheet from "@/components/workout/RestTimerSheet";
 import { configureRestTimer } from "@/lib/utils/restTimer";
@@ -845,9 +846,8 @@ const ActiveWorkout = () => {
             }}
           />
         )}
-        {activeWorkoutDraft.exercises[currentExerciseIndex] && (
+        {isNotesSheetVisible && activeWorkoutDraft.exercises[currentExerciseIndex] && (
           <ExerciseNoteSheet
-            visible={isNotesSheetVisible}
             name={activeWorkoutDraft.exercises[currentExerciseIndex].name}
             initialValue={activeWorkoutDraft.exercises[currentExerciseIndex].notes}
             onClose={() => setIsNotesSheetVisible(false)}
@@ -876,20 +876,22 @@ const ActiveWorkout = () => {
             onClose={() => setRestExerciseId(null)}
           />
         )}
-        <AddExerciseSheet
-          visible={isAddExerciseSheetOpen}
-          onClose={() => {
-            setIsAddExerciseSheetOpen(false);
-          }}
-          onAdd={handleAddExercises}
-        />
-        <WorkoutNoteSheet
-          visible={isWorkoutNoteSheetVisible}
-          workoutName={displayWorkoutName}
-          initialValue={workoutNotes}
-          onClose={() => setIsWorkoutNoteSheetVisible(false)}
-          onSave={handleChangeWorkoutNotes}
-        />
+        {isAddExerciseSheetOpen && (
+          <AddExerciseSheet
+            onClose={() => {
+              setIsAddExerciseSheetOpen(false);
+            }}
+            onAdd={handleAddExercises}
+          />
+        )}
+        {isWorkoutNoteSheetVisible && (
+          <WorkoutNoteSheet
+            workoutName={displayWorkoutName}
+            initialValue={workoutNotes}
+            onClose={() => setIsWorkoutNoteSheetVisible(false)}
+            onSave={handleChangeWorkoutNotes}
+          />
+        )}
       </KeyboardAvoidingView>
       {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
         && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
@@ -905,10 +907,13 @@ const ActiveWorkout = () => {
   );
 };
 
-// Active Workout is a native full-screen modal, so it needs its own tour overlay.
+// Active Workout is a native full-screen modal, so it needs its own tour overlay and
+// its own bottom sheet provider. Sheets from the app root would open behind it on iOS.
 const ActiveWorkoutScreen = () => (
   <ModalScreenTourProvider>
-    <ActiveWorkout />
+    <BottomSheetModalProvider>
+      <ActiveWorkout />
+    </BottomSheetModalProvider>
   </ModalScreenTourProvider>
 );
 

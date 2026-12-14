@@ -4,23 +4,27 @@ import { subscribeToHomeTimezone, updateHomeTimezone } from "@/services/user-ser
 import { useUserStore } from "@/stores/user-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, Platform } from "react-native";
+import { Alert } from "react-native";
 
 jest.mock("@/services/user-service", () => ({ updateHomeTimezone: jest.fn(), subscribeToHomeTimezone: jest.fn() }));
 jest.mock("@/components/themed-text", () => ({ ThemedText: require("react-native").Text }));
 jest.mock("@expo/vector-icons", () => ({ Feather: "Icon", Entypo: "Icon" }));
 jest.mock("@/components/onboarding/TimezonePickerSheet", () => {
   const { Button } = require("react-native");
-  return ({ visible, onSelect, onClose, onDismiss }: any) => visible ? <Button title="Select Los Angeles" onPress={() => {
-    onSelect({ id: "America/Los_Angeles" }); onClose();
-  }} /> : <Button title="Finish Closing Picker" onPress={onDismiss} />;
+  const { View } = require("react-native");
+  // Like the real sheet: a pick is reported at once, and onClose runs after it finishes closing.
+  return ({ onSelect, onClose }: any) => (
+    <View>
+      <Button title="Select Los Angeles" onPress={() => onSelect({ id: "America/Los_Angeles" })} />
+      <Button title="Finish Closing Picker" onPress={onClose} />
+    </View>
+  );
 });
 const profile = { uid: "u1", homeTimezone: "America/New_York", pendingHomeTimezone: null } as unknown as NonNullable<ReturnType<typeof useUserStore.getState>["user"]>;
 const result = { homeTimezone: "America/Los_Angeles", effectiveWeekId: "2026-10-05", effectiveAt: Date.parse("2026-10-05T11:00:00Z") };
 let client: QueryClient;
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.replaceProperty(Platform, "OS", "ios");
   client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
   useUserStore.getState().setUser(profile);
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
@@ -99,7 +103,7 @@ test("syncs a server-applied change and unsubscribes on unmount", () => {
 });
 
 
-test("waits for the iOS picker to dismiss and keeps confirmation out of the row", () => {
+test("waits for the picker to finish closing and keeps confirmation out of the row", () => {
   renderSetting();
   fireEvent.press(screen.getByText("Home Timezone"));
   fireEvent.press(screen.getByText(/select los angeles/i));
@@ -111,13 +115,4 @@ test("waits for the iOS picker to dismiss and keeps confirmation out of the row"
   expect(alertButton("Cancel")).toMatchObject({ style: "cancel" });
   expect(alertButton("Cancel").onPress).toBeUndefined();
   expect(useUserStore.getState().user?.pendingHomeTimezone).toBeNull();
-});
-
-test("shows confirmation on Android without relying on iOS dismissal events", () => {
-  jest.replaceProperty(Platform, "OS", "android");
-  renderSetting();
-  fireEvent.press(screen.getByText("Home Timezone"));
-  fireEvent.press(screen.getByText(/select los angeles/i));
-  expect(Alert.alert).toHaveBeenCalledTimes(1);
-  expect(alertButton("Schedule Change")).toBeDefined();
 });

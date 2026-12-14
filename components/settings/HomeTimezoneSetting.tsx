@@ -8,7 +8,7 @@ import { useUserStore } from "@/stores/user-store";
 import { Feather } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Alert, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 
 export default function HomeTimezoneSetting() {
   const user = useUserStore((state) => state.user);
@@ -92,17 +92,17 @@ export default function HomeTimezoneSetting() {
           <ThemedText style={styles.action}>Cancel Pending Timezone Change</ThemedText>
         </TouchableOpacity>
       )}
-      <TimezonePickerSheet
-        visible={pickerVisible}
-        selectedTimezone={user.pendingHomeTimezone ?? user.homeTimezone}
-        onClose={() => {
-          setPickerVisible(false);
-          // iOS cannot present an Alert until the native sheet finishes dismissing.
-          if (Platform.OS !== "ios") showConfirmation();
-        }}
-        onDismiss={showConfirmation}
-        onSelect={(timezone) => { selectedTimezone.current = timezone.id; }}
-      />
+      {pickerVisible && (
+        <TimezonePickerSheet
+          selectedTimezone={user.pendingHomeTimezone ?? user.homeTimezone}
+          // Runs once the sheet has finished closing, so the alert can show on every platform.
+          onClose={() => {
+            setPickerVisible(false);
+            showConfirmation();
+          }}
+          onSelect={(timezone) => { selectedTimezone.current = timezone.id; }}
+        />
+      )}
     </View>
   );
 }

@@ -1,16 +1,11 @@
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { DistanceUnit, ExerciseMetricType, ExerciseUnit } from "@builtmode/shared";
+import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
 import { MaterialIcons } from "@expo/vector-icons";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useRef } from "react";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type UnitOption = {
   label: string;
@@ -77,18 +72,18 @@ const getUnitSections = (metricType: ExerciseMetricType): UnitSection[] => {
 };
 
 type ChangeExerciseUnitSheetProps = {
-  visible: boolean;
   metricType: ExerciseMetricType;
   currentUnit: ExerciseUnit | null;
   /** Weight + distance only: its distance unit, since `currentUnit` holds the weight unit. */
   currentDistanceUnit?: DistanceUnit;
   exerciseName: string;
+  /** Called once the sheet has finished closing, after a pick or a cancel. */
   onClose: () => void;
   onSelectUnit: (unit: ExerciseUnit) => void;
 };
 
+/** Mount only while open. */
 const ChangeExerciseUnitSheet = ({
-  visible,
   metricType,
   currentUnit,
   currentDistanceUnit,
@@ -98,117 +93,83 @@ const ChangeExerciseUnitSheet = ({
 }: ChangeExerciseUnitSheetProps) => {
   const unitSections = getUnitSections(metricType);
 
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+  const close = () => sheetRef.current?.dismiss();
+
   const handleSelect = (unit: ExerciseUnit) => {
     onSelectUnit(unit);
-    onClose();
+    close();
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-            <View style={styles.handle} />
+    <AppBottomSheet ref={sheetRef} onClose={onClose}>
+      <BottomSheetScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View style={styles.headerTextContainer}>
+            <ThemedText style={styles.title}>Change Unit</ThemedText>
+            <ThemedText style={styles.subtitle}>{exerciseName}</ThemedText>
+          </View>
 
-            <View style={styles.header}>
-              <View style={styles.headerTextContainer}>
-                <ThemedText style={styles.title}>Change Unit</ThemedText>
-                <ThemedText style={styles.subtitle}>{exerciseName}</ThemedText>
-              </View>
+          <TouchableOpacity onPress={close} hitSlop={10}>
+            <MaterialIcons name="close" size={22} color={Colors.icon} />
+          </TouchableOpacity>
+        </View>
 
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
-                <MaterialIcons name="close" size={22} color={Colors.icon} />
-              </TouchableOpacity>
+        <View style={styles.optionsContainer}>
+          {unitSections.map((section) => (
+            <View key={section.title ?? "units"} style={styles.optionsContainer}>
+              {section.title && <ThemedText style={styles.sectionTitle}>{section.title}</ThemedText>}
+              {section.options.map((option) => {
+                const isSelected = option.value === currentUnit || option.value === currentDistanceUnit;
+
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    style={[styles.optionCard, isSelected && styles.optionCardSelected]}
+                    onPress={() => handleSelect(option.value)}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.optionTextContainer}>
+                      <ThemedText style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
+                        {option.label}
+                      </ThemedText>
+
+                      <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
+                    </View>
+
+                    <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
+                      {isSelected && <View style={styles.radioInner} />}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+          ))}
 
-            <View style={styles.optionsContainer}>
-              {unitSections.map((section) => (
-                <View key={section.title ?? "units"} style={styles.optionsContainer}>
-                  {section.title && <ThemedText style={styles.sectionTitle}>{section.title}</ThemedText>}
-                  {section.options.map((option) => {
-                    const isSelected = option.value === currentUnit || option.value === currentDistanceUnit;
+          {unitSections.length === 0 && (
+            <View style={styles.emptyState}>
+              <MaterialIcons name="straighten" size={24} color={Colors.icon} />
 
-                    return (
-                      <TouchableOpacity
-                        key={option.value}
-                        style={[styles.optionCard, isSelected && styles.optionCardSelected]}
-                        onPress={() => handleSelect(option.value)}
-                        activeOpacity={0.85}
-                      >
-                        <View style={styles.optionTextContainer}>
-                          <ThemedText style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
-                            {option.label}
-                          </ThemedText>
+              <ThemedText style={styles.emptyStateTitle}>No unit required</ThemedText>
 
-                          <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
-                        </View>
-
-                        <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
-                          {isSelected && <View style={styles.radioInner} />}
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ))}
-
-              {unitSections.length === 0 && (
-                <View style={styles.emptyState}>
-                  <MaterialIcons name="straighten" size={24} color={Colors.icon} />
-
-                  <ThemedText style={styles.emptyStateTitle}>No unit required</ThemedText>
-
-                  <ThemedText style={styles.emptyStateDescription}>
-                    This metric type does not use a configurable unit.
-                  </ThemedText>
-                </View>
-              )}
+              <ThemedText style={styles.emptyStateDescription}>
+                This metric type does not use a configurable unit.
+              </ThemedText>
             </View>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+          )}
+        </View>
+      </BottomSheetScrollView>
+    </AppBottomSheet>
   );
 };
 
 export default ChangeExerciseUnitSheet;
 
 const styles = StyleSheet.create({
-  keyboardContainer: {
-    flex: 1,
-  },
-  backdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-  sheet: {
-    maxHeight: "85%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+  container: {
+    paddingTop: 6,
     paddingHorizontal: 20,
     paddingBottom: 28,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     flexDirection: "row",

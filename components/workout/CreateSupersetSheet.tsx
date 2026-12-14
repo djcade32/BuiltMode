@@ -1,9 +1,11 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useRef, useState } from "react";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import type { Exercise } from "@/packages/shared/src/types/workout";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ThemedText } from "../themed-text";
+import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import ThemedButton from "../ui/ThemedButton";
 
 type Props = {
@@ -21,6 +23,8 @@ const formatSets = (count: number) => `${count} ${count === 1 ? "set" : "sets"}`
 export default function CreateSupersetSheet({ members, exercises, onClose, onConfirm,
   emptyMessage = "Add another ungrouped exercise to your workout first. At least one exercise needs a set." }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+  const close = () => sheetRef.current?.dismiss();
   const isAdding = members.length > 1;
   const memberSetCount = members[0].sets.length;
   const candidates = exercises.filter((exercise) => exercise.id !== members[0].id && !exercise.supersetId
@@ -39,81 +43,70 @@ export default function CreateSupersetSheet({ members, exercises, onClose, onCon
   const action = isAdding ? "ADD TO SUPERSET" : "CREATE SUPERSET";
 
   return (
-    <Modal visible transparent animationType="slide" presentationStyle="overFullScreen" onRequestClose={onClose}>
-      <View style={styles.modalRoot}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Dismiss superset picker" />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <View style={styles.header}>
-            <View style={styles.headerSide} />
-            <ThemedText type="defaultSemiBold" style={styles.title}>{action}</ThemedText>
-            <TouchableOpacity onPress={onClose} accessibilityRole="button" style={styles.headerSide} hitSlop={10}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-            </TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <ThemedText style={styles.description}>
-              Choose exercises to perform back-to-back before resting, in the order you want to do them.
-            </ThemedText>
-            <View style={styles.contextCard}>
-              <View style={styles.contextIcon}><MaterialIcons name="link" size={18} color={Colors.accent.primary} /></View>
-              <View style={styles.optionCopy}>
-                <ThemedText style={styles.label}>{isAdding ? "IN THIS SUPERSET" : "FIRST EXERCISE"}</ThemedText>
-                {members.map((member) => (
-                  <ThemedText key={member.id} style={styles.exerciseName}>{member.name}</ThemedText>
-                ))}
-                <ThemedText style={styles.description}>{formatSets(memberSetCount)}{isAdding ? " each" : ""}</ThemedText>
-              </View>
-            </View>
-            <ThemedText style={styles.label}>{isAdding ? "SELECT EXERCISES TO ADD" : "SELECT OTHER EXERCISES"}</ThemedText>
-            <View style={styles.options}>
-              {candidates.map((exercise) => {
-                const selectedIndex = selected.findIndex((item) => item.id === exercise.id);
-                const isSelected = selectedIndex >= 0;
-                return (
-                  <TouchableOpacity key={exercise.id} accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected }} accessibilityLabel={`Add ${exercise.name} to superset`}
-                    onPress={() => toggle(exercise.id)} activeOpacity={0.85}
-                    style={[styles.option, isSelected && styles.selected]}>
-                    <View style={styles.optionCopy}>
-                      <ThemedText style={[styles.exerciseName, isSelected && styles.selectedName]}>{exercise.name}</ThemedText>
-                      <ThemedText style={styles.description}>{formatSets(exercise.sets.length)} · {exercise.metricType.replaceAll("_", " ")}</ThemedText>
-                    </View>
-                    <View style={[styles.order, isSelected && styles.orderSelected]}>
-                      {isSelected && <ThemedText style={styles.orderText}>{members.length + selectedIndex + 1}</ThemedText>}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-              {!candidates.length && <ThemedText style={styles.description}>{emptyMessage}</ThemedText>}
-            </View>
-            {selected.length > 0 && <ThemedText style={styles.description}>
-              {supersetExercises.map((exercise) => exercise.name).join(" → ")}
-            </ThemedText>}
-            {missingCount > 0 && <ThemedText style={styles.description}>
-              Blank sets will be added to {shorterExercises.map((exercise) => exercise.name).join(", ")} to
-              match {formatSets(roundCount)}. Existing sets stay unchanged.
-            </ThemedText>}
-            <ThemedButton disabled={!selected.length}
-              title={missingCount ? `ADD ${formatSets(missingCount).toUpperCase()} & ${action}` : action}
-              onPress={() => selected.length > 0 && onConfirm(selected.map((exercise) => exercise.id), missingCount > 0)} />
-          </ScrollView>
+    // Fixed height, so the list doesn't move under the user's finger as details appear below it.
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="88%">
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <View style={styles.headerSide} />
+          <ThemedText type="defaultSemiBold" style={styles.title}>{action}</ThemedText>
+          <TouchableOpacity onPress={close} accessibilityRole="button" style={styles.headerSide} hitSlop={10}>
+            <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+          </TouchableOpacity>
         </View>
+        <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ThemedText style={styles.description}>
+            Choose exercises to perform back-to-back before resting, in the order you want to do them.
+          </ThemedText>
+          <View style={styles.contextCard}>
+            <View style={styles.contextIcon}><MaterialIcons name="link" size={18} color={Colors.accent.primary} /></View>
+            <View style={styles.optionCopy}>
+              <ThemedText style={styles.label}>{isAdding ? "IN THIS SUPERSET" : "FIRST EXERCISE"}</ThemedText>
+              {members.map((member) => (
+                <ThemedText key={member.id} style={styles.exerciseName}>{member.name}</ThemedText>
+              ))}
+              <ThemedText style={styles.description}>{formatSets(memberSetCount)}{isAdding ? " each" : ""}</ThemedText>
+            </View>
+          </View>
+          <ThemedText style={styles.label}>{isAdding ? "SELECT EXERCISES TO ADD" : "SELECT OTHER EXERCISES"}</ThemedText>
+          <View style={styles.options}>
+            {candidates.map((exercise) => {
+              const selectedIndex = selected.findIndex((item) => item.id === exercise.id);
+              const isSelected = selectedIndex >= 0;
+              return (
+                <TouchableOpacity key={exercise.id} accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSelected }} accessibilityLabel={`Add ${exercise.name} to superset`}
+                  onPress={() => toggle(exercise.id)} activeOpacity={0.85}
+                  style={[styles.option, isSelected && styles.selected]}>
+                  <View style={styles.optionCopy}>
+                    <ThemedText style={[styles.exerciseName, isSelected && styles.selectedName]}>{exercise.name}</ThemedText>
+                    <ThemedText style={styles.description}>{formatSets(exercise.sets.length)} · {exercise.metricType.replaceAll("_", " ")}</ThemedText>
+                  </View>
+                  <View style={[styles.order, isSelected && styles.orderSelected]}>
+                    {isSelected && <ThemedText style={styles.orderText}>{members.length + selectedIndex + 1}</ThemedText>}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+            {!candidates.length && <ThemedText style={styles.description}>{emptyMessage}</ThemedText>}
+          </View>
+          {selected.length > 0 && <ThemedText style={styles.description}>
+            {supersetExercises.map((exercise) => exercise.name).join(" → ")}
+          </ThemedText>}
+          {missingCount > 0 && <ThemedText style={styles.description}>
+            Blank sets will be added to {shorterExercises.map((exercise) => exercise.name).join(", ")} to
+            match {formatSets(roundCount)}. Existing sets stay unchanged.
+          </ThemedText>}
+          <ThemedButton disabled={!selected.length}
+            title={missingCount ? `ADD ${formatSets(missingCount).toUpperCase()} & ${action}` : action}
+            onPress={() => selected.length > 0 && onConfirm(selected.map((exercise) => exercise.id), missingCount > 0)} />
+        </BottomSheetScrollView>
       </View>
-    </Modal>
+    </AppBottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.45)" },
-  sheet: {
-    // Fixed height, so the list doesn't move under the user's finger as details appear below it.
-    height: "88%", backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 20,
-    borderTopWidth: 1, borderColor: Colors.inputBorder,
-  },
-  handle: { width: 42, height: 4, borderRadius: 999, backgroundColor: Colors.inputBorder, alignSelf: "center", marginBottom: 18 },
+  container: { flex: 1, paddingTop: 6, paddingHorizontal: 20 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
   headerSide: { width: 50 },
   title: { textAlign: "center", flex: 1 },
