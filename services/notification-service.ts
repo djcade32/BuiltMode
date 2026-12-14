@@ -314,11 +314,15 @@ export async function cancelDurationTimerNotification(notificationId?: string | 
   await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
+// Puts the tab's main screen underneath. Without it, a tab that has not been opened yet
+// would hold only the notification's screen, with no way back to the main one.
+const KEEP_TAB_ROOT = { withAnchor: true };
+
 /** Opens a notification from the inbox, going to the same place as tapping it on the lock screen. */
 export function openInboxNotification(data: NotificationData): void {
   // The pending-milestone store ignores milestones that were already opened, but inbox rows can be tapped again.
   if (data?.type === "milestone_achieved") {
-    router.push("/(protected)/(tabs)/(profile)/milestoneHistory");
+    router.push("/(protected)/(tabs)/(profile)/milestoneHistory", KEEP_TAB_ROOT);
     return;
   }
   handleNotificationNavigation(data);
@@ -403,7 +407,7 @@ function handleNotificationNavigation(data?: NotificationData): void {
 
   // Open the sender so the user can accept or decline right away.
   if (type === "friend_request" && typeof data?.fromUid === "string") {
-    router.push({ pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: data.fromUid } });
+    router.push({ pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: data.fromUid } }, KEEP_TAB_ROOT);
     return;
   }
 
@@ -413,7 +417,7 @@ function handleNotificationNavigation(data?: NotificationData): void {
     screen === "friend_request" ||
     screen === "friendsList"
   ) {
-    router.push("/(protected)/(tabs)/(feed)/friendsList");
+    router.push("/(protected)/(tabs)/(feed)/friendsList", KEEP_TAB_ROOT);
     return;
   }
 
@@ -424,6 +428,6 @@ function handleNotificationNavigation(data?: NotificationData): void {
 
   // Settings holds both the weekly target and the home timezone.
   if (type === "weekly_plan_reminder") {
-    router.push("/(protected)/(tabs)/(profile)/settings");
+    router.push("/(protected)/(tabs)/(profile)/settings", KEEP_TAB_ROOT);
   }
 }

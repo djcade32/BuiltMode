@@ -22,7 +22,7 @@ test("opens private history once and consumes the notification", () => {
   const view = render(<PendingMilestoneNotification />);
   view.rerender(<PendingMilestoneNotification />);
   expect(mockRouter.push).toHaveBeenCalledTimes(1);
-  expect(mockRouter.push).toHaveBeenCalledWith("/(protected)/(tabs)/(profile)/milestoneHistory");
+  expect(mockRouter.push).toHaveBeenCalledWith("/(protected)/(tabs)/(profile)/milestoneHistory", { withAnchor: true });
   act(() => store.getState().receive("alice", "mode_score_90"));
   expect(store.getState().pending).toBeNull();
 });
