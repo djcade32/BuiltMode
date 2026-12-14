@@ -5,9 +5,12 @@ import android.content.Intent
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
@@ -16,6 +19,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import java.time.Duration
 import java.time.Instant
 
 class CompletedHealthWorkout : Record {
@@ -27,8 +31,9 @@ class CompletedHealthWorkout : Record {
 }
 
 class BuiltModeHealthConnectModule : Module() {
-  // Export-only: no read access, energy, distance, or heart-rate permissions.
+  // Active calories are only read for display. No distance or heart-rate permissions.
   private val writeExercise = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+  private val readCalories = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
   private lateinit var permissionLauncher: AppContextActivityResultLauncher<HashSet<String>, Set<String>>
 
   private val context: Context
@@ -51,10 +56,25 @@ class BuiltModeHealthConnectModule : Module() {
 
     AsyncFunction("requestWorkoutAuthorization") Coroutine { ->
       if (!isAvailable()) return@Coroutine "unavailable"
-      if (workoutAuthorizationStatus() == "authorized") return@Coroutine "authorized"
-      val granted = permissionLauncher.launch(hashSetOf(writeExercise))
+      val requested = hashSetOf(writeExercise, readCalories)
+      if (grantedPermissions().containsAll(requested)) return@Coroutine "authorized"
+      permissionLauncher.launch(requested)
+      // Calories are optional, so only workout access decides whether the account is connected.
       // Android stops showing the dialog after repeated denials, so "denied" sends people to Health Connect.
-      if (writeExercise in granted) "authorized" else "denied"
+      if (writeExercise in grantedPermissions()) "authorized" else "denied"
+    }
+
+    AsyncFunction("getActiveCalories") Coroutine { startedAtMs: Double, completedAtMs: Double ->
+      if (!startedAtMs.isFinite() || !completedAtMs.isFinite() ||
+        startedAtMs <= 0 || completedAtMs <= startedAtMs ||
+        !isAvailable() || readCalories !in grantedPermissions()
+      ) {
+        return@Coroutine null
+      }
+      activeCalories(
+        Instant.ofEpochMilli(startedAtMs.toLong()),
+        Instant.ofEpochMilli(completedAtMs.toLong()),
+      )
     }
 
     AsyncFunction("saveWorkout") Coroutine { input: CompletedHealthWorkout ->
@@ -96,9 +116,37 @@ class BuiltModeHealthConnectModule : Module() {
 
   private suspend fun workoutAuthorizationStatus(): String {
     if (!isAvailable()) return "unavailable"
-    val granted = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
     // Health Connect does not report whether access was asked for before, only whether it is granted.
-    return if (writeExercise in granted) "authorized" else "notDetermined"
+    return if (writeExercise in grantedPermissions()) "authorized" else "notDetermined"
+  }
+
+  private suspend fun grantedPermissions(): Set<String> =
+    HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+
+  private suspend fun activeCalories(start: Instant, end: Instant): Double? {
+    val records = HealthConnectClient.getOrCreate(context).readRecords(
+      ReadRecordsRequest(
+        recordType = ActiveCaloriesBurnedRecord::class,
+        timeRangeFilter = TimeRangeFilter.between(start, end),
+        pageSize = 5000,
+      ),
+    ).records
+
+    // Phone estimates are ignored: a phone resting on a bench records almost nothing.
+    // Sources can measure the same effort, so use the highest total instead of adding them.
+    return records
+      .filter { it.metadata.device?.type != Device.TYPE_PHONE }
+      .groupBy { it.metadata.dataOrigin.packageName }
+      .values
+      .maxOfOrNull { source -> source.sumOf { caloriesDuring(it, start, end) } }
+  }
+
+  // Counts only the part of the record that falls inside the workout.
+  private fun caloriesDuring(record: ActiveCaloriesBurnedRecord, start: Instant, end: Instant): Double {
+    val recordMs = Duration.between(record.startTime, record.endTime).toMillis()
+    if (recordMs <= 0) return record.energy.inKilocalories
+    val overlapMs = Duration.between(maxOf(record.startTime, start), minOf(record.endTime, end)).toMillis()
+    return record.energy.inKilocalories * maxOf(0L, overlapMs) / recordMs
   }
 
   private fun exerciseType(activityType: String): Int = when (activityType) {

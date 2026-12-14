@@ -138,7 +138,7 @@ describe("activeWorkout", () => {
     setupPair(false);
     const view = render(<ActiveWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
-    fireEvent.press(view.getByRole("radio", { name: "Pair with Pull Ups" }));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Pull Ups to superset" }));
     fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
     expect(view.getByText("SUPERSET A")).toBeTruthy();
     expect(view.getByText("0/2 rounds completed")).toBeTruthy();
@@ -150,13 +150,28 @@ describe("activeWorkout", () => {
     expect(view.getByText("Superset A · Round 2 of 2")).toBeTruthy();
   });
 
+  it("adds to a superset only before it starts", () => {
+    setupPair(true);
+    const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+    const squat = { ...draft.exercises[0], id: "squat", name: "Squat", supersetId: undefined, sets: [{ id: "s1" }, { id: "s2" }] };
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, exercises: [...draft.exercises, squat] } });
+    const view = render(<ActiveWorkout />);
+    fireEvent.press(view.getByText("Add Exercises"));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Squat to superset" }));
+    fireEvent.press(view.getByRole("button", { name: "ADD TO SUPERSET" }));
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises.every((exercise) => exercise.supersetId === "pair")).toBe(true);
+    expect(view.getByText("A3")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE SET"));
+    expect(view.queryByText("Add Exercises")).toBeNull();
+  });
+
   it("explains why a timed partner cannot be paired", () => {
     setupPair(false);
     useWorkoutStore.setState({ durationSetTimer: { exerciseId: "exercise-2", setId: "1-1", status: "running",
       startedAtMs: 1, expiresAtMs: Date.now() + 30000, durationSeconds: 30, pausedRemainingSeconds: null } });
     const view = render(<ActiveWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
-    expect(view.queryByRole("radio", { name: "Pair with Pull Ups" })).toBeNull();
+    expect(view.queryByRole("checkbox", { name: "Add Pull Ups to superset" })).toBeNull();
     expect(view.getByText(/Only ungrouped exercises with no completed sets/)).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
     expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].supersetId).toBeUndefined();
@@ -192,9 +207,9 @@ describe("activeWorkout", () => {
     setupPair(true);
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const view = render(<ActiveWorkout />);
-    fireEvent.press(view.getByText("Delete Both Exercises"));
+    fireEvent.press(view.getByText("Delete All Exercises"));
     expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises).toHaveLength(2);
-    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete Both")!.onPress!());
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete All")!.onPress!());
     expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises).toEqual([]);
     expect(useWorkoutStore.getState().currentExerciseIndex).toBe(0);
     expect(useWorkoutStore.getState().isWorkoutComplete).toBe(false);

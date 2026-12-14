@@ -27,6 +27,7 @@ import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
 import {
+  addExercisesToSuperset,
   addSupersetRound,
   createSuperset,
   removeExerciseWithSuperset,
@@ -89,6 +90,9 @@ const BuildWorkout = () => {
   const workoutGroups = useMemo(() => getWorkoutGroups(exercises), [exercises]);
   const restGroup = workoutGroups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
   const supersetSource = exercises.find((exercise) => exercise.id === supersetSourceId);
+  // One exercise when creating a superset, or all of its members when adding to one.
+  const supersetMembers = workoutGroups.find((group) => group.exercises.some((exercise) => exercise.id === supersetSourceId))
+    ?.exercises ?? [];
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
@@ -395,7 +399,7 @@ const BuildWorkout = () => {
     if (exercise?.supersetId) {
       Alert.alert(
         "Change Metric?",
-        "This clears this exercise’s set values while keeping the superset’s round count. Its partner stays unchanged.",
+        "This clears this exercise’s set values while keeping the superset’s round count. The other exercises stay unchanged.",
         [
           { text: "Cancel", style: "cancel" },
           {
@@ -479,21 +483,23 @@ const BuildWorkout = () => {
     setSupersetSourceId(exercise.id);
   };
 
-  const handleCreateSuperset = (partnerId: string, fillMissingSets: boolean) => {
+  const handleConfirmSuperset = (exerciseIds: string[], fillMissingSets: boolean) => {
     if (!supersetSource) return;
-    const grouped = createSuperset(exercises, {
-      firstExerciseId: supersetSource.id,
-      secondExerciseId: partnerId,
-      supersetId: uuidv4(),
-      ...(fillMissingSets ? { fillMissingSets: { createSetId: () => `${uuidv4()}-set` } } : {}),
-    });
+    const fillOptions = fillMissingSets ? { fillMissingSets: { createSetId: () => `${uuidv4()}-set` } } : {};
+    const grouped = supersetSource.supersetId
+      ? addExercisesToSuperset(exercises, { supersetId: supersetSource.supersetId, exerciseIds, ...fillOptions })
+      : createSuperset(exercises, {
+          supersetId: uuidv4(),
+          exerciseIds: [supersetSource.id, ...exerciseIds],
+          ...fillOptions,
+        });
     pendingScrollActionRef.current = { type: "set_added", exerciseId: supersetSource.id };
     setExercises(grouped);
     setSupersetSourceId(null);
   };
 
   const handleAddRound = (group: Extract<WorkoutGroup, { kind: "superset" }>) => {
-    pendingScrollActionRef.current = { type: "set_added", exerciseId: group.exercises[1].id };
+    pendingScrollActionRef.current = { type: "set_added", exerciseId: group.exercises[group.exercises.length - 1].id };
     setExercises((prev) => addSupersetRound(prev, group.supersetId, () => `${uuidv4()}-set`));
   };
 
@@ -509,7 +515,7 @@ const BuildWorkout = () => {
       ),
     );
     if (hasValues) {
-      Alert.alert("Remove Last Round?", "The last set and its values will be removed from both exercises.", [
+      Alert.alert("Remove Last Round?", "The last set and its values will be removed from every exercise in the superset.", [
         { text: "Cancel", style: "cancel" },
         { text: "Remove Round", style: "destructive", onPress: remove },
       ]);
@@ -522,10 +528,10 @@ const BuildWorkout = () => {
   };
 
   const handleDeleteSuperset = (supersetId: string) => {
-    Alert.alert("Delete Both Exercises?", "Both exercises and all their sets and notes will be deleted.", [
+    Alert.alert("Delete All Exercises?", "Every exercise in this superset, with its sets and notes, will be deleted.", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Delete Both",
+        text: "Delete All",
         style: "destructive",
         onPress: () => {
           pendingScrollActionRef.current = null;
@@ -562,7 +568,9 @@ const BuildWorkout = () => {
             label={item.label}
             restSeconds={item.exercises[0].supersetRestSeconds}
             onConfigureRest={() => setRestExerciseId(item.exercises[0].id)}
+            exerciseCount={item.exercises.length}
             rounds={item.exercises[0].sets.length}
+            onAddExercises={() => handleOpenSuperset(item.exercises[0])}
             isTourTarget={item.exercises[0].id === firstExerciseId}
             onAddRound={() => handleAddRound(item)}
             onRemoveRound={() => handleRemoveRound(item)}
@@ -747,10 +755,10 @@ const BuildWorkout = () => {
             {supersetSource && (
               <CreateSupersetSheet
                 key={supersetSource.id}
-                firstExercise={supersetSource}
+                members={supersetMembers}
                 exercises={exercises}
                 onClose={() => setSupersetSourceId(null)}
-                onCreate={handleCreateSuperset}
+                onConfirm={handleConfirmSuperset}
               />
             )}
 
@@ -771,39 +779,42 @@ const BuildWorkout = () => {
                 onClose={() => setRestExerciseId(null)}
               />
             )}
-            <AddExerciseSheet
-              visible={isAddExerciseSheetOpen}
-              onClose={() => {
-                setIsAddExerciseSheetOpen(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onAdd={handleAddExercises}
-            />
+            {isAddExerciseSheetOpen && (
+              <AddExerciseSheet
+                onClose={() => {
+                  setIsAddExerciseSheetOpen(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onAdd={handleAddExercises}
+              />
+            )}
 
-            <WorkoutNameSheet
-              visible={isWorkoutNameSheetVisible}
-              initialValue={workoutName}
-              onClose={() => {
-                setIsWorkoutNameSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(name) => {
-                setWorkoutName(name);
-              }}
-            />
+            {isWorkoutNameSheetVisible && (
+              <WorkoutNameSheet
+                initialValue={workoutName}
+                onClose={() => {
+                  setIsWorkoutNameSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(name) => {
+                  setWorkoutName(name);
+                }}
+              />
+            )}
 
-            <WorkoutNoteSheet
-              visible={isWorkoutNoteSheetVisible}
-              workoutName={displayWorkoutName}
-              initialValue={workoutNotes}
-              onClose={() => {
-                setIsWorkoutNoteSheetVisible(false);
-                setIsEditingExerciseInput(false);
-              }}
-              onSave={(note) => {
-                setWorkoutNotes(note);
-              }}
-            />
+            {isWorkoutNoteSheetVisible && (
+              <WorkoutNoteSheet
+                workoutName={displayWorkoutName}
+                initialValue={workoutNotes}
+                onClose={() => {
+                  setIsWorkoutNoteSheetVisible(false);
+                  setIsEditingExerciseInput(false);
+                }}
+                onSave={(note) => {
+                  setWorkoutNotes(note);
+                }}
+              />
+            )}
           </View>
         </SafeAreaView>
       </KeyboardAvoidingView>

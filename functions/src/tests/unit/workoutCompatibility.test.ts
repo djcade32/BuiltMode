@@ -69,9 +69,13 @@ describe.each(workoutSchemas)("superset compatibility: $name", ({ schema, base }
     expect(schema.safeParse({ ...base, exercises }).success).toBe(true);
   });
 
+  test("accepts more than two members", () => {
+    const exercises = [firstMember, secondMember, { ...firstMember, id: "e3" }];
+    expect(schema.safeParse({ ...base, exercises }).success).toBe(true);
+  });
+
   test.each([
     { name: "one member", exercises: [firstMember] },
-    { name: "three members", exercises: [firstMember, secondMember, { ...firstMember, id: "e3" }] },
     { name: "nonadjacent members", exercises: [firstMember, { ...exercise, id: "solo" }, secondMember] },
     { name: "unequal sets", exercises: [firstMember, { ...secondMember, sets: [] }] },
     { name: "zero rounds", exercises: [{ ...firstMember, sets: [] }, { ...secondMember, sets: [] }] },

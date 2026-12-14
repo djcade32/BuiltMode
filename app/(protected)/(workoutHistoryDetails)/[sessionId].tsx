@@ -10,6 +10,7 @@ import { Workout } from "@/functions/src/types/workout";
 import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useQuery } from "@/hooks/useQuery";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
+import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
@@ -53,6 +54,9 @@ const WorkoutHistoryDetails = () => {
     params: { sessionId },
     enabled: !!sessionId,
   });
+
+  // Calories are private to the person who did the workout.
+  const calories = useWorkoutCalories(data && data.uid === user?.uid ? data.uid : undefined, sessionId);
 
   const feedItemId = useMemo(() => {
     if (!sessionId || !data) return null;
@@ -248,6 +252,16 @@ const WorkoutHistoryDetails = () => {
               <ThemedText style={styles.workoutMoreInfoText}>{durationTime()}</ThemedText>
             </View>
 
+            {calories ? (
+              <>
+                <View style={styles.separator} />
+                <View style={styles.moreInfoItem}>
+                  <MaterialCommunityIcons name="fire" size={14} color={Colors.gray} />
+                  <ThemedText style={styles.workoutMoreInfoText}>{calories} cal</ThemedText>
+                </View>
+              </>
+            ) : null}
+
             <View style={styles.separator} />
             <ThemedText style={styles.workoutMoreInfoText}>{workoutType()}</ThemedText>
             <View style={styles.separator} />
@@ -391,18 +405,15 @@ const WorkoutHistoryDetails = () => {
           ListFooterComponent={renderPostActions}
         />
       )}
-      <WorkoutNameSheet
-        title="Name Template"
-        visible={isWorkoutNameSheetVisible}
-        onClose={() => setIsWorkoutNameSheetVisible(false)}
-        onSave={(name) => {
-          setIsWorkoutNameSheetVisible(false);
-          handleSaveAsTemplate(name);
-        }}
-      />
-      {feedItemId && (
+      {isWorkoutNameSheetVisible && (
+        <WorkoutNameSheet
+          title="Name Template"
+          onClose={() => setIsWorkoutNameSheetVisible(false)}
+          onSave={(name) => handleSaveAsTemplate(name)}
+        />
+      )}
+      {feedItemId && isRespectUsersSheetVisible && (
         <FeedItemRespectUsersSheet
-          visible={isRespectUsersSheetVisible}
           feedItemId={feedItemId}
           respectTotalCount={respectedInfo?.respectCount ?? 0}
           onClose={() => setIsRespectUsersSheetVisible(false)}

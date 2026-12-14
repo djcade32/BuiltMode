@@ -2,6 +2,7 @@ import MilestoneAnnouncement from "@/components/home/MilestoneAnnouncement";
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import ModeScoreWidget from "@/components/home/ModeScoreWidget";
+import NotificationsButton from "@/components/home/NotificationsButton";
 import PerformanceSnapshotWidget from "@/components/home/PerformanceSnapshotWidget";
 import RecentFriendActivityWidget from "@/components/home/RecentFriendActivityWidget";
 import TrainingTargetWidget from "@/components/home/TrainingTargetWidget";
@@ -72,6 +73,7 @@ export default function HomeScreen() {
       {/* HEADER */}
       <View style={styles.header}>
         <Image source={require("@/assets/images/full_logo.png")} style={styles.logo} />
+        <NotificationsButton uid={user.uid} />
       </View>
       <ScrollView
         ref={scrollRef}
@@ -266,7 +268,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderBottomWidth: 1,
     borderBottomColor: "#15181c49",
-    justifyContent: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     height: 65,
   },
   weekStreakNumber: {

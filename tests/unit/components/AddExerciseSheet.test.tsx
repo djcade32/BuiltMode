@@ -1,6 +1,7 @@
 import { getCustomExercises, saveCustomExercise } from "@/services/custom-exercise-service";
 import { useUserStore } from "@/stores/user-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { Alert, SectionList } from "react-native";
 import { v4 as uuidv4 } from "uuid";
 import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
@@ -15,7 +16,8 @@ const onAdd = jest.fn();
 const onClose = jest.fn();
 let client: QueryClient;
 let saved: CustomExercise[];
-const sheet = (visible = true) => <QueryClientProvider client={client}><AddExerciseSheet visible={visible} onClose={() => onClose()} onAdd={(exercises) => onAdd(exercises)} /></QueryClientProvider>;
+// The screens mount the sheet only while it is open.
+const sheet = (open = true) => <QueryClientProvider client={client}>{open && <AddExerciseSheet onClose={() => onClose()} onAdd={(exercises) => onAdd(exercises)} />}</QueryClientProvider>;
 beforeEach(() => {
   jest.clearAllMocks();
   saved = [];
@@ -159,6 +161,21 @@ test("rapid taps save once, and closing prevents a late save from modifying the 
   view.rerender(sheet(false));
   await act(async () => resolve({ id: "one", name: "Custom carry", type: "strength", metricType: "weight_reps" }));
   expect(onAdd).not.toHaveBeenCalled();
+});
+
+test("the sheet can't be swiped or backdropped away while a new exercise saves", async () => {
+  let resolve!: (exercise: CustomExercise) => void;
+  jest.mocked(saveCustomExercise).mockReturnValue(new Promise((done) => { resolve = done; }));
+  const view = render(sheet());
+  const isDismissible = () => view.UNSAFE_getByType(BottomSheetModal).props.enablePanDownToClose;
+  expect(isDismissible()).toBe(true);
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Custom carry");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  expect(isDismissible()).toBe(false);
+  await act(async () => resolve({ id: "one", name: "Custom carry", type: "strength", metricType: "weight_reps" }));
+  expect(onAdd).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 test("same-name options with different metrics remain independently selectable", async () => {

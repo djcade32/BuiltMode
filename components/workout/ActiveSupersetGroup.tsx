@@ -12,6 +12,8 @@ type Props = {
   totalRounds: number;
   completedRounds: number;
   canRemoveRound: boolean;
+  /** Left out once the superset has started. */
+  onAddExercises?: () => void;
   children: ReactNode;
   onRemoveRound: () => void;
   onSeparate: () => void;
@@ -25,6 +27,7 @@ export default function ActiveSupersetGroup({
   totalRounds,
   completedRounds,
   canRemoveRound,
+  onAddExercises,
   children,
   onRemoveRound,
   onSeparate,
@@ -53,6 +56,15 @@ export default function ActiveSupersetGroup({
                   },
                 ]
               : []),
+            ...(onAddExercises
+              ? [
+                  {
+                    text: "Add Exercises",
+                    onSelect: onAddExercises,
+                    icon: <MaterialIcons name="add" size={14} color={Colors.icon} />,
+                  },
+                ]
+              : []),
             {
               text: "Remove Last Round",
               onSelect: onRemoveRound,
@@ -65,7 +77,7 @@ export default function ActiveSupersetGroup({
               icon: <MaterialIcons name="link-off" size={14} color={Colors.gray} />,
             },
             {
-              text: "Delete Both Exercises",
+              text: "Delete All Exercises",
               onSelect: onDelete,
               icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
               menuOptionCustomStyles: { optionText: { color: Colors.error } },

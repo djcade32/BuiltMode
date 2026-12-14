@@ -2,12 +2,14 @@ import WorkoutNotificationLifecycle from "@/components/system/WorkoutNotificatio
 import AppUpdateGate from "@/components/system/AppUpdateGate";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import Toast, { BaseToastProps } from "react-native-toast-message";
@@ -159,11 +161,14 @@ export default function RootLayout() {
     return null;
   }
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <KeyboardProvider preload={false}>
     <WorkoutNotificationLifecycle />
     <ThemeProvider value={DarkTheme}>
       <QueryClientProvider client={queryClient}>
         <TourGuideProvider>
+        {/* Sheets are drawn here, so they only see the providers wrapped around this point. */}
+        <BottomSheetModalProvider>
         <ThemedView
           style={{
             flex: 1,
@@ -178,6 +183,7 @@ export default function RootLayout() {
           </Stack>
           <Toast position="bottom" config={toastConfig} bottomOffset={80} swipeable />
         </ThemedView>
+        </BottomSheetModalProvider>
         <TourGuideOverlay />
         <AppUpdateGate />
         </TourGuideProvider>
@@ -185,5 +191,6 @@ export default function RootLayout() {
       </QueryClientProvider>
     </ThemeProvider>
     </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }

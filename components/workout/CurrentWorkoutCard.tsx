@@ -468,7 +468,7 @@ const CurrentWorkoutCard = ({
             <View style={styles.supersetHeader}>
               <MaterialIcons name="link" size={18} color={Colors.accent.primary} />
               <ThemedText style={styles.supersetHeaderText}>
-                Superset {supersetLabel.slice(0, -1)} ·{" "}
+                Superset {supersetLabel.replace(/\d+$/, "")} ·{" "}
                 {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
               </ThemedText>
             </View>
@@ -567,17 +567,17 @@ const CurrentWorkoutCard = ({
         )}
       </View>
 
-      <ChangeMetricTypeSheet
-        visible={isMetricSheetVisible}
-        exerciseName={name}
-        currentMetricType={metricType}
-        allowedMetricTypes={allowedMetricTypes}
-        onClose={() => setIsMetricSheetVisible(false)}
-        onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
-      />
-      {canChangeUnit && (
+      {isMetricSheetVisible && (
+        <ChangeMetricTypeSheet
+          exerciseName={name}
+          currentMetricType={metricType}
+          allowedMetricTypes={allowedMetricTypes}
+          onClose={() => setIsMetricSheetVisible(false)}
+          onSelectMetricType={(metricType) => handleChangeMetricType(exercise.id, metricType)}
+        />
+      )}
+      {canChangeUnit && isUnitSheetVisible && (
         <ChangeExerciseUnitSheet
-          visible={isUnitSheetVisible}
           metricType={exercise.metricType}
           currentUnit={exercise.units}
           currentDistanceUnit={exercise.distanceUnit}

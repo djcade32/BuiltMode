@@ -79,3 +79,12 @@ it("skips rest after a superset's last round", () => {
   expect(getAutomaticRestSeconds(exercises, "b", "b1", progress)).toBeUndefined();
   expect(isExerciseFinished(exercises, "a", { ...progress, b: { sets: [], completed: false } })).toBe(false);
 });
+
+it("rests only after the last member of a larger superset", () => {
+  const exercises = ["a", "b", "c"].map((id) => makeExercise({
+    id, supersetId: "trio", supersetRestSeconds: 90, sets: [{ id: `${id}1` }, { id: `${id}2` }],
+  }));
+  const done = (id: string) => ({ sets: [{ id: `${id}1` }], completed: false });
+  expect(getAutomaticRestSeconds(exercises, "b", "b1", { a: done("a"), b: done("b") })).toBeUndefined();
+  expect(getAutomaticRestSeconds(exercises, "c", "c1", { a: done("a"), b: done("b"), c: done("c") })).toBe(90);
+});

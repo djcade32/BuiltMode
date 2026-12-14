@@ -12,9 +12,11 @@ type Props = {
   label: string;
   restSeconds?: number;
   onConfigureRest?: () => void;
+  exerciseCount: number;
   rounds: number;
   children: ReactNode;
   isTourTarget?: boolean;
+  onAddExercises: () => void;
   onAddRound: () => void;
   onRemoveRound: () => void;
   onSeparate: () => void;
@@ -25,9 +27,11 @@ export default function BuildSupersetItem({
   label,
   restSeconds,
   onConfigureRest,
+  exerciseCount,
   rounds,
   children,
   isTourTarget,
+  onAddExercises,
   onAddRound,
   onRemoveRound,
   onSeparate,
@@ -38,6 +42,7 @@ export default function BuildSupersetItem({
       <ThemedText style={styles.label}>ADD ROUND</ThemedText>
     </TouchableOpacity>
   );
+  const sequence = Array.from({ length: exerciseCount }, (_, index) => `${label}${index + 1}`).join(" → ");
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -45,7 +50,7 @@ export default function BuildSupersetItem({
           <ThemedText style={styles.label}>SUPERSET {label}</ThemedText>
           <RestTimerLabel seconds={restSeconds} isSuperset />
           <ThemedText style={styles.subtitle}>
-            2 exercises · {rounds} {rounds === 1 ? "round" : "rounds"}
+            {exerciseCount} exercises · {rounds} {rounds === 1 ? "round" : "rounds"}
           </ThemedText>
         </View>
         <DropdownMenu
@@ -60,6 +65,11 @@ export default function BuildSupersetItem({
                 ]
               : []),
             {
+              text: "Add Exercises",
+              onSelect: onAddExercises,
+              icon: <MaterialIcons name="add" size={14} color={Colors.icon} />,
+            },
+            {
               text: "Remove Last Round",
               onSelect: onRemoveRound,
               disabled: rounds <= 1,
@@ -71,7 +81,7 @@ export default function BuildSupersetItem({
               icon: <MaterialIcons name="link-off" size={14} color={Colors.gray} />,
             },
             {
-              text: "Delete Both Exercises",
+              text: "Delete All Exercises",
               onSelect: onDelete,
               icon: <FontAwesome6 name="trash" size={10} color={Colors.error} />,
               menuOptionCustomStyles: { optionText: { color: Colors.error } },
@@ -83,7 +93,7 @@ export default function BuildSupersetItem({
       {children}
       {isTourTarget ? <TourTarget id={BUILD_TOUR_TARGETS.addSet}>{addRound}</TourTarget> : addRound}
       <ThemedText style={styles.sequence}>
-        {label}1 → {label}2 → Rest · Repeat {rounds} {rounds === 1 ? "time" : "times"}
+        {sequence} → Rest · Repeat {rounds} {rounds === 1 ? "time" : "times"}
       </ThemedText>
     </View>
   );

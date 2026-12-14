@@ -1,12 +1,13 @@
 import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
 import type { Exercise } from "@/packages/shared/src/types/workout";
 const exercise = (values: Partial<Exercise> = {}): Exercise => ({ id: "e1", name: "Bench Press", metricType: "weight_reps", units: "lbs", sets: [{ id: "s1", reps: 10, weight: 135 }], ...values });
-const format = (exercises: Exercise[]) => formatWorkoutShareMessage({ name: "Upper Body", durationSeconds: 2700, exercises });
+const link = "https://links.getbuiltmode.com/workout/session-1";
+const format = (exercises: Exercise[]) => formatWorkoutShareMessage({ name: "Upper Body", durationSeconds: 2700, exercises, link });
 test("formats a complete message with a date line and one set per line", () => {
   const bench = exercise({ sets: [{ id: "1", reps: 8, weight: 135 }, { id: "2", reps: 6, weight: 155 }] });
   const pushUps = exercise({ name: "Push-Ups", metricType: "reps_only", units: null, sets: [{ id: "3", reps: 20 }] });
   const text = formatWorkoutShareMessage({ name: "Push Day", durationSeconds: 3120, displayDate: "Thursday, Dec 10",
-    displayTime: "5:27 AM", exercises: [bench, pushUps] });
+    displayTime: "5:27 AM", exercises: [bench, pushUps], link });
   expect(text).toBe([
     "Check out this workout I just completed! 💪",
     "",
@@ -20,8 +21,8 @@ test("formats a complete message with a date line and one set per line", () => {
     "Push-Ups",
     "Round 1: 20 reps",
     "",
-    "Logged with BuiltMode",
-    "https://apps.apple.com/us/app/builtmode/id6785689135",
+    "Try it in BuiltMode:",
+    link,
   ].join("\n"));
 });
 test("lists matching sets individually instead of collapsing them", () => {
@@ -29,9 +30,9 @@ test("lists matching sets individually instead of collapsing them", () => {
   expect(format([item])).toContain("Bench Press\nSet 1: 135 lbs x 10\nSet 2: 135 lbs x 10\nSet 3: 135 lbs x 10");
 });
 test("date line shows only the parts it has", () => {
-  expect(formatWorkoutShareMessage({ name: "A", displayDate: "Thursday, Dec 10", exercises: [] })).toContain("\nA\nThursday, Dec 10\n");
+  expect(formatWorkoutShareMessage({ name: "A", displayDate: "Thursday, Dec 10", exercises: [], link })).toContain("\nA\nThursday, Dec 10\n");
   expect(format([])).toContain("\nUpper Body\n45 min\n");
-  expect(formatWorkoutShareMessage({ name: "A", exercises: [] })).toContain("\nA\n\nLogged with BuiltMode");
+  expect(formatWorkoutShareMessage({ name: "A", exercises: [], link })).toContain("\nA\n\nTry it in BuiltMode:");
 });
 test("uses legacy set units when exercise units are absent", () => {
   expect(format([exercise({ units: null, sets: [{ id: "1", reps: 5, weight: 80, weightUnit: "kg" }] })])).toContain("Set 1: 80 kg x 5");
@@ -59,8 +60,8 @@ test("omits personal notes and handles missing details without inventing values"
   expect(text).toContain("Empty\nNo sets recorded");
 });
 test("handles missing name and duration and longer workout durations", () => {
-  expect(formatWorkoutShareMessage({ exercises: [] })).toContain("\nWorkout\n");
-  expect(formatWorkoutShareMessage({ durationSeconds: 3671, exercises: [] })).toContain("1 hr 1 min 11 sec");
+  expect(formatWorkoutShareMessage({ exercises: [], link })).toContain("\nWorkout\n");
+  expect(formatWorkoutShareMessage({ durationSeconds: 3671, exercises: [], link })).toContain("1 hr 1 min 11 sec");
 });
 
 test("shares supersets in order with a heading and each member's sets", () => {

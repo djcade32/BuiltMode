@@ -1,173 +1,112 @@
 import { Border, Colors, Typography } from "@/constants/theme";
-import React, { useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import React, { useRef, useState } from "react";
+import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { ThemedText } from "../themed-text";
+import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import ThemedButton from "../ui/ThemedButton";
 
 type ExerciseNoteSheetProps = {
-  visible: boolean;
   name: string;
   initialValue?: string;
+  /** Called once the sheet has finished closing, after a save, clear or cancel. */
   onClose: () => void;
   onSave: (note: string) => void;
 };
 
-const ExerciseNoteSheet = ({ visible, name, initialValue = "", onClose, onSave }: ExerciseNoteSheetProps) => {
+/** Mount only while open, so each opening starts from `initialValue`. */
+const ExerciseNoteSheet = ({ onClose, ...contentProps }: ExerciseNoteSheetProps) => {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+
+  return (
+    <AppBottomSheet ref={sheetRef} onClose={onClose}>
+      <ExerciseNoteContent {...contentProps} onDone={() => sheetRef.current?.dismiss()} />
+    </AppBottomSheet>
+  );
+};
+
+type ContentProps = Omit<ExerciseNoteSheetProps, "onClose"> & { onDone: () => void };
+
+/**
+ * The note being typed lives here, inside the sheet, so the input gets each keystroke in
+ * the same render. See "Controlled inputs" in AppBottomSheet.
+ */
+const ExerciseNoteContent = ({ name, initialValue = "", onSave, onDone }: ContentProps) => {
   const [draftNote, setDraftNote] = useState(initialValue);
 
   const hasExistingNote = Boolean(initialValue.trim());
 
-  useEffect(() => {
-    if (visible) {
-      setDraftNote(initialValue);
-    }
-  }, [visible, initialValue]);
-
   const handleSave = () => {
     onSave(draftNote.trim());
-    onClose();
+    onDone();
   };
 
   const handleClear = () => {
-    setDraftNote("");
     onSave("");
-    onClose();
-  };
-
-  const handleClose = () => {
-    setDraftNote(initialValue);
-    onClose();
+    onDone();
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={handleClose}
+    <BottomSheetScrollView
+      contentContainerStyle={styles.sheetScrollContent}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
-      <View style={styles.modalRoot}>
-        <Pressable style={styles.backdrop} onPress={handleClose} />
+      <View style={styles.sheetHeader}>
+        <View style={{ width: 50 }} />
 
-        <KeyboardAvoidingView
-          pointerEvents="box-none"
-          style={styles.keyboardAvoidingSheetContainer}
-          behavior="padding"
-          keyboardVerticalOffset={0}
-        >
-          <View style={styles.sheet}>
-            <View style={styles.handle} />
+        <ThemedText type="defaultSemiBold" style={styles.sheetHeaderTitle}>
+          {hasExistingNote ? "EDIT NOTE" : "ADD NOTE"}
+        </ThemedText>
 
-            <View style={styles.sheetHeader}>
-              <View style={{ width: 50 }} />
-
-              <ThemedText type="defaultSemiBold" style={styles.sheetHeaderTitle}>
-                {hasExistingNote ? "EDIT NOTE" : "ADD NOTE"}
-              </ThemedText>
-
-              <TouchableOpacity onPress={handleClose} style={{ width: 50 }}>
-                <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              style={styles.sheetScrollView}
-              contentContainerStyle={styles.sheetScrollContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.exerciseContextCard}>
-                <View style={{ flex: 1 }}>
-                  <ThemedText style={styles.exerciseContextLabel}>EXERCISE</ThemedText>
-                  <ThemedText style={styles.exerciseContextName} numberOfLines={1}>
-                    {name}
-                  </ThemedText>
-                </View>
-              </View>
-
-              <View style={styles.noteInputSection}>
-                <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
-
-                <TextInput
-                  autoFocus={Platform.OS === "ios"}
-                  value={draftNote}
-                  onChangeText={setDraftNote}
-                  placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
-                  placeholderTextColor={Colors.icon}
-                  multiline
-                  textAlignVertical="top"
-                  style={styles.notesInput}
-                />
-              </View>
-
-              <View style={styles.sheetActions}>
-                {hasExistingNote ? (
-                  <TouchableOpacity activeOpacity={0.85} style={styles.clearNoteButton} onPress={handleClear}>
-                    <ThemedText style={styles.clearNoteButtonText}>CLEAR</ThemedText>
-                  </TouchableOpacity>
-                ) : null}
-
-                <View style={{ flex: 1 }}>
-                  <ThemedButton title="SAVE NOTE" onPress={handleSave} />
-                </View>
-              </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+        <TouchableOpacity onPress={onDone} style={{ width: 50 }}>
+          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+        </TouchableOpacity>
       </View>
-    </Modal>
+
+      <View style={styles.exerciseContextCard}>
+        <View style={{ flex: 1 }}>
+          <ThemedText style={styles.exerciseContextLabel}>EXERCISE</ThemedText>
+          <ThemedText style={styles.exerciseContextName} numberOfLines={1}>
+            {name}
+          </ThemedText>
+        </View>
+      </View>
+
+      <View style={styles.noteInputSection}>
+        <ThemedText style={styles.noteSectionSubtitle}>NOTE</ThemedText>
+
+        {/* BottomSheetTextInput moves the sheet above the keyboard while it's focused. */}
+        <BottomSheetTextInput
+          autoFocus={Platform.OS === "ios"}
+          value={draftNote}
+          onChangeText={setDraftNote}
+          placeholder="Add cues, form reminders, warm-up notes, or anything you want to remember next time."
+          placeholderTextColor={Colors.icon}
+          multiline
+          textAlignVertical="top"
+          style={styles.notesInput}
+        />
+      </View>
+
+      <View style={styles.sheetActions}>
+        {hasExistingNote ? (
+          <TouchableOpacity activeOpacity={0.85} style={styles.clearNoteButton} onPress={handleClear}>
+            <ThemedText style={styles.clearNoteButtonText}>CLEAR</ThemedText>
+          </TouchableOpacity>
+        ) : null}
+
+        <View style={{ flex: 1 }}>
+          <ThemedButton title="SAVE NOTE" onPress={handleSave} />
+        </View>
+      </View>
+    </BottomSheetScrollView>
   );
 };
 
 export default ExerciseNoteSheet;
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-
-  keyboardAvoidingSheetContainer: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-
-  sheet: {
-    maxHeight: "88%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
-  },
-
   sheetHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -185,48 +124,10 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
 
-  sheetScrollView: {
-    maxHeight: "100%",
-  },
-
   sheetScrollContent: {
+    paddingTop: 6,
+    paddingHorizontal: 20,
     paddingBottom: 24,
-  },
-
-  workoutContextCard: {
-    minHeight: 62,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
-    borderRadius: Border.radius.md,
-    backgroundColor: Colors.background.secondary,
-    marginBottom: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  workoutContextIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(198, 163, 74, 0.12)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  workoutContextLabel: {
-    color: Colors.icon,
-    fontSize: 10,
-    fontFamily: Typography.family.primary.semibold,
-    letterSpacing: 1.5,
-    marginBottom: 3,
-  },
-
-  workoutContextName: {
-    fontFamily: Typography.family.primary.bold,
-    fontSize: 14,
   },
 
   noteInputSection: {

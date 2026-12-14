@@ -1,4 +1,5 @@
 import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import RestTimerSheet from "@/components/workout/RestTimerSheet";
 import { configureRestTimer } from "@/lib/utils/restTimer";
@@ -248,15 +249,19 @@ const ActiveWorkout = () => {
 
   const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
   const restGroup = groups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
+  const isUnstarted = (exercise: Exercise) =>
+    !workoutProgress?.[exercise.id]?.sets.length &&
+    !workoutProgress?.[exercise.id]?.completed &&
+    !exercise.sets.some((set) => set.completed) &&
+    durationSetTimer?.exerciseId !== exercise.id;
   const eligibleExercises = activeWorkoutDraft.exercises.filter(
-    (exercise) =>
-      !exercise.supersetId &&
-      !workoutProgress?.[exercise.id]?.sets.length &&
-      !workoutProgress?.[exercise.id]?.completed &&
-      !exercise.sets.some((set) => set.completed) &&
-      durationSetTimer?.exerciseId !== exercise.id,
+    (exercise) => !exercise.supersetId && isUnstarted(exercise),
   );
-  const supersetSource = eligibleExercises.find((exercise) => exercise.id === supersetSourceId);
+  // One exercise when creating a superset, or all of its members when adding to one.
+  const sourceGroup = groups.find(
+    (group) =>
+      group.exercises.some((exercise) => exercise.id === supersetSourceId) && group.exercises.every(isUnstarted),
+  );
   const currentExercise = activeWorkoutDraft.exercises[currentExerciseIndex];
   const currentGroup = groups.find((group) =>
     group.exercises.some((exercise) => exercise.id === currentExercise?.id),
@@ -283,19 +288,19 @@ const ActiveWorkout = () => {
   );
 
   const handleRemoveRound = (supersetId: string) => {
-    Alert.alert("Remove Last Round?", "This removes the last set and its values from both exercises.", [
+    Alert.alert("Remove Last Round?", "This removes the last set and its values from every exercise in the superset.", [
       { text: "Cancel", style: "cancel" },
       { text: "Remove Round", style: "destructive", onPress: () => runEdit({ kind: "removeRound", supersetId }) },
     ]);
   };
   const handleDeleteGroup = (supersetId: string) => {
     Alert.alert(
-      "Delete Both Exercises?",
-      "This removes both exercises, recorded sets, and any associated duration timer.",
+      "Delete All Exercises?",
+      "This removes every exercise in this superset, recorded sets, and any associated duration timer.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Delete Both",
+          text: "Delete All",
           style: "destructive",
           onPress: () => runEdit({ kind: "deleteGroup", supersetId, confirmed: true }),
         },
@@ -393,7 +398,7 @@ const ActiveWorkout = () => {
       }
       Alert.alert(
         "Change Metric?",
-        "This clears this exercise’s values while preserving the pair’s round count.",
+        "This clears this exercise’s values while preserving the superset’s round count.",
         [
           { text: "Cancel", style: "cancel" },
           {
@@ -737,6 +742,11 @@ const ActiveWorkout = () => {
                             onConfigureRest={() => setRestExerciseId(group.exercises[0].id)}
                             {...progress}
                             canRemoveRound={canRemoveRound(group.exercises)}
+                            onAddExercises={
+                              group.exercises.every(isUnstarted)
+                                ? () => setSupersetSourceId(group.exercises[0].id)
+                                : undefined
+                            }
                             onRemoveRound={() => handleRemoveRound(group.supersetId)}
                             onSeparate={() => runEdit({ kind: "separate", supersetId: group.supersetId })}
                             onDelete={() => handleDeleteGroup(group.supersetId)}
@@ -817,21 +827,27 @@ const ActiveWorkout = () => {
           </ScrollView>
         </ThemedView>
 
-        {supersetSource && (
+        {sourceGroup && (
           <CreateSupersetSheet
-            firstExercise={supersetSource}
+            members={sourceGroup.exercises}
             exercises={eligibleExercises}
-            emptyMessage="Only ungrouped exercises with no completed sets or duration timer can be paired. Add another exercise outside this picker if needed."
+            emptyMessage="Only ungrouped exercises with no completed sets or duration timer can be added. Add another exercise outside this picker if needed."
             onClose={() => setSupersetSourceId(null)}
-            onCreate={(partnerId, fillMissingSets) => {
-              if (runEdit({ kind: "pair", firstId: supersetSource.id, secondId: partnerId, fillMissingSets }))
-                setSupersetSourceId(null);
+            onConfirm={(exerciseIds, fillMissingSets) => {
+              const edit: ActiveWorkoutEdit =
+                sourceGroup.kind === "superset"
+                  ? { kind: "addToSuperset", supersetId: sourceGroup.supersetId, exerciseIds, fillMissingSets }
+                  : {
+                      kind: "createSuperset",
+                      exerciseIds: [sourceGroup.exercises[0].id, ...exerciseIds],
+                      fillMissingSets,
+                    };
+              if (runEdit(edit)) setSupersetSourceId(null);
             }}
           />
         )}
-        {activeWorkoutDraft.exercises[currentExerciseIndex] && (
+        {isNotesSheetVisible && activeWorkoutDraft.exercises[currentExerciseIndex] && (
           <ExerciseNoteSheet
-            visible={isNotesSheetVisible}
             name={activeWorkoutDraft.exercises[currentExerciseIndex].name}
             initialValue={activeWorkoutDraft.exercises[currentExerciseIndex].notes}
             onClose={() => setIsNotesSheetVisible(false)}
@@ -860,20 +876,22 @@ const ActiveWorkout = () => {
             onClose={() => setRestExerciseId(null)}
           />
         )}
-        <AddExerciseSheet
-          visible={isAddExerciseSheetOpen}
-          onClose={() => {
-            setIsAddExerciseSheetOpen(false);
-          }}
-          onAdd={handleAddExercises}
-        />
-        <WorkoutNoteSheet
-          visible={isWorkoutNoteSheetVisible}
-          workoutName={displayWorkoutName}
-          initialValue={workoutNotes}
-          onClose={() => setIsWorkoutNoteSheetVisible(false)}
-          onSave={handleChangeWorkoutNotes}
-        />
+        {isAddExerciseSheetOpen && (
+          <AddExerciseSheet
+            onClose={() => {
+              setIsAddExerciseSheetOpen(false);
+            }}
+            onAdd={handleAddExercises}
+          />
+        )}
+        {isWorkoutNoteSheetVisible && (
+          <WorkoutNoteSheet
+            workoutName={displayWorkoutName}
+            initialValue={workoutNotes}
+            onClose={() => setIsWorkoutNoteSheetVisible(false)}
+            onSave={handleChangeWorkoutNotes}
+          />
+        )}
       </KeyboardAvoidingView>
       {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
         && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
@@ -889,10 +907,13 @@ const ActiveWorkout = () => {
   );
 };
 
-// Active Workout is a native full-screen modal, so it needs its own tour overlay.
+// Active Workout is a native full-screen modal, so it needs its own tour overlay and
+// its own bottom sheet provider. Sheets from the app root would open behind it on iOS.
 const ActiveWorkoutScreen = () => (
   <ModalScreenTourProvider>
-    <ActiveWorkout />
+    <BottomSheetModalProvider>
+      <ActiveWorkout />
+    </BottomSheetModalProvider>
   </ModalScreenTourProvider>
 );
 

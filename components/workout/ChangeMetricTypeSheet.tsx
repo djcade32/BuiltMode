@@ -2,16 +2,10 @@ import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ExerciseMetricType } from "@/packages/shared/src";
 import { MaterialIcons } from "@expo/vector-icons";
-import React from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import React, { useRef } from "react";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type MetricOption = {
   label: string;
@@ -58,17 +52,17 @@ const METRIC_OPTIONS: MetricOption[] = [
 ];
 
 type ChangeMetricTypeSheetProps = {
-  visible: boolean;
   currentMetricType: ExerciseMetricType;
   /** Only these metrics are offered, plus the current one so older workouts still show their choice. */
   allowedMetricTypes: ExerciseMetricType[];
   exerciseName: string;
+  /** Called once the sheet has finished closing, after a pick or a cancel. */
   onClose: () => void;
   onSelectMetricType: (metricType: ExerciseMetricType) => void;
 };
 
+/** Mount only while open. */
 const ChangeMetricTypeSheet = ({
-  visible,
   currentMetricType,
   allowedMetricTypes,
   exerciseName,
@@ -79,102 +73,68 @@ const ChangeMetricTypeSheet = ({
     (option) => option.value === currentMetricType || allowedMetricTypes.includes(option.value),
   );
 
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+  const close = () => sheetRef.current?.dismiss();
+
   const handleSelect = (metricType: ExerciseMetricType) => {
     onSelectMetricType(metricType);
-    onClose();
+    close();
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-            <View style={styles.handle} />
+    <AppBottomSheet ref={sheetRef} onClose={onClose}>
+      <BottomSheetScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View style={styles.headerTextContainer}>
+            <ThemedText style={styles.title}>Change Metric</ThemedText>
+            <ThemedText style={styles.subtitle}>{exerciseName}</ThemedText>
+          </View>
 
-            <View style={styles.header}>
-              <View style={styles.headerTextContainer}>
-                <ThemedText style={styles.title}>Change Metric</ThemedText>
-                <ThemedText style={styles.subtitle}>{exerciseName}</ThemedText>
-              </View>
+          <TouchableOpacity onPress={close} hitSlop={10}>
+            <MaterialIcons name="close" size={22} color={Colors.icon} />
+          </TouchableOpacity>
+        </View>
 
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
-                <MaterialIcons name="close" size={22} color={Colors.icon} />
-              </TouchableOpacity>
-            </View>
+        <View style={styles.optionsContainer}>
+          {metricOptions.map((option) => {
+            const isSelected = option.value === currentMetricType;
 
-            <View style={styles.optionsContainer}>
-              {metricOptions.map((option) => {
-                const isSelected = option.value === currentMetricType;
-
-                return (
-                  <TouchableOpacity
-                    key={option.value}
-                    style={[styles.optionCard, isSelected && styles.optionCardSelected]}
-                    onPress={() => handleSelect(option.value)}
-                    activeOpacity={0.85}
+            return (
+              <TouchableOpacity
+                key={option.value}
+                style={[styles.optionCard, isSelected && styles.optionCardSelected]}
+                onPress={() => handleSelect(option.value)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.optionTextContainer}>
+                  <ThemedText
+                    style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}
                   >
-                    <View style={styles.optionTextContainer}>
-                      <ThemedText
-                        style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}
-                      >
-                        {option.label}
-                      </ThemedText>
+                    {option.label}
+                  </ThemedText>
 
-                      <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
-                    </View>
+                  <ThemedText style={styles.optionDescription}>{option.description}</ThemedText>
+                </View>
 
-                    <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
-                      {isSelected && <View style={styles.radioInner} />}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+                <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
+                  {isSelected && <View style={styles.radioInner} />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </BottomSheetScrollView>
+    </AppBottomSheet>
   );
 };
 
 export default ChangeMetricTypeSheet;
 
 const styles = StyleSheet.create({
-  keyboardContainer: {
-    flex: 1,
-  },
-  backdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-  sheet: {
-    maxHeight: "85%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+  container: {
+    paddingTop: 6,
     paddingHorizontal: 20,
     paddingBottom: 28,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     flexDirection: "row",

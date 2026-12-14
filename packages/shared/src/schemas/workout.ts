@@ -177,6 +177,11 @@ export const PublishCompletedWorkoutToFeedResponseSchema = z.object({
   photoUrl: z.string().trim().url().nullable(),
 });
 
+/** The session ID comes from a public link, so it is limited to the characters our IDs use. */
+export const getSharedWorkoutRequestSchema = z.object({
+  sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+});
+
 export type ExerciseType = z.infer<typeof exerciseTypeSchema>;
 export type WorkoutType = z.infer<typeof workoutTypeSchema>;
 export type ExerciseMetricType = z.infer<typeof exerciseMetricTypeSchema>;

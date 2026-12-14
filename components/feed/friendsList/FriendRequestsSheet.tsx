@@ -1,22 +1,14 @@
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import type { FriendRequest } from "@builtmode/shared/types/social";
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import React, { useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, StyleSheet, TouchableOpacity, View } from "react-native";
 
 type RequestTab = "incoming" | "sent";
 
 type Props = {
-  visible: boolean;
   initialTab: RequestTab;
   incomingRequests: FriendRequest[];
   sentRequests: FriendRequest[];
@@ -28,25 +20,33 @@ type Props = {
   onCancel: (requestId: string) => void;
 };
 
-const FriendRequestsSheet = ({
-  visible,
+/** Mount only while open, so each opening starts on `initialTab`. */
+const FriendRequestsSheet = ({ onClose, ...contentProps }: Props) => {
+  const sheetRef = useRef<AppBottomSheetRef>(null);
+
+  return (
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="72%">
+      <FriendRequestsContent {...contentProps} onDone={() => sheetRef.current?.dismiss()} />
+    </AppBottomSheet>
+  );
+};
+
+export default FriendRequestsSheet;
+
+type ContentProps = Omit<Props, "onClose"> & { onDone: () => void };
+
+const FriendRequestsContent = ({
   initialTab,
   incomingRequests,
   sentRequests,
   isPendingAction = false,
   isLoading = false,
-  onClose,
+  onDone,
   onAccept,
   onDecline,
   onCancel,
-}: Props) => {
+}: ContentProps) => {
   const [activeTab, setActiveTab] = useState<RequestTab>(initialTab);
-
-  useEffect(() => {
-    if (visible) {
-      setActiveTab(initialTab);
-    }
-  }, [visible, initialTab]);
 
   const activeRequests = useMemo(() => {
     return activeTab === "incoming" ? incomingRequests : sentRequests;
@@ -62,107 +62,89 @@ const FriendRequestsSheet = ({
   const emptyText =
     activeTab === "incoming" ? "No incoming friend requests right now." : "No sent friend requests right now.";
 
-  const handleClose = () => {
-    onClose();
-  };
-
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={handleClose}
-    >
-      <Pressable style={styles.backdrop} onPress={handleClose}>
-        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-          <View style={styles.handle} />
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTextContainer}>
+          <ThemedText style={styles.title}>{title}</ThemedText>
+          <ThemedText style={styles.subtitle}>{subtitle}</ThemedText>
+        </View>
 
-          <View style={styles.header}>
-            <View style={styles.headerTextContainer}>
-              <ThemedText style={styles.title}>{title}</ThemedText>
-              <ThemedText style={styles.subtitle}>{subtitle}</ThemedText>
-            </View>
+        <TouchableOpacity onPress={onDone} style={styles.closeButton} hitSlop={10}>
+          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
+        </TouchableOpacity>
+      </View>
 
-            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={10}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-            </TouchableOpacity>
-          </View>
+      <View style={styles.tabContainer}>
+        <TouchableOpacity
+          style={[styles.tabButton, activeTab === "incoming" && styles.tabButtonActive]}
+          onPress={() => setActiveTab("incoming")}
+          activeOpacity={0.8}
+        >
+          <ThemedText style={[styles.tabText, activeTab === "incoming" && styles.tabTextActive]}>
+            INCOMING
+          </ThemedText>
 
-          <View style={styles.tabContainer}>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === "incoming" && styles.tabButtonActive]}
-              onPress={() => setActiveTab("incoming")}
-              activeOpacity={0.8}
-            >
-              <ThemedText style={[styles.tabText, activeTab === "incoming" && styles.tabTextActive]}>
-                INCOMING
+          {incomingRequests.length > 0 ? (
+            <View style={[styles.countPill, activeTab === "incoming" && styles.countPillActive]}>
+              <ThemedText
+                style={[styles.countPillText, activeTab === "incoming" && styles.countPillTextActive]}
+              >
+                {incomingRequests.length}
               </ThemedText>
+            </View>
+          ) : null}
+        </TouchableOpacity>
 
-              {incomingRequests.length > 0 ? (
-                <View style={[styles.countPill, activeTab === "incoming" && styles.countPillActive]}>
-                  <ThemedText
-                    style={[styles.countPillText, activeTab === "incoming" && styles.countPillTextActive]}
-                  >
-                    {incomingRequests.length}
-                  </ThemedText>
-                </View>
-              ) : null}
-            </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabButton, activeTab === "sent" && styles.tabButtonActive]}
+          onPress={() => setActiveTab("sent")}
+          activeOpacity={0.8}
+        >
+          <ThemedText style={[styles.tabText, activeTab === "sent" && styles.tabTextActive]}>SENT</ThemedText>
 
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === "sent" && styles.tabButtonActive]}
-              onPress={() => setActiveTab("sent")}
-              activeOpacity={0.8}
-            >
-              <ThemedText style={[styles.tabText, activeTab === "sent" && styles.tabTextActive]}>SENT</ThemedText>
+          {sentRequests.length > 0 ? (
+            <View style={[styles.countPill, activeTab === "sent" && styles.countPillActive]}>
+              <ThemedText style={[styles.countPillText, activeTab === "sent" && styles.countPillTextActive]}>
+                {sentRequests.length}
+              </ThemedText>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      </View>
 
-              {sentRequests.length > 0 ? (
-                <View style={[styles.countPill, activeTab === "sent" && styles.countPillActive]}>
-                  <ThemedText style={[styles.countPillText, activeTab === "sent" && styles.countPillTextActive]}>
-                    {sentRequests.length}
-                  </ThemedText>
-                </View>
-              ) : null}
-            </TouchableOpacity>
+      <BottomSheetScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {isLoading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator />
+            <ThemedText style={styles.loadingText}>Loading requests...</ThemedText>
           </View>
-
-          <ScrollView
-            style={styles.content}
-            contentContainerStyle={styles.contentContainer}
-            showsVerticalScrollIndicator={false}
-          >
-            {isLoading ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator />
-                <ThemedText style={styles.loadingText}>Loading requests...</ThemedText>
-              </View>
-            ) : activeRequests.length === 0 ? (
-              <View style={styles.emptyState}>
-                <ThemedText style={styles.emptyTitle}>No Requests</ThemedText>
-                <ThemedText style={styles.emptyText}>{emptyText}</ThemedText>
-              </View>
-            ) : (
-              activeRequests.map((request) => (
-                <FriendRequestRow
-                  key={request.requestId}
-                  request={request}
-                  type={activeTab}
-                  isPending={isPendingAction}
-                  onAccept={onAccept}
-                  onDecline={onDecline}
-                  onCancel={onCancel}
-                />
-              ))
-            )}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        ) : activeRequests.length === 0 ? (
+          <View style={styles.emptyState}>
+            <ThemedText style={styles.emptyTitle}>No Requests</ThemedText>
+            <ThemedText style={styles.emptyText}>{emptyText}</ThemedText>
+          </View>
+        ) : (
+          activeRequests.map((request) => (
+            <FriendRequestRow
+              key={request.requestId}
+              request={request}
+              type={activeTab}
+              isPending={isPendingAction}
+              onAccept={onAccept}
+              onDecline={onDecline}
+              onCancel={onCancel}
+            />
+          ))
+        )}
+      </BottomSheetScrollView>
+    </View>
   );
 };
-
-export default FriendRequestsSheet;
 
 type FriendRequestRowProps = {
   request: FriendRequest;
@@ -253,30 +235,11 @@ const FriendRequestRow = ({ request, type, isPending, onAccept, onDecline, onCan
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
+  container: {
     flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheet: {
-    minHeight: "72%",
-    maxHeight: "86%",
-    backgroundColor: Colors.background.primary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+    paddingTop: 6,
     paddingHorizontal: 20,
     paddingBottom: 28,
-    borderTopWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.inputBorder,
-    alignSelf: "center",
-    marginBottom: 18,
   },
   header: {
     flexDirection: "row",

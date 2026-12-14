@@ -1,4 +1,5 @@
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
+import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { makeExercise } from "../../test-utils/workout-fixtures";
 import { v4 as uuidv4 } from "uuid";
 import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
@@ -153,7 +154,7 @@ describe("BuildWorkout", () => {
     const original = setupExercises();
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
-    fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Row to superset" }));
     fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
     expect(view.getByText("SUPERSET A")).toBeTruthy();
     expect(view.getByText("A1")).toBeTruthy();
@@ -168,11 +169,37 @@ describe("BuildWorkout", () => {
     expect(savedExercises()).toEqual(original);
   });
 
+  it("creates a superset of three, then keeps the remaining pair when one is deleted", () => {
+    setupExercises();
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getAllByText("Create Superset")[0]);
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Squat to superset" }));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Row to superset" }));
+    fireEvent.press(view.getByRole("button", { name: "CREATE SUPERSET" }));
+    expect(view.getByText("3 exercises · 2 rounds")).toBeTruthy();
+    expect(view.getByText("A1 → A2 → A3 → Rest · Repeat 2 times")).toBeTruthy();
+    fireEvent.press(view.getAllByText("Delete Exercise")[0]);
+    expect(view.getByText("2 exercises · 2 rounds")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises().map((exercise) => exercise.id)).toEqual(["Squat", "Row"]);
+  });
+
+  it("adds an exercise to an existing superset", () => {
+    setupExercises(true);
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByText("Add Exercises"));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Squat to superset" }));
+    fireEvent.press(view.getByRole("button", { name: "ADD TO SUPERSET" }));
+    expect(view.getByText("3 exercises · 2 rounds")).toBeTruthy();
+    fireEvent.press(view.getByText("COMPLETE BUILD"));
+    expect(savedExercises().every((exercise) => exercise.supersetId === "pair")).toBe(true);
+  });
+
   it("canceling creation leaves exercise data unchanged", () => {
     const original = setupExercises();
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
-    fireEvent.press(view.getByRole("radio", { name: "Pair with Row" }));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Row to superset" }));
     fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
     fireEvent.press(view.getByText("COMPLETE BUILD"));
     expect(savedExercises()).toEqual(original);
@@ -184,7 +211,7 @@ describe("BuildWorkout", () => {
     useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises: original });
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
-    fireEvent.press(view.getByRole("radio", { name: "Pair with Squat" }));
+    fireEvent.press(view.getByRole("checkbox", { name: "Add Squat to superset" }));
     fireEvent.press(view.getByText("ADD 1 SET & CREATE SUPERSET"));
     fireEvent.press(view.getByText("COMPLETE BUILD"));
     const result = savedExercises();
@@ -223,12 +250,17 @@ describe("BuildWorkout", () => {
     expect(mockListProps.data.flatMap((group: any) => group.exercises)).toEqual(expected);
   });
 
-  it.each(["Cancel reordering", "Dismiss reorder exercises"])("discards draft changes via %s", (dismissLabel) => {
+  // The sheet library calls onDismiss when the user swipes the sheet down or taps the backdrop.
+  it.each([
+    ["Cancel", (view: ReturnType<typeof render>) => fireEvent.press(view.getByLabelText("Cancel reordering"))],
+    ["swipe or backdrop", (view: ReturnType<typeof render>) =>
+      act(() => view.UNSAFE_getByType(BottomSheetModal).props.onDismiss())],
+  ])("discards draft changes via %s", (_, dismiss) => {
     const original = setupExercises(true);
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getByText("Reorder Exercises"));
     act(() => mockListProps.onDragEnd({ data: [...mockListProps.data].reverse() }));
-    fireEvent.press(view.getByLabelText(dismissLabel));
+    dismiss(view);
     expect(view.queryByText("REORDER EXERCISES")).toBeNull();
     fireEvent.press(view.getByText("Reorder Exercises"));
     expect(mockListProps.data.flatMap((group: any) => group.exercises)).toEqual(original);
@@ -264,9 +296,9 @@ describe("BuildWorkout", () => {
     const original = setupExercises(true);
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const view = render(<BuildWorkout />);
-    fireEvent.press(view.getByText("Delete Both Exercises"));
+    fireEvent.press(view.getByText("Delete All Exercises"));
     expect(view.getByText("SUPERSET A")).toBeTruthy();
-    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete Both")!.onPress!());
+    act(() => alert.mock.calls[0][2]!.find((button) => button.text === "Delete All")!.onPress!());
     fireEvent.press(view.getByText("COMPLETE BUILD"));
     expect(savedExercises()).toEqual([original[2]]);
     alert.mockRestore();

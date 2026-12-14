@@ -2,7 +2,7 @@
   "expo": {
     "name": "BuiltMode",
     "slug": "BuiltMode",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/ios-icon.png",
     "scheme": "builtmode",
@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.djcade32.BuiltMode",
       "associatedDomains": ["applinks:links.getbuiltmode.com"],
       "infoPlist": {
-        "NSHealthShareUsageDescription": "BuiltMode connects to Apple Health to save workouts you complete, such as a strength workout’s type, time, and duration. BuiltMode does not request access to read your existing health data.",
+        "NSHealthShareUsageDescription": "BuiltMode reads the active calories recorded during workouts you complete and shows them to you. For example, if your Apple Watch records 320 calories during a strength workout, BuiltMode shows 320 calories on that workout.",
         "NSHealthUpdateUsageDescription": "BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.",
         "NSCameraUsageDescription": "BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.",
         "NSPhotoLibraryUsageDescription": "Allow access to save workout photos.",
@@ -46,7 +46,10 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/invite/" }],
+          "data": [
+            { "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/invite/" },
+            { "scheme": "https", "host": "links.getbuiltmode.com", "pathPrefix": "/workout/" }
+          ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]

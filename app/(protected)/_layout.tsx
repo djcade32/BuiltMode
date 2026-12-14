@@ -2,6 +2,7 @@ import PendingMilestoneNotification from "@/components/system/PendingMilestoneNo
 import AppleHealthSync from "@/components/system/AppleHealthSync";
 import ActiveWorkoutKeepAwake from "@/components/system/ActiveWorkoutKeepAwake";
 import AppReviewPrompt from "@/components/system/AppReviewPrompt";
+import CalorieAccessPrompt from "@/components/system/CalorieAccessPrompt";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
 import PendingWorkoutPublisher from "@/components/system/PendingWorkoutPublisher";
@@ -103,6 +104,7 @@ const AcceptedApp = () => {
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
       <AppReviewPrompt uid={user!.uid} />
+      <CalorieAccessPrompt uid={user!.uid} />
       {pathname !== "/workoutComplete" ? <PendingWorkoutPublisher /> : null}
       <Stack>
         <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
@@ -126,6 +128,7 @@ const AcceptedApp = () => {
         <Stack.Screen name="(workoutHistoryDetails)/[sessionId]" options={{ headerShown: false }} />
         <Stack.Screen name="exercise/[exerciseId]" options={{ headerShown: false }} />
         <Stack.Screen name="personalRecords" options={{ headerShown: false }} />
+        <Stack.Screen name="notificationInbox" options={{ headerShown: false }} />
       </Stack>
     </MenuProvider>
   );

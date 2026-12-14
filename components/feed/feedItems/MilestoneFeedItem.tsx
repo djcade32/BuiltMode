@@ -44,7 +44,6 @@ export default function MilestoneFeedItem({ feedItem }: { feedItem: FeedItem }) 
       />
       {showRespect && (
         <FeedItemRespectUsersSheet
-          visible
           feedItemId={feedItem.feedItemId}
           respectTotalCount={count}
           onClose={() => setShowRespect(false)}

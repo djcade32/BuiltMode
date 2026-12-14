@@ -2,7 +2,7 @@ import type { Exercise } from "@/packages/shared/src/types/workout";
 
 export type WorkoutGroup =
   | { id: string; kind: "exercise"; exercises: [Exercise] }
-  | { id: string; kind: "superset"; supersetId: string; label: string; exercises: [Exercise, Exercise] };
+  | { id: string; kind: "superset"; supersetId: string; label: string; exercises: Exercise[] };
 
 function groupLabel(index: number): string {
   let label = "";
@@ -16,16 +16,20 @@ function groupLabel(index: number): string {
 export function getWorkoutGroups(exercises: readonly Exercise[]): WorkoutGroup[] {
   const groups: WorkoutGroup[] = [];
   let supersetIndex = 0;
-  for (let index = 0; index < exercises.length; index += 1) {
+  let index = 0;
+  while (index < exercises.length) {
     const exercise = exercises[index];
-    const partner = exercises[index + 1];
-    if (exercise.supersetId && partner?.supersetId === exercise.supersetId) {
-      groups.push({ id: `superset:${exercise.supersetId}`, kind: "superset", supersetId: exercise.supersetId,
-        label: groupLabel(supersetIndex++), exercises: [exercise, partner] });
-      index += 1;
+    const { supersetId } = exercise;
+    let end = index + 1;
+    while (supersetId && exercises[end]?.supersetId === supersetId) end += 1;
+
+    if (supersetId && end - index > 1) {
+      groups.push({ id: `superset:${supersetId}`, kind: "superset", supersetId,
+        label: groupLabel(supersetIndex++), exercises: exercises.slice(index, end) });
     } else {
       groups.push({ id: `exercise:${exercise.id}`, kind: "exercise", exercises: [exercise] });
     }
+    index = end;
   }
   return groups;
 }

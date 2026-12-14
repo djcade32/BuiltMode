@@ -305,7 +305,7 @@ describe("active superset editing", () => {
     expiresAtMs: null, durationSeconds: 30, pausedRemainingSeconds: 20, notificationId: "timer-note" };
   const edit = (action: Parameters<ReturnType<typeof useWorkoutStore.getState>["editActiveWorkout"]>[1]) =>
     useWorkoutStore.getState().editActiveWorkout("session-1", action);
-  const pair = () => edit({ kind: "pair", firstId: "a", secondId: "b", fillMissingSets: false });
+  const pair = () => edit({ kind: "createSuperset", exerciseIds: ["a", "b"], fillMissingSets: false });
   const groupId = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises.find((exercise) => exercise.id === "a")!.supersetId!;
   beforeEach(() => {
     resetWorkoutStore();
@@ -405,8 +405,34 @@ describe("active superset editing", () => {
     expect(edit({ kind: "changeMetric", exerciseId: "b", metricType: "distance" })).toMatch(/cannot be changed/);
   });
 
+  test("adds an exercise to an unstarted superset and keeps the rest together when one is deleted", () => {
+    pair();
+    expect(edit({ kind: "addToSuperset", supersetId: groupId(), exerciseIds: ["c"], fillMissingSets: false })).toBeNull();
+    const members = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises;
+    expect(members().map((exercise) => exercise.id)).toEqual(["a", "b", "c"]);
+    expect(new Set(members().map((exercise) => exercise.supersetId))).toEqual(new Set([groupId()]));
+
+    useWorkoutStore.setState({ workoutTimer: { id: "rest", revision: 0, workoutId: "session-1", kind: "rest",
+      label: "Superset rest", endsAtMs: Date.now() + 60000, pausedSeconds: 0, exerciseId: "c", supersetId: groupId() } });
+    expect(edit({ kind: "deleteExercise", exerciseId: "c" })).toBeNull();
+    expect(members().every((exercise) => exercise.supersetId === groupId())).toBe(true);
+    expect(useWorkoutStore.getState().workoutTimer?.id).toBe("rest");
+    expect(edit({ kind: "deleteExercise", exerciseId: "b" })).toBeNull();
+    expect(members()[0].supersetId).toBeUndefined();
+    expect(useWorkoutStore.getState().workoutTimer).toBeNull();
+  });
+
+  test.each(["progress", "timer"])("rejects adding to a superset that has %s", (restriction) => {
+    pair();
+    if (restriction === "progress") useWorkoutStore.setState({ workoutProgress: { b: { sets: [{ id: "b1" }], completed: false } } });
+    else useWorkoutStore.setState({ durationSetTimer: timer });
+    const before = useWorkoutStore.getState();
+    expect(edit({ kind: "addToSuperset", supersetId: groupId(), exerciseIds: ["c"], fillMissingSets: false })).toMatch(/has started/);
+    expect(useWorkoutStore.getState()).toBe(before);
+  });
+
   test("rejects stale sessions, finishing sessions, and edits during saving", () => {
-    const action = { kind: "pair" as const, firstId: "a", secondId: "b", fillMissingSets: false };
+    const action = { kind: "createSuperset" as const, exerciseIds: ["a", "b"], fillMissingSets: false };
     expect(useWorkoutStore.getState().editActiveWorkout("old-session", action)).toMatch(/no longer/);
     useWorkoutStore.setState({ isLoggingWorkout: true });
     expect(edit(action)).toMatch(/no longer/);

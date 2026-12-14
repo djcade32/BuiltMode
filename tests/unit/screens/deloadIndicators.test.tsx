@@ -20,6 +20,7 @@ jest.mock("@/hooks/workouts/useUserWorkoutsInfinite", () => ({
 jest.mock("@/services/user-service", () => ({}));
 jest.mock("@/components/home/MilestoneAnnouncement", () => () => null);
 jest.mock("@/components/home/ModeScoreWidget", () => () => null);
+jest.mock("@/components/home/NotificationsButton", () => () => null);
 jest.mock("@/components/home/PerformanceSnapshotWidget", () => () => null);
 jest.mock("@/components/home/RecentFriendActivityWidget", () => () => null);
 jest.mock("@/components/home/TrainingTargetWidget", () => () => null);
