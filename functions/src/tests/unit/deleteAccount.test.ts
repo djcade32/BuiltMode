@@ -140,6 +140,35 @@ describe("account deletion", () => {
     expect(records.get("feedItems/other").respectCount).toBe(1);
   });
 
+  test("disconnects AI assistants, retrying until WorkOS has deleted the user", async () => {
+    process.env.WORKOS_API_KEY = "test-key";
+    records.set("accountDeletions/alice", { status: "pending", nextAttemptAt: Timestamp.now() });
+    records.set("aiConnections/alice", { uid: "alice" });
+    const workos = jest.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+    expect(await processAccountDeletion("alice")).toBe(false);
+    expect(auth.deleteUser).not.toHaveBeenCalled();
+    expect(records.has("aiConnections/alice")).toBe(true);
+
+    workos
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "workos-alice" })))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+    expect(await processAccountDeletion("alice")).toBe(true);
+    expect(workos).toHaveBeenLastCalledWith(
+      "https://api.workos.com/user_management/users/workos-alice", expect.objectContaining({ method: "DELETE" }),
+    );
+    expect(records.has("aiConnections/alice")).toBe(false);
+    workos.mockRestore();
+  });
+
+  test("never contacts WorkOS for someone who has not connected an AI assistant", async () => {
+    records.set("accountDeletions/alice", { status: "pending", nextAttemptAt: Timestamp.now() });
+    const workos = jest.spyOn(global, "fetch");
+    expect(await processAccountDeletion("alice")).toBe(true);
+    expect(workos).not.toHaveBeenCalled();
+    workos.mockRestore();
+  });
+
   test("does not overlap an existing deletion worker", async () => {
     records.set("accountDeletions/alice", { status: "pending", leaseUntil: Timestamp.fromMillis(Date.now() + 60000) });
     expect(await processAccountDeletion("alice")).toBe(false);

@@ -13,6 +13,16 @@ const config: Config = {
     "^@builtmode/shared$": "<rootDir>/../packages/shared/src/index.ts",
   },
 
+  // jose only ships ES modules, which Jest cannot load here, so convert it to CommonJS.
+  transform: {
+    "^.+\\.tsx?$": ["ts-jest", { useESM: true }],
+    "/node_modules/jose/.+\\.js$": [
+      "babel-jest",
+      { configFile: false, babelrc: false, plugins: ["@babel/plugin-transform-modules-commonjs"] },
+    ],
+  },
+  transformIgnorePatterns: ["/node_modules/(?!jose/)"],
+
   testMatch: ["**/*.test.ts"],
   clearMocks: true,
 };

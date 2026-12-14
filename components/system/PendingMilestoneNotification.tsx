@@ -17,7 +17,8 @@ export default function PendingMilestoneNotification() {
     if (!pending || !isHydrated || !auth.isHydrated || !auth.isAuthenticated || !auth.user) return;
     if (pending.uid !== auth.user.uid) { clear(pending.receivedAt); return; }
     if (!profile.isUserHydrated || profile.user?.uid !== pending.uid || onboarding || activeWorkoutDraft) return;
-    router.push("/(protected)/(tabs)/(profile)/milestoneHistory");
+    // withAnchor keeps Profile underneath, so Back and the Profile tab can reach it.
+    router.push("/(protected)/(tabs)/(profile)/milestoneHistory", { withAnchor: true });
     clear(pending.receivedAt);
   }, [pending, isHydrated, auth.isHydrated, auth.isAuthenticated, auth.user, profile.isUserHydrated,
     profile.user, onboarding, activeWorkoutDraft, router, clear]);
