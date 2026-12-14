@@ -42,9 +42,8 @@ const MAX_HEIGHT_RATIO = 0.85;
  * above it, so it must also fit between the keyboard and the status bar; otherwise its
  * handle goes off the top of the screen. Its content scrolls instead.
  */
-function useMaxSheetHeight() {
+function useMaxSheetHeight(top: number) {
   const { height } = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
   const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   return Math.min(height * MAX_HEIGHT_RATIO, height - top - keyboardHeight);
 }
@@ -70,7 +69,8 @@ export default function AppBottomSheet({
   onClose, height: fixedHeight, swipeFromHandleOnly = false, dismissible = true, children, ref,
 }: Props) {
   const sheetRef = useRef<BottomSheetModal>(null);
-  const maxHeight = useMaxSheetHeight();
+  const { top } = useSafeAreaInsets();
+  const maxHeight = useMaxSheetHeight(top);
   const snapPoints = useMemo(() => (fixedHeight ? [fixedHeight] : undefined), [fixedHeight]);
 
   useImperativeHandle(ref, () => ({ dismiss: () => sheetRef.current?.dismiss() }), []);
@@ -128,6 +128,11 @@ export default function AppBottomSheet({
       // sheet itself there too (its default android_keyboardInputMode).
       keyboardBlurBehavior="restore"
       maxDynamicContentSize={maxHeight}
+      // Sheets stay below the status bar. When the keyboard pushes a fixed-height sheet
+      // up, its top stops here and its content shrinks to fit above the keyboard,
+      // instead of the handle going off the top of the screen. A "%" height is a share
+      // of the screen below the status bar.
+      topInset={top}
       backdropComponent={renderBackdrop}
       backgroundStyle={styles.background}
       handleIndicatorStyle={styles.handle}
