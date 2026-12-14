@@ -11,6 +11,27 @@
       "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
     }
   ],
+  "hosting": {
+    "public": "connect",
+    "cleanUrls": true,
+    "rewrites": [
+      { "source": "/mcp", "function": { "functionId": "mcp", "region": "us-central1" } },
+      {
+        "source": "/.well-known/oauth-protected-resource{,/**}",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      }
+    ],
+    "headers": [
+      {
+        "source": "/login*",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      }
+    ]
+  },
   "emulators": {
     "auth": {
       "port": 9099,
@@ -27,6 +48,9 @@
     "storage": {
       "port": 9199,
       "host": "0.0.0.0"
+    },
+    "hosting": {
+      "port": 5002
     },
     "ui": {
       "enabled": true

@@ -405,3 +405,5 @@ export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./func
 export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";
 
 export { notifyMilestoneAchieved } from "./triggers/notifyMilestoneAchieved.js";
+
+export { completeAiConnection, mcp } from "./functions/mcp.js";
