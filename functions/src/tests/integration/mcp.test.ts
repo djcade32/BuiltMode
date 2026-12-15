@@ -84,9 +84,9 @@ describe("MCP endpoint", () => {
     const { tools } = await client.listTools();
     await client.close();
 
-    expect(tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint])).toEqual([
-      ["search_exercises", true],
-      ["create_workout_template", false],
+    expect(tools.map(({ name, annotations }) => [name, annotations?.title, annotations?.readOnlyHint])).toEqual([
+      ["search_exercises", "Search exercises", true],
+      ["create_workout_template", "Create workout template", false],
     ]);
     expect(tools[1].inputSchema.required).toEqual(["name", "workoutType", "exercises"]);
   });

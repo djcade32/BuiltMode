@@ -20,7 +20,7 @@ export function createMcpServer(uid: string): McpServer {
     description: "Finds BuiltMode exercises by name, including the user's own custom exercises. " +
       "Use it to get the exerciseId of every exercise before creating a template.",
     inputSchema: searchExercisesRequestSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { title: "Search exercises", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, (input) => runTool(async () => ({ exercises: await searchExercises(uid, input) })));
 
   server.registerTool("create_workout_template", {
@@ -28,7 +28,7 @@ export function createMcpServer(uid: string): McpServer {
     description: "Saves a workout as a new template in the user's BuiltMode account. " +
       "It never changes existing templates. Calling it twice creates two templates.",
     inputSchema: createAiTemplateRequestSchema,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: "Create workout template", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, (input) => runTool(() => createAiTemplate(uid, input)));
 
   return server;
