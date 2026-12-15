@@ -20,6 +20,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -74,13 +75,12 @@ const ViewTemplates = () => {
   const { setInitialWorkout } = useWorkoutStore();
 
   const [query, setQuery] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
 
   const uid = user?.uid ?? "";
 
-  const { data, error, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useUserTemplatesInfinite(
-    uid,
-    20,
-  );
+  const { data, error, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } =
+    useUserTemplatesInfinite(uid, 20);
 
   const { mutate: deleteTemplateFunc, isPending } = useMutation({
     mutationFn: async (id: string) => {
@@ -112,6 +112,17 @@ const ViewTemplates = () => {
       return workoutName.toLowerCase().includes(normalized);
     });
   }, [templates, query]);
+
+  // Templates can also be created outside the app (for example by an AI assistant), so let the user pull to reload.
+  // A separate flag keeps the spinner off during background reloads, such as after deleting a template.
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleTemplatePress = (template: Template) => {
     setInitialWorkout({
@@ -178,6 +189,14 @@ const ViewTemplates = () => {
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  colors={[Colors.accent.primary]}
+                  tintColor={Colors.accent.primary}
+                />
+              }
               onEndReachedThreshold={0.5}
               onEndReached={() => {
                 if (hasNextPage && !isFetchingNextPage) {
