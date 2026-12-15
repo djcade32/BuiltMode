@@ -1,3 +1,4 @@
+import CrewsTab from "@/components/crews/CrewsTab";
 import FriendRequestsSheet from "@/components/feed/friendsList/FriendRequestsSheet";
 import FriendsListCard from "@/components/feed/friendsList/FriendsListCard";
 import IncomingRequestsButton from "@/components/feed/friendsList/IncomingRequestsButton";
@@ -5,6 +6,7 @@ import SentRequestsButton from "@/components/feed/friendsList/SentRequestsButton
 import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { useCrewInvitations } from "@/hooks/crews/useCrewInvitations";
 import { useQuery } from "@/hooks/useQuery";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { friendsIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
@@ -35,6 +37,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type RequestTab = "incoming" | "sent";
+type ScreenTab = "friends" | "crews";
 
 const FriendsEmptyState = ({ onFindFriends }: { onFindFriends: () => void }) => {
   return (
@@ -70,6 +73,9 @@ const SearchEmptyState = () => {
 
 const FriendsList = () => {
   const router = useRouter();
+  const [screenTab, setScreenTab] = useState<ScreenTab>("friends");
+  const { data: crewInvitations } = useCrewInvitations();
+  const crewInvitationCount = crewInvitations?.length ?? 0;
   const { user } = useUserStore();
   const uid = user?.uid ?? "";
 
@@ -243,18 +249,55 @@ const FriendsList = () => {
           </TouchableOpacity>
 
           <View style={styles.headerTitleContainer}>
-            <ThemedText style={styles.headerText}>FRIENDS</ThemedText>
-            <ThemedText style={styles.headerSubtitle}>YOUR TRAINING CIRCLE</ThemedText>
+            <ThemedText style={styles.headerText}>{screenTab === "crews" ? "CREWS" : "FRIENDS"}</ThemedText>
+            <ThemedText style={styles.headerSubtitle}>
+              {screenTab === "crews" ? "HOLD EACH OTHER TO IT" : "YOUR TRAINING CIRCLE"}
+            </ThemedText>
           </View>
 
           <TourTarget id={SOCIAL_TOUR_TARGETS.addFriendsButton} style={styles.tourTarget}>
-            <TouchableOpacity activeOpacity={0.8} style={styles.iconContainer} onPress={navigateToFindFriends}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={styles.iconContainer}
+              onPress={navigateToFindFriends}
+              accessibilityRole="button"
+              accessibilityLabel="Find friends"
+            >
               <FontAwesome6 name="user-plus" size={14} color={Colors.gray} />
             </TouchableOpacity>
           </TourTarget>
         </View>
 
-        <View style={styles.content}>
+        {/* FRIENDS / CREWS SWITCH */}
+        <View style={styles.tabSwitch} accessibilityRole="tablist">
+          {(["friends", "crews"] as const).map((value) => {
+            const isActive = screenTab === value;
+            return (
+              <TouchableOpacity
+                key={value}
+                activeOpacity={0.85}
+                style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                onPress={() => setScreenTab(value)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={value === "crews" && crewInvitationCount > 0
+                  ? `Crews, ${crewInvitationCount} ${crewInvitationCount === 1 ? "invitation" : "invitations"}`
+                  : value === "crews" ? "Crews" : "Friends"}
+              >
+                <ThemedText style={[styles.tabText, isActive && styles.tabTextActive]}>
+                  {value === "crews" ? "Crews" : "Friends"}
+                </ThemedText>
+                {value === "crews" && crewInvitationCount > 0 && (
+                  <View style={styles.tabBadge}>
+                    <ThemedText style={styles.tabBadgeText}>{crewInvitationCount}</ThemedText>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {screenTab === "crews" ? <CrewsTab /> : <View style={styles.content}>
           {/* REQUESTS */}
           {!hasSearchText && <View style={styles.requestsSection}>
             <ThemedText style={styles.sectionTitle}>FRIEND REQUESTS</ThemedText>
@@ -300,7 +343,7 @@ const FriendsList = () => {
               showsVerticalScrollIndicator={false}
             />
           </View>
-        </View>
+        </View>}
 
         {requestsSheetVisible && (
           <FriendRequestsSheet
@@ -384,6 +427,59 @@ const styles = StyleSheet.create({
     borderRadius: Border.radius.md,
     justifyContent: "center",
     alignItems: "center",
+  },
+
+  tabSwitch: {
+    flexDirection: "row",
+    marginHorizontal: 24,
+    marginTop: 16,
+    marginBottom: 8,
+    padding: 4,
+    gap: 4,
+    borderRadius: Border.radius.md + 2,
+    backgroundColor: Colors.background.secondary,
+    borderColor: Colors.cardBorder,
+    borderWidth: 1,
+  },
+
+  tabButton: {
+    flex: 1,
+    height: 36,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: Border.radius.md,
+  },
+
+  tabButtonActive: {
+    backgroundColor: Colors.inputBorder,
+  },
+
+  tabText: {
+    fontSize: 13,
+    color: Colors.icon,
+    fontFamily: Typography.family.primary.semibold,
+  },
+
+  tabTextActive: {
+    color: Colors.text.primary,
+  },
+
+  tabBadge: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    backgroundColor: Colors.accent.primary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  tabBadgeText: {
+    fontSize: 10,
+    color: Colors.background.primary,
+    fontFamily: Typography.family.primary.bold,
   },
 
   content: {
