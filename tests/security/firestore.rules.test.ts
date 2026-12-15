@@ -347,4 +347,40 @@ test("only the owner can read the milestone sharing preference and clients canno
   await assertFails(dbFor("alice").collection("users/alice/milestoneSettings").get());
   await assertFails(dbFor("alice").doc("users/alice/milestoneSettings/other").get());
 });
+test("crews are readable by members and pending invitees only, and never writable by clients", async () => {
+  await seed({
+    "crews/crew1": { crewId: "crew1", ownerUid: "alice", memberUids: ["alice", "bob"], memberCount: 2 },
+    "crewInvites/crew1_charlie": { crewId: "crew1", inviteeUid: "charlie", inviterUid: "alice", status: "pending" },
+    "crewInvites/crew1_dana": { crewId: "crew1", inviteeUid: "dana", inviterUid: "alice", status: "declined" },
+  });
+  await assertSucceeds(dbFor("alice").doc("crews/crew1").get());
+  await assertSucceeds(dbFor("bob").doc("crews/crew1").get());
+  await assertSucceeds(dbFor("bob").collection("crews").where("memberUids", "array-contains", "bob").get());
+  // A pending invitee can see the crew they'd join, but can't list other people's crews.
+  await assertSucceeds(dbFor("charlie").doc("crews/crew1").get());
+  await assertFails(dbFor("charlie").collection("crews").get());
+  await assertFails(dbFor("charlie").collection("crews").where("memberUids", "array-contains", "alice").get());
+  await assertFails(dbFor("dana").doc("crews/crew1").get());
+  await assertFails(dbFor("eve").doc("crews/crew1").get());
+  await assertFails(dbFor("eve").collection("crews").get());
+  await assertFails(env.unauthenticatedContext().firestore().doc("crews/crew1").get());
+
+  await assertFails(dbFor("alice").doc("crews/crew1").update({ name: "Renamed" }));
+  await assertFails(dbFor("alice").doc("crews/new").set({ ownerUid: "alice", memberUids: ["alice"] }));
+  await assertFails(dbFor("alice").doc("crews/crew1").delete());
+});
+
+test("crew invitations are readable only by the invitee and never writable by clients", async () => {
+  await seed({
+    "crewInvites/crew1_charlie": { crewId: "crew1", inviteeUid: "charlie", inviterUid: "alice", status: "pending" },
+  });
+  await assertSucceeds(dbFor("charlie").doc("crewInvites/crew1_charlie").get());
+  await assertSucceeds(dbFor("charlie").collection("crewInvites")
+    .where("inviteeUid", "==", "charlie").where("status", "==", "pending").get());
+  // Owners see pending invitations through getCrewDetails, not by reading them directly.
+  await assertFails(dbFor("alice").doc("crewInvites/crew1_charlie").get());
+  await assertFails(dbFor("alice").collection("crewInvites").where("crewId", "==", "crew1").get());
+  await assertFails(dbFor("charlie").doc("crewInvites/crew1_charlie").update({ status: "accepted" }));
+  await assertFails(dbFor("charlie").doc("crewInvites/crew2_charlie").set({ inviteeUid: "charlie", status: "pending" }));
+});
 });

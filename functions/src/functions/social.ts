@@ -20,6 +20,7 @@ import { getUserByUid } from "../firestore/user.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { sendPushNotificationToUser } from "../services/notificationService.js";
+import { notifyNewCrewOwners, prepareLeavingSharedCrews } from "../services/crewMembership.js";
 
 export async function handleSendFriendRequest(fromUid: string, toUid: string): Promise<boolean> {
   if (fromUid === toUid) {
@@ -288,13 +289,17 @@ export async function handleSearchUserByUsername(
 }
 
 export async function handleRemoveFriend(uid: string, friendUid: string): Promise<boolean> {
-  return await db.runTransaction(async (tx) => {
+  const ownerChanges = await db.runTransaction(async (tx) => {
+    // Reads first: the person ending the friendship leaves every crew they share.
+    const sharedCrews = await prepareLeavingSharedCrews(tx, uid, friendUid);
     removeFriend(tx, uid, friendUid);
     removeFriend(tx, friendUid, uid);
     removeFriendRequest(tx, `${uid}_${friendUid}`);
     removeFriendRequest(tx, `${friendUid}_${uid}`);
-    return true;
+    return sharedCrews.write();
   });
+  await notifyNewCrewOwners(ownerChanges);
+  return true;
 }
 
 type CreateWorkoutCompletedFeedItemParams = {

@@ -1,8 +1,10 @@
+export * as CrewSchemas from "./schemas/crew.js";
 export * as LeaderboardSchemas from "./schemas/leaderboard.js";
 export * as SocialSchemas from "./schemas/social.js";
 export * as TemplateSchemas from "./schemas/template.js";
 export * as UserSchemas from "./schemas/user.js";
 export * as WorkoutSchemas from "./schemas/workout.js";
+export * from "./types/crew.js";
 export * from "./types/leaderboard.js";
 export * from "./types/social.js";
 export * from "./types/template.js";

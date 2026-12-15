@@ -6,6 +6,7 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { db } from "../lib/firebaseAdmin.js";
 import { assertAccountActive } from "../services/accountDeletionGuard.js";
+import { notifyNewCrewOwners, prepareLeavingSharedCrews } from "../services/crewMembership.js";
 
 export async function isBlockedBetween(tx: Transaction, uid: string, otherUid: string): Promise<boolean> {
   const own = await tx.get(db.doc(`users/${uid}/blockedUsers/${otherUid}`));
@@ -23,7 +24,7 @@ function validate(uid: string | undefined, input: unknown) {
 
 export async function handleBlockUser(callerUid: string | undefined, input: unknown): Promise<BlockUserResponse> {
   const { uid, targetUid } = validate(callerUid, input);
-  await db.runTransaction(async (tx) => {
+  const ownerChanges = await db.runTransaction(async (tx) => {
     await assertAccountActive(uid, tx);
     await assertAccountActive(targetUid, tx);
     const caller = await tx.get(db.doc(`users/${uid}`));
@@ -31,7 +32,9 @@ export async function handleBlockUser(callerUid: string | undefined, input: unkn
     const blockRef = db.doc(`users/${uid}/blockedUsers/${targetUid}`);
     const existing = await tx.get(blockRef);
     if (!caller.exists || !target.exists) throw new HttpsError("not-found", "This account is unavailable.");
-    if (existing.exists) return;
+    if (existing.exists) return [];
+    // Reads first: the person who blocks leaves every crew they share with the other person.
+    const sharedCrews = await prepareLeavingSharedCrews(tx, uid, targetUid);
     const now = Timestamp.now();
     const generation = randomUUID();
     tx.create(blockRef, {
@@ -52,7 +55,9 @@ export async function handleBlockUser(callerUid: string | undefined, input: unkn
     tx.delete(db.doc(`users/${targetUid}/friends/${uid}`));
     tx.delete(db.doc(`friendRequests/${uid}_${targetUid}`));
     tx.delete(db.doc(`friendRequests/${targetUid}_${uid}`));
+    return sharedCrews.write();
   });
+  await notifyNewCrewOwners(ownerChanges);
   return { status: "blocked" };
 }
 
