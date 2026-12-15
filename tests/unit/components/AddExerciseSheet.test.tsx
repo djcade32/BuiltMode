@@ -232,3 +232,23 @@ test("saved definitions identical to built-in options are not shown twice", asyn
   fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Bench Press");
   expect(screen.getAllByText("Bench Press")).toHaveLength(1);
 });
+
+test("fills the screen and closes the keyboard when the list is scrolled", () => {
+  const view = render(sheet());
+  expect(view.UNSAFE_getByType(BottomSheetModal).props.snapPoints).toEqual(["100%"]);
+  expect(view.UNSAFE_getByType(SectionList).props.keyboardDismissMode).toBe("on-drag");
+});
+
+test("the search clear button empties the search and keeps the selection", () => {
+  render(sheet());
+  const search = screen.getByPlaceholderText("Search exercises");
+  expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  fireEvent.changeText(search, "Decline Bench");
+  fireEvent.press(screen.getByText("Decline Bench Press"));
+
+  fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
+  expect(search.props.value).toBe("");
+  // The full list is back, and the selection survived.
+  expect(screen.getByText("Ab Wheel Rollout")).toBeTruthy();
+  expect(screen.getByText("1 selected")).toBeTruthy();
+});
