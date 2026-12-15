@@ -151,6 +151,7 @@ const ViewTemplates = () => {
         <View style={styles.container}>
           <View style={styles.controlsContainer}>
             <Input
+              clearable
               placeholder="Search templates"
               placeholderTextColor={Colors.icon}
               value={query}

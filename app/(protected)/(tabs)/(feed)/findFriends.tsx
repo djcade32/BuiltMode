@@ -161,6 +161,7 @@ const FindFriends = () => {
           <View style={styles.usernameSearchInputAndButton}>
             <Input
               selectTextOnFocus
+              clearable
               placeholder="Enter exact username"
               placeholderTextColor={Colors.icon}
               value={searchQuery}

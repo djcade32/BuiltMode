@@ -206,6 +206,7 @@ const FriendsList = () => {
       <View style={styles.usernameSearchContainer}>
         <Input
           selectTextOnFocus
+          clearable
           placeholder="Search by username"
           placeholderTextColor={Colors.icon}
           value={searchQuery}

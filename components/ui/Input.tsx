@@ -1,10 +1,12 @@
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { MaterialIcons } from "@expo/vector-icons";
 import React, { useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
   Text,
+  View,
   TextInput,
   TextInputProps,
   TextStyle,
@@ -21,6 +23,11 @@ type props = TextInputProps & {
   postTextStyle?: TextStyle;
   /** Set when the input is inside an AppBottomSheet, so the sheet moves above the keyboard. */
   inBottomSheet?: boolean;
+  /**
+   * Shows a ✕ button while there is text. Tapping it calls `onChangeText("")`, just like
+   * deleting the text by hand, and keeps the keyboard open to type again.
+   */
+  clearable?: boolean;
 };
 
 const Input = ({
@@ -32,6 +39,7 @@ const Input = ({
   postText,
   postTextStyle,
   inBottomSheet = false,
+  clearable = false,
   style,
   onBlur,
   onFocus,
@@ -60,6 +68,23 @@ const Input = ({
     <Text maxFontSizeMultiplier={Typography.maxFontScale.default} style={[styles.postText, postTextStyle]}>{postText}</Text>
   ) : (
     postIcon && renderIcon(postIcon.familyIcon, postIcon.name)
+  );
+
+  const clearButton = clearable && !!rest.value && (
+    <Pressable
+      onPress={() => {
+        rest.onChangeText?.("");
+        textInputRef.current?.focus();
+      }}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel="Clear search"
+    >
+      {/* A light filled circle, so it stands out on the dark input. */}
+      <View style={styles.clearButton}>
+        <MaterialIcons name="close" size={14} color={Colors.background.primary} />
+      </View>
+    </Pressable>
   );
 
   return (
@@ -92,6 +117,7 @@ const Input = ({
         cursorColor={Colors.text.primary}
         selectionColor={Colors.text.primary}
       />
+      {clearButton}
       {postIconComponent}
     </Pressable>
   );
@@ -115,6 +141,14 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     paddingHorizontal: 5,
     flex: 1,
+  },
+  clearButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.gray,
+    justifyContent: "center",
+    alignItems: "center",
   },
   postText: {
     fontFamily: Typography.family.secondary.medium,
