@@ -4,6 +4,7 @@ import type {
   CreateCrewRequest,
   CrewIdRequest,
   GetCrewInviteOptionsRequest,
+  GetSharedCrewsRequest,
   InviteToCrewRequest,
   LeaveCrewRequest,
   RemoveCrewMemberRequest,
@@ -19,6 +20,7 @@ import type {
   CrewInvite,
   CrewInviteOptions,
   ReportCrewResponse,
+  SharedCrew,
 } from "@builtmode/shared";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -107,6 +109,10 @@ export const getCrewDetails = ({ params }: { params: { crewId: string } }) =>
 
 export const getCrewInviteOptions = ({ params }: { params: GetCrewInviteOptionsRequest }) =>
   callCrewFunction<GetCrewInviteOptionsRequest, CrewInviteOptions>("getCrewInviteOptions", params);
+
+/** Crews the user shares with `otherUid`, for the warning shown before unfriending or blocking them. */
+export const getSharedCrews = (otherUid: string) =>
+  callCrewFunction<GetSharedCrewsRequest, SharedCrew[]>("getSharedCrews", { otherUid });
 
 export const reportCrew = (request: ReportCrewRequest) =>
   callCrewFunction<ReportCrewRequest, ReportCrewResponse>("reportCrew", request);

@@ -8,6 +8,7 @@ import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useCrewInvitations } from "@/hooks/crews/useCrewInvitations";
 import { useQuery } from "@/hooks/useQuery";
+import { confirmEndFriendship } from "@/lib/crews/confirmEndFriendship";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { friendsIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
@@ -23,7 +24,7 @@ import { useUserStore } from "@/stores/user-store";
 import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
 import { TourTarget } from "@wrack/react-native-tour-guide";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -73,7 +74,9 @@ const SearchEmptyState = () => {
 
 const FriendsList = () => {
   const router = useRouter();
-  const [screenTab, setScreenTab] = useState<ScreenTab>("friends");
+  // Crew notifications open this screen with ?tab=crews, and an invitation also passes its crewId.
+  const { tab, crewId } = useLocalSearchParams<{ tab?: string; crewId?: string }>();
+  const [screenTab, setScreenTab] = useState<ScreenTab>(tab === "crews" ? "crews" : "friends");
   const { data: crewInvitations } = useCrewInvitations();
   const crewInvitationCount = crewInvitations?.length ?? 0;
   const { user } = useUserStore();
@@ -297,7 +300,7 @@ const FriendsList = () => {
           })}
         </View>
 
-        {screenTab === "crews" ? <CrewsTab /> : <View style={styles.content}>
+        {screenTab === "crews" ? <CrewsTab invitationCrewId={crewId} /> : <View style={styles.content}>
           {/* REQUESTS */}
           {!hasSearchText && <View style={styles.requestsSection}>
             <ThemedText style={styles.sectionTitle}>FRIEND REQUESTS</ThemedText>
@@ -324,7 +327,12 @@ const FriendsList = () => {
                   uid={item.uid}
                   displayName={item.displayName}
                   username={item.usernameLower}
-                  removeFriend={() => removeFriendFunc(item.uid)}
+                  removeFriend={() => confirmEndFriendship({
+                    action: "unfriend",
+                    otherUid: item.uid,
+                    otherName: item.displayName ?? "",
+                    onConfirm: () => removeFriendFunc(item.uid),
+                  })}
                   isPending={isPendingRemoveFriend && removeFriendUid === item.uid}
                 />
               )}

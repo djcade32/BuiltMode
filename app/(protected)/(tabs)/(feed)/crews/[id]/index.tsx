@@ -6,6 +6,7 @@ import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScree
 import ReportPostModal from "@/components/feed/ReportPostModal";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
+import ThemedButton from "@/components/ui/ThemedButton";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import { Colors, Typography } from "@/constants/theme";
 import { crewQueryKeys } from "@/hooks/crews/useMyCrews";
@@ -20,6 +21,7 @@ import {
   removeCrewMember,
   transferCrewOwnership,
 } from "@/services/crew-service";
+import { useCrewFeedStore } from "@/stores/crew-feed-store";
 import { useUserStore } from "@/stores/user-store";
 import type { CrewMemberDetails } from "@builtmode/shared";
 import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
@@ -134,6 +136,12 @@ export default function CrewDetailsScreen() {
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => remove.mutate(member.uid) },
     ]);
+  };
+
+  /** Filters the Feed to this crew and goes back to it, rather than stacking a second Feed. */
+  const viewCrewFeed = () => {
+    useCrewFeedStore.getState().selectCrew(crewId);
+    router.dismissTo("/(protected)/(tabs)/(feed)/feed");
   };
 
   const openProfile = (memberUid: string) =>
@@ -253,6 +261,7 @@ export default function CrewDetailsScreen() {
           )
         )}
 
+        <ThemedButton title="VIEW CREW FEED" onPress={viewCrewFeed} />
         <ThemedText style={styles.footnote}>Each member&apos;s week follows their own home time zone.</ThemedText>
       </>
     );

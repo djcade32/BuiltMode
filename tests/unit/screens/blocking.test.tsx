@@ -12,6 +12,8 @@ import { Alert } from "react-native";
 
 jest.mock("@/services/social-service", () => ({ blockUser: jest.fn(), unblockUser: jest.fn(), subscribeToBlockedUsers: jest.fn(), subscribeToFriendshipStatus: jest.fn(), getUserFeed: jest.fn(), removeFriend: jest.fn() }));
 jest.mock("@/services/user-service", () => ({}));
+// The block dialog first asks which crews are shared; none here, so it shows the usual text.
+jest.mock("@/services/crew-service", () => ({ getSharedCrews: jest.fn().mockResolvedValue([]) }));
 jest.mock("@/hooks/useQuery", () => ({ useQuery: () => ({ data: { usernameLower: "bob", displayName: "Bob" }, isLoading: false }) }));
 jest.mock("@/hooks/workouts/useUserWorkoutsInfinite", () => ({ useUserWorkoutsInfinite: () => ({ data: { pages: [] }, isLoading: false }) }));
 jest.mock("@/components/profile/AccountabilitySummaryWidget", () => () => null);
@@ -66,7 +68,7 @@ test("profile menu offers Block User and confirmation does not block on cancel",
   publish([]);
   await waitFor(() => expect(screen.getByText("Block User")).toBeTruthy());
   fireEvent.press(screen.getByText("Block User"));
-  expect(Alert.alert).toHaveBeenCalledWith("Block this user?", expect.any(String), expect.any(Array));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Block this user?", expect.any(String), expect.any(Array)));
   expect(alertButton("Cancel")).toMatchObject({ style: "cancel" });
   expect(blockUser).not.toHaveBeenCalled();
   await act(async () => { await alertButton("Block User").onPress(); });
@@ -83,6 +85,7 @@ test("failed block displays an error and allows retry", async () => {
   publish([]);
   await waitFor(() => expect(screen.getByText("Block User")).toBeTruthy());
   fireEvent.press(screen.getByText("Block User"));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
   await act(async () => { await alertButton("Block User").onPress(); });
   expect(Alert.alert).toHaveBeenLastCalledWith("Unable to block user", expect.any(String));
   expect(screen.getByText("Block User")).toBeTruthy();

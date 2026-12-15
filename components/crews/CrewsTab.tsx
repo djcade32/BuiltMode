@@ -54,8 +54,13 @@ const CrewsEmptyState = ({ onCreate }: { onCreate: () => void }) => (
   </View>
 );
 
+type Props = {
+  /** Set when a crew invitation notification opened this screen: that invitation opens by itself. */
+  invitationCrewId?: string;
+};
+
 /** The Crews side of the Friends screen: invitations, your crews, and Create Crew. */
-export default function CrewsTab() {
+export default function CrewsTab({ invitationCrewId }: Props) {
   const router = useRouter();
   const uid = useUserStore((state) => state.user?.uid ?? "");
   const [openInvitation, setOpenInvitation] = useState<CrewInvitation | null>(null);
@@ -64,6 +69,18 @@ export default function CrewsTab() {
 
   const { data: crews, isLoading: isLoadingCrews, error: crewsError, refetch: refetchCrews } = useMyCrews();
   const { data: invitations, refetch: refetchInvitations } = useCrewInvitations();
+
+  // The notification's invitation shows once. If it has expired or been cancelled, it isn't
+  // in the list, and the user just sees their crews.
+  const [isNotificationHandled, setIsNotificationHandled] = useState(false);
+  const notificationInvitation = invitationCrewId && !isNotificationHandled
+    ? invitations?.find((invitation) => invitation.crew.crewId === invitationCrewId)
+    : undefined;
+  const shownInvitation = openInvitation ?? notificationInvitation ?? null;
+  const closeInvitation = () => {
+    setOpenInvitation(null);
+    setIsNotificationHandled(true);
+  };
 
   const crewList = crews ?? [];
   const isAtLimit = crewList.length >= CREW_MAX_PER_USER;
@@ -152,7 +169,7 @@ export default function CrewsTab() {
         </View>
       </ScrollView>
 
-      {openInvitation && <CrewInvitationSheet invitation={openInvitation} onClose={() => setOpenInvitation(null)} />}
+      {shownInvitation && <CrewInvitationSheet invitation={shownInvitation} onClose={closeInvitation} />}
     </>
   );
 }
