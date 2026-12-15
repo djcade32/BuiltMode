@@ -3,12 +3,14 @@ import { useBlockedUsers } from "./useBlockedUsers";
 import { useInfiniteQuery } from "@/hooks/useInfiniteQuery";
 import { getUserFeed } from "@/services/social-service";
 
-export const useUserFeedInfinite = (uid: string, limit = 15) => {
+/** The user's feed. Pass `actorUids` to show only those people's posts, such as a crew's members. */
+export const useUserFeedInfinite = (uid: string, limit = 15, actorUids?: string[]) => {
   const blocks = useBlockedUsers(uid);
   const feed = useInfiniteQuery({
+    // The params are part of the cache key, so each crew's feed is cached apart from "All".
     queryKey: ["user-feed", uid],
     queryFn: getUserFeed,
-    params: { uid },
+    params: actorUids ? { uid, actorUids } : { uid },
     limit,
     enabled: !!uid && !blocks.isLoading && !blocks.error,
   });

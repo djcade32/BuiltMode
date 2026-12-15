@@ -405,6 +405,29 @@ function handleNotificationNavigation(data?: NotificationData): void {
     return;
   }
 
+  const crewId = typeof data?.crewId === "string" ? data.crewId : null;
+
+  // Open the Crews list with the invitation's Join / Decline sheet already showing.
+  if (type === "crew_invite") {
+    router.push(
+      { pathname: "/(protected)/(tabs)/(feed)/friendsList", params: { tab: "crews", ...(crewId ? { crewId } : {}) } },
+      KEEP_TAB_ROOT,
+    );
+    return;
+  }
+
+  // The crew still exists and the user is in it, so open its details.
+  if ((type === "crew_invite_accepted" || type === "crew_ownership_transferred") && crewId) {
+    router.push({ pathname: "/(protected)/(tabs)/(feed)/crews/[id]", params: { id: crewId } }, KEEP_TAB_ROOT);
+    return;
+  }
+
+  // The user is no longer in the crew (or it's gone), so show their remaining crews.
+  if (type === "crew_removed" || type === "crew_deleted" || screen === "crews") {
+    router.push({ pathname: "/(protected)/(tabs)/(feed)/friendsList", params: { tab: "crews" } }, KEEP_TAB_ROOT);
+    return;
+  }
+
   // Open the sender so the user can accept or decline right away.
   if (type === "friend_request" && typeof data?.fromUid === "string") {
     router.push({ pathname: "/(protected)/(tabs)/(feed)/findFriends", params: { inviteUid: data.fromUid } }, KEEP_TAB_ROOT);

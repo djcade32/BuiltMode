@@ -9,7 +9,12 @@ type NotificationType =
   | "accepted_friend_request"
   | "official_week_started"
   | "milestone_achieved"
-  | "weekly_plan_reminder";
+  | "weekly_plan_reminder"
+  | "crew_invite"
+  | "crew_invite_accepted"
+  | "crew_removed"
+  | "crew_deleted"
+  | "crew_ownership_transferred";
 
 type SendPushNotificationInput = {
   recipientUid: string;
@@ -114,13 +119,26 @@ async function disableInvalidTokens(uid: string, invalidTokens: string[]): Promi
   await batch.commit();
 }
 
+/** Adds a message to the user's notification inbox without sending a push notification. */
+export async function sendInboxNotification(input: {
+  recipientUid: string;
+  title: string;
+  body: string;
+  type: NotificationType;
+  data?: Record<string, string>;
+}): Promise<void> {
+  try {
+    await createNotificationLog({ ...input, data: input.data ?? {}, status: "inbox_only" });
+  } catch (error) { console.warn("Notification log failed", error); }
+}
+
 async function createNotificationLog(input: {
   recipientUid: string;
   title: string;
   body: string;
   type: NotificationType;
   data: Record<string, string>;
-  status: "sent" | "partial" | "failed" | "skipped_no_tokens";
+  status: "sent" | "partial" | "failed" | "skipped_no_tokens" | "inbox_only";
   logId?: string;
   successCount?: number;
   failureCount?: number;

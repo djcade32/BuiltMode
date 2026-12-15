@@ -1,6 +1,7 @@
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { REPORT_POST_REASONS, ReportPostReason } from "@/packages/shared/src/types/social";
+import { reportCrew } from "@/services/crew-service";
 import { reportFeedPost } from "@/services/social-service";
 import { useUserStore } from "@/stores/user-store";
 import { useEffect, useRef, useState } from "react";
@@ -15,9 +16,16 @@ const REASON_LABELS: Record<ReportPostReason, string> = {
   other: "Other",
 };
 
-type Props = { visible: boolean; feedItemId: string; authorUsername: string; onClose: () => void };
+/** Reports either a feed post or a crew, with the same reasons and layout. */
+type ReportTarget =
+  | { feedItemId: string; authorUsername: string; crewId?: undefined; crewName?: undefined }
+  | { crewId: string; crewName: string; feedItemId?: undefined; authorUsername?: undefined };
 
-export default function ReportPostModal({ visible, feedItemId, authorUsername, onClose }: Props) {
+type Props = ReportTarget & { visible: boolean; onClose: () => void };
+
+export default function ReportPostModal({ visible, onClose, ...target }: Props) {
+  const isCrew = target.crewId !== undefined;
+  const subject = isCrew ? "crew" : "post";
   const uid = useUserStore((state) => state.user?.uid);
   const [reason, setReason] = useState<ReportPostReason | null>(null);
   const [details, setDetails] = useState("");
@@ -47,7 +55,7 @@ export default function ReportPostModal({ visible, feedItemId, authorUsername, o
     if (!saved || !mounted.current || useUserStore.getState().user?.uid !== saved.uid) return;
     Alert.alert(
       saved.duplicate ? "Already Reported" : "Report Submitted",
-      saved.duplicate ? "You have already reported this post. Your original report is saved."
+      saved.duplicate ? `You have already reported this ${subject}. Your original report is saved.`
         : "Thank you for helping keep BuiltMode safe. Your report has been submitted for review.",
     );
   };
@@ -55,14 +63,16 @@ export default function ReportPostModal({ visible, feedItemId, authorUsername, o
   const submit = async () => {
     if (submitting.current || !uid || !reason) return;
     if (reason === "other" && !details.trim()) {
-      setError("Please describe why you are reporting this post.");
+      setError(`Please describe why you are reporting this ${subject}.`);
       return;
     }
     submitting.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
-      const result = await reportFeedPost({ feedItemId, reason, details: details.trim() });
+      const result = target.crewId !== undefined
+        ? await reportCrew({ crewId: target.crewId, reason, details: details.trim() })
+        : await reportFeedPost({ feedItemId: target.feedItemId, reason, details: details.trim() });
       if (!mounted.current || useUserStore.getState().user?.uid !== uid) return;
       receipt.current = { uid, duplicate: result.status === "already_reported" };
       resetForm();
@@ -83,9 +93,13 @@ export default function ReportPostModal({ visible, feedItemId, authorUsername, o
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} onDismiss={showReceipt}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView style={styles.card} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ThemedText style={styles.title}>Report Post</ThemedText>
-          <ThemedText style={styles.description}>Why are you reporting @{authorUsername}&apos;s post?</ThemedText>
-          <ThemedText style={styles.description}>Your identity will not be shared with the post author.</ThemedText>
+          <ThemedText style={styles.title}>{isCrew ? "Report Crew" : "Report Post"}</ThemedText>
+          <ThemedText style={styles.description}>
+            {isCrew ? `Why are you reporting ${target.crewName}?` : `Why are you reporting @${target.authorUsername}'s post?`}
+          </ThemedText>
+          <ThemedText style={styles.description}>
+            Your identity will not be shared with the {isCrew ? "crew owner" : "post author"}.
+          </ThemedText>
           <View style={styles.reasons}>
             {REPORT_POST_REASONS.map((value) => (
               <TouchableOpacity

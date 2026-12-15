@@ -1,12 +1,12 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { CURRENT_TERMS_VERSION } from "@builtmode/shared/schemas/legal";
-import { acceptCurrentTerms, hasAcceptedCurrentTerms } from "@/services/legal-service";
-import { useAuthStore } from "@/stores/auth-store";
-import { Colors, Typography } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
+import { Colors, Typography } from "@/constants/theme";
+import { acceptCurrentTerms, hasAcceptedCurrentTerms } from "@/services/legal-service";
+import { useAuthStore } from "@/stores/auth-store";
+import { CURRENT_TERMS_VERSION } from "@builtmode/shared/schemas/legal";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Image, ScrollView, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import TermsAgreement from "./TermsAgreement";
 
 type Props = { uid: string; children: ReactNode };
@@ -25,15 +25,20 @@ export default function TermsAcceptanceGate({ uid, children }: Props) {
   useEffect(() => {
     mounted.current = true;
     let active = true;
-    hasAcceptedCurrentTerms(uid).then((accepted) => {
-      if (active) setStatus(accepted ? "accepted" : "required");
-    }).catch(() => {
-      if (active) {
-        setMessage("We couldn’t check your agreement. Check your connection and try again.");
-        setStatus("error");
-      }
-    });
-    return () => { active = false; mounted.current = false; };
+    hasAcceptedCurrentTerms(uid)
+      .then((accepted) => {
+        if (active) setStatus(accepted ? "accepted" : "required");
+      })
+      .catch(() => {
+        if (active) {
+          setMessage("We couldn’t check your agreement. Check your connection and try again.");
+          setStatus("error");
+        }
+      });
+    return () => {
+      active = false;
+      mounted.current = false;
+    };
   }, [uid, attempt]);
 
   const accept = async () => {
@@ -56,9 +61,11 @@ export default function TermsAcceptanceGate({ uid, children }: Props) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    try { await useAuthStore.getState().signout(); }
-    catch { if (mounted.current) setMessage("Unable to sign out. Please try again."); }
-    finally {
+    try {
+      await useAuthStore.getState().signout();
+    } catch {
+      if (mounted.current) setMessage("Unable to sign out. Please try again.");
+    } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
     }
@@ -68,25 +75,52 @@ export default function TermsAcceptanceGate({ uid, children }: Props) {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ThemedText style={styles.brand}>BUILTMODE</ThemedText>
+        <Image source={require("@/assets/images/full_logo.png")} style={styles.logo} />
         <ThemedText style={styles.title}>Before you continue</ThemedText>
-        {status === "loading" ? <ActivityIndicator accessibilityLabel="Checking terms acceptance" color={Colors.accent.primary} /> : (
+        {status === "loading" ? (
+          <ActivityIndicator accessibilityLabel="Checking terms acceptance" color={Colors.accent.primary} />
+        ) : (
           <>
             {status === "required" ? (
               <>
-                <ThemedText style={styles.copy}>Please review and accept our Terms of Service to continue using BuiltMode.</ThemedText>
+                <ThemedText style={styles.copy}>
+                  Please review and accept our Terms of Service to continue using BuiltMode.
+                </ThemedText>
                 <TermsAgreement checked={checked} onChange={setChecked} disabled={busy} />
               </>
             ) : null}
-            {message ? <ThemedText accessibilityRole="alert" style={styles.error}>{message}</ThemedText> : null}
+            {message ? (
+              <ThemedText accessibilityRole="alert" style={styles.error}>
+                {message}
+              </ThemedText>
+            ) : null}
             {status === "required" ? (
-              <ThemedButton title="AGREE & CONTINUE" disabled={!checked || busy} isLoading={busy} onPress={accept} />
+              <ThemedButton
+                title="AGREE & CONTINUE"
+                disabled={!checked || busy}
+                isLoading={busy}
+                onPress={accept}
+              />
             ) : (
-              <ThemedButton title="TRY AGAIN" disabled={busy} onPress={() => { setStatus("loading"); setMessage(""); setAttempt((value) => value + 1); }} />
+              <ThemedButton
+                title="TRY AGAIN"
+                disabled={busy}
+                onPress={() => {
+                  setStatus("loading");
+                  setMessage("");
+                  setAttempt((value) => value + 1);
+                }}
+              />
             )}
           </>
         )}
-        <ThemedButton title="SIGN OUT" disabled={busy} onPress={signout} style={styles.signout} textStyle={{ color: Colors.text.secondary }} />
+        <ThemedButton
+          title="SIGN OUT"
+          disabled={busy}
+          onPress={signout}
+          style={styles.signout}
+          textStyle={{ color: Colors.text.secondary }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -99,4 +133,9 @@ const styles = StyleSheet.create({
   copy: { color: Colors.text.secondary, fontSize: 15, lineHeight: 23 },
   error: { color: Colors.error, fontSize: 14, lineHeight: 21 },
   signout: { backgroundColor: Colors.background.secondary, borderWidth: 1, borderColor: Colors.inputBorder },
+  logo: {
+    height: 20,
+    width: 120,
+    resizeMode: "contain",
+  },
 });

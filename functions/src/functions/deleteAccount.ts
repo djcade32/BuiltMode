@@ -4,6 +4,7 @@ import { logger } from "firebase-functions";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { auth, db } from "../lib/firebaseAdmin.js";
+import { removeUserFromAllCrews } from "../services/crewMembership.js";
 import { deleteWorkosUser, workosApiKey } from "../services/workosService.js";
 
 const PAGE_SIZE = 100;
@@ -141,6 +142,10 @@ export async function deleteAccountData(uid: string): Promise<void> {
     });
   });
 
+  // Leave crews while friendships still exist, passing ownership on, then drop
+  // invitations sent to this user. Invitations they sent belong to the crew and stay.
+  await removeUserFromAllCrews(uid);
+  await deleteMatching(db.collection("crewInvites").where("inviteeUid", "==", uid));
   await deleteMatching(db.collectionGroup("friends").where("uid", "==", uid));
   await deleteMatching(db.collectionGroup("blockedUsers").where("uid", "==", uid));
   for (const field of ["fromUid", "toUid"]) {
