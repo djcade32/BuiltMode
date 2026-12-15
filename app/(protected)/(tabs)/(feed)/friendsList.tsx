@@ -10,8 +10,8 @@ import { useCrewInvitations } from "@/hooks/crews/useCrewInvitations";
 import { useQuery } from "@/hooks/useQuery";
 import { confirmEndFriendship } from "@/lib/crews/confirmEndFriendship";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
-import { friendsIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
-import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { crewsIntroSteps, friendsIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
+import { hasSeenTour, TOUR_IDS } from "@/lib/tours/tourConfig";
 import {
   cancelFriendRequest,
   getIncomingFriendRequests,
@@ -83,6 +83,10 @@ const FriendsList = () => {
   const uid = user?.uid ?? "";
 
   useFirstVisitTour(TOUR_IDS.friendsIntro, friendsIntroSteps);
+  // One tour per visit: new users see Add Friends first and Crews the next time they open this
+  // screen. People who saw the Friends tour before Crews existed get Crews right away.
+  const [hadSeenFriendsTour] = useState(() => hasSeenTour(TOUR_IDS.friendsIntro));
+  useFirstVisitTour(TOUR_IDS.crewsIntro, crewsIntroSteps, { enabled: hadSeenFriendsTour });
 
   const [requestsSheetVisible, setRequestsSheetVisible] = useState(false);
   const [requestsSheetTab, setRequestsSheetTab] = useState<RequestTab>("incoming");
@@ -275,7 +279,7 @@ const FriendsList = () => {
         <View style={styles.tabSwitch} accessibilityRole="tablist">
           {(["friends", "crews"] as const).map((value) => {
             const isActive = screenTab === value;
-            return (
+            const button = (
               <TouchableOpacity
                 key={value}
                 activeOpacity={0.85}
@@ -297,6 +301,12 @@ const FriendsList = () => {
                 )}
               </TouchableOpacity>
             );
+            // The Crews tour spotlights this half of the switch.
+            return value === "crews" ? (
+              <TourTarget key={value} id={SOCIAL_TOUR_TARGETS.crewsSwitch} style={styles.crewsTourTarget}>
+                {button}
+              </TourTarget>
+            ) : button;
           })}
         </View>
 
@@ -388,6 +398,12 @@ export default FriendsList;
 const styles = StyleSheet.create({
   // Border radius here shapes the tour spotlight to match the wrapped button.
   tourTarget: {
+    borderRadius: Border.radius.md,
+  },
+
+  // Takes the button's half of the switch, so the button inside can fill it.
+  crewsTourTarget: {
+    flex: 1,
     borderRadius: Border.radius.md,
   },
 
