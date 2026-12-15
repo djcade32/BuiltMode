@@ -29,9 +29,7 @@ const PROGRESS_QUERY_KEYS = [
 
 /** Refetches what is on screen. `active` skips ranges the user viewed earlier. */
 const refreshProgress = (queryClient: QueryClient) =>
-  Promise.all(
-    PROGRESS_QUERY_KEYS.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" })),
-  );
+  Promise.all(PROGRESS_QUERY_KEYS.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" })));
 
 /** The Progress tab: whether the user is becoming more consistent and a better athlete. */
 const Progress = () => {
@@ -67,7 +65,14 @@ const Progress = () => {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.icon} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[Colors.accent.primary]}
+            tintColor={Colors.accent.primary}
+          />
+        }
       >
         <ProgressRangeSelector value={range} onChange={setRange} />
 

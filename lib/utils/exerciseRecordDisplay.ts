@@ -1,3 +1,4 @@
+import type { Workout } from "@/functions/src/types/workout";
 import { formatTimeInput } from "@/lib/utils/time";
 import { getExerciseId } from "@builtmode/shared";
 import type {
@@ -122,7 +123,7 @@ export type SessionSummaryPart = { value: string; label: string; labelFirst?: bo
 const formatAmount = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /** Volume is shortened from 10,000 up so the summary fits one line: 12600 -> "12.6k". */
-const formatVolume = (value: number) =>
+export const formatVolume = (value: number) =>
   value >= 10_000 ? `${formatAmount(Math.round(value / 100) / 10)}k` : formatAmount(Math.round(value));
 
 /** The set with the highest `primary` value; ties go to the higher `secondary` value. */
@@ -200,6 +201,43 @@ export function summarizeSession(
 }
 
 /** Tags for the records set in one workout, such as ["BEST SET PR"]. */
+/** One workout's volume for an exercise, for the volume chart. */
+export type VolumePoint = { sessionId: string; date: Date; value: number };
+
+/**
+ * The volume (weight × reps) of an exercise in each workout, oldest first, in the unit it
+ * was last logged in. Sets logged in the other unit are converted. Workouts where the
+ * exercise has no weight × reps volume are left out. `workouts` must be newest first, as
+ * the exercise history query returns them.
+ */
+export function getSessionVolumePoints(
+  workouts: Workout[],
+  exerciseId: string,
+): { unit: "lbs" | "kg"; points: VolumePoint[] } {
+  const instances = (workout: Workout) =>
+    workout.exercises.filter((exercise) => getExerciseId(exercise) === exerciseId && exercise.metricType === "weight_reps");
+  const dateOf = (workout: Workout) => {
+    const [year, month, day] = (workout.workoutLocalDate ?? "").split("-").map(Number);
+    return year ? new Date(year, month - 1, day) : new Date(workout.completedAt.seconds * 1000);
+  };
+
+  // Older exercises may carry other units, which are treated as lbs like the rest of the app does.
+  const weightUnit = (exercise?: Exercise) => (exercise?.units === "kg" ? "kg" : "lbs");
+  // The first match is the unit the exercise was last logged in.
+  const unit = weightUnit(workouts.map((workout) => instances(workout)[0]).find(Boolean));
+
+  const points = workouts.map((workout) => {
+    const value = instances(workout).reduce((total, exercise) => {
+      const toUnit = weightUnit(exercise) === unit ? 1 : unit === "kg" ? KG_PER_LB : 1 / KG_PER_LB;
+      const volume = exercise.sets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
+      return total + volume * toUnit;
+    }, 0);
+    return { sessionId: workout.sessionId, date: dateOf(workout), value: Math.round(value) };
+  });
+
+  return { unit, points: points.filter((point) => point.value > 0).reverse() };
+}
+
 export function getSessionRecordTags(sessionId: string, history: ExerciseRecordHistoryEntry[]): string[] {
   return RECORD_ORDER.filter((type) =>
     history.some((entry) => entry.sessionId === sessionId && entry.recordType === type),
