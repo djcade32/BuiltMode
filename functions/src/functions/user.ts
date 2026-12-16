@@ -2,6 +2,7 @@ import {
   CreateUserProfileRequest,
   CreateUserProfileResponse,
   updateBirthdayRequestSchema,
+  updateCrewRecapRequestSchema,
   updateWeeklyPlanReminderRequestSchema,
 } from "@builtmode/shared/schemas/user";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@builtmode/shared/types/firestore";
@@ -236,6 +237,24 @@ export async function handleUpdateWeeklyPlanReminder(
     const userRef = db.doc(`users/${uid}`);
     if (!(await tx.get(userRef)).exists) throw new HttpsError("not-found", "User profile not found.");
     tx.update(userRef, { weeklyPlanReminderEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { enabled };
+}
+
+export async function handleUpdateCrewRecap(
+  uid: string | undefined,
+  input: unknown,
+): Promise<{ enabled: boolean }> {
+  if (!uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  const parsed = updateCrewRecapRequestSchema.safeParse(input);
+  if (!parsed.success) throw new HttpsError("invalid-argument", "Invalid crew recap payload.");
+  const { enabled } = parsed.data;
+
+  await db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const userRef = db.doc(`users/${uid}`);
+    if (!(await tx.get(userRef)).exists) throw new HttpsError("not-found", "User profile not found.");
+    tx.update(userRef, { crewRecapEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
   });
   return { enabled };
 }

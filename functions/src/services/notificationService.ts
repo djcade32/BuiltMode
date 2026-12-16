@@ -14,7 +14,8 @@ type NotificationType =
   | "crew_invite_accepted"
   | "crew_removed"
   | "crew_deleted"
-  | "crew_ownership_transferred";
+  | "crew_ownership_transferred"
+  | "crew_weekly_recap";
 
 type SendPushNotificationInput = {
   recipientUid: string;

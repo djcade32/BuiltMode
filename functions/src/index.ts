@@ -38,6 +38,7 @@ import {
   handleFetchingUserHomeTimezone,
   handleStartDeloadWeek,
   handleUpdateBirthday,
+  handleUpdateCrewRecap,
   handleUpdateMetrics,
   handleUpdateWeeklyPlanReminder,
 } from "./functions/user.js";
@@ -370,6 +371,9 @@ export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions }
 export const updateWeeklyPlanReminder = onCall((request) =>
   handleUpdateWeeklyPlanReminder(request.auth?.uid, request.data));
 
+export const updateCrewRecap = onCall((request) =>
+  handleUpdateCrewRecap(request.auth?.uid, request.data));
+
 export const updateHomeTimezone = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
   const parsed = updateHomeTimezoneRequestSchema.safeParse(request.data);
@@ -402,6 +406,8 @@ export {
   updateCrew,
 } from "./functions/crew.js";
 export { expireCrewInvites } from "./scheduled/expireCrewInvites.js";
+export { processCrewRecaps } from "./scheduled/processCrewRecaps.js";
+export { buildCrewRecaps } from "./triggers/buildCrewRecaps.js";
 
 export { acceptTerms } from "./functions/legal.js";
 

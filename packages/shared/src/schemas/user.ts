@@ -149,6 +149,7 @@ export const updateMetricsRequestSchema = z.object({
 export const updateBirthdayRequestSchema = z.object({ birthday: birthdaySchema.nullable() });
 
 export const updateWeeklyPlanReminderRequestSchema = z.object({ enabled: z.boolean() });
+export const updateCrewRecapRequestSchema = z.object({ enabled: z.boolean() });
 
 export const updateHomeTimezoneRequestSchema = z.object({
   homeTimezone: homeTimezoneSchema,

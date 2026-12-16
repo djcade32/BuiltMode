@@ -39,6 +39,7 @@ export type UserDoc = {
   lastPlanReminderWeekId?: string;
   /** Sunday reminder to plan the week. Missing means on. */
   weeklyPlanReminderEnabled?: boolean;
+  crewRecapEnabled?: boolean;
 
   // Meta
   createdAt: Timestamp;

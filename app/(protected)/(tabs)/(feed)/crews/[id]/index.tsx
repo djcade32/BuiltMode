@@ -2,6 +2,7 @@ import ChooseCrewMemberSheet from "@/components/crews/ChooseCrewMemberSheet";
 import CrewAccountabilityCard from "@/components/crews/CrewAccountabilityCard";
 import { getCrewInitials } from "@/components/crews/CrewListRow";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
+import CrewRecapCard from "@/components/crews/CrewRecapCard";
 import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScreenHeader";
 import ReportPostModal from "@/components/feed/ReportPostModal";
 import { ThemedText } from "@/components/themed-text";
@@ -197,6 +198,7 @@ export default function CrewDetailsScreen() {
         </View>
 
         <CrewAccountabilityCard details={details} viewerUid={uid} />
+        {details.lastWeekRecap && <CrewRecapCard recap={details.lastWeekRecap} />}
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
