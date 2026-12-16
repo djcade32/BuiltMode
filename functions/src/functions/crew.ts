@@ -23,6 +23,8 @@ import {
   CrewInviteOptions,
   CrewMember,
   CrewMemberDetails,
+  CrewRecapDoc,
+  CrewWeeklyRecap,
   PendingCrewInvite,
   SharedCrew,
 } from "@builtmode/shared/types/crew";
@@ -36,7 +38,9 @@ import {
   readPendingInvites,
   writeCrewDeletion,
 } from "../services/crewMembership.js";
+import { summarizeRecap } from "../services/crewRecap.js";
 import { sendInboxNotification, sendPushNotificationToUser } from "../services/notificationService.js";
+import { subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -466,6 +470,33 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date): Pro
   };
 }
 
+const RECAP_SHOWN_DAYS = 7;
+
+/** Last week's recap for the crew screen, or null when none was built in the past 7 days. */
+async function getLastWeekRecap(crew: Crew, now: Date): Promise<CrewWeeklyRecap | null> {
+  const snapshot = await crewRef(crew.crewId).collection("recaps").orderBy("weekId", "desc").limit(2).get();
+  const [latest, previous] = snapshot.docs.map((doc) => doc.data() as CrewRecapDoc);
+  if (!latest || now.getTime() - latest.builtAt.toMillis() > RECAP_SHOWN_DAYS * DAY_MS) return null;
+
+  // Only people still in the crew are shown, so someone who left or unfriended isn't.
+  const isCurrentMember = (member: { uid: string }) => crew.memberUids.includes(member.uid);
+  const memberWeeks = latest.members.filter(isCurrentMember);
+  if (memberWeeks.length === 0) return null;
+  const members = await Promise.all(memberWeeks.map(async (member) =>
+    ({ ...member, displayName: (await getProfile(member.uid)).displayName })));
+  // Rule: the owner first, then alphabetical. Never sorted by progress.
+  members.sort((a, b) =>
+    Number(b.uid === crew.ownerUid) - Number(a.uid === crew.ownerUid) || a.displayName.localeCompare(b.displayName));
+
+  const isWeekBefore = previous?.weekId === subtractWeeks(latest.weekId, 1);
+  return {
+    weekId: latest.weekId,
+    members,
+    summary: summarizeRecap(memberWeeks),
+    previousSummary: isWeekBefore ? summarizeRecap(previous.members.filter(isCurrentMember)) : null,
+  };
+}
+
 export async function handleGetCrewDetails(callerUid: string | undefined, input: unknown): Promise<CrewDetails> {
   const uid = requireUid(callerUid);
   const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
@@ -518,6 +549,7 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     },
     pendingInviteCount: openInvites.length,
     pendingInvites,
+    lastWeekRecap: await getLastWeekRecap(crew, now),
   };
 }
 
