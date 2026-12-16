@@ -55,6 +55,7 @@ export type User = {
   // Preferences
   /** Sunday reminder to plan the week. Missing means on. */
   weeklyPlanReminderEnabled?: boolean;
+  crewRecapEnabled?: boolean;
 
   // Meta
   createdAt: firestoreTimestamp;

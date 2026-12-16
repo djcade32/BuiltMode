@@ -8,6 +8,7 @@ import NotificationSetting from "@/components/settings/NotificationSetting";
 import SettingsRow from "@/components/settings/SettingsRow";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
 import WeeklyPlanReminderSetting from "@/components/settings/WeeklyPlanReminderSetting";
+import CrewRecapSetting from "@/components/settings/CrewRecapSetting";
 import ChangeBirthdayModal from "@/components/settings/ChangeBirthdayModal";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
 import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
@@ -544,6 +545,8 @@ const Settings = () => {
             <NotificationSetting key={uid} uid={uid} />
             <View style={styles.separator} />
             <WeeklyPlanReminderSetting key={`weekly-plan-${uid}`} uid={uid} />
+            <View style={styles.separator} />
+            <CrewRecapSetting key={`crew-recap-${uid}`} uid={uid} />
             <View style={styles.separator} />
             {isHealthExportPlatform() ? (
               <>

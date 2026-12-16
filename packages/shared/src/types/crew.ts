@@ -89,6 +89,47 @@ export type CrewDetails = {
   pendingInviteCount: number;
   /** Names are for the owner only; everyone else gets null and sees the count. */
   pendingInvites: PendingCrewInvite[] | null;
+  /** The most recent recap from the past 7 days, or null. */
+  lastWeekRecap: CrewWeeklyRecap | null;
+};
+
+/** One member's finished week, as stored in a recap. Names are looked up when the recap is read. */
+export type CrewRecapMemberWeek = {
+  uid: string;
+  weeklyTargetDays: number;
+  activeDays: number;
+  metTarget: boolean;
+  isDeloadWeek: boolean;
+  /** No official week yet, so the member is getting started and isn't counted. */
+  isPracticeWeek: boolean;
+  streakWeeks: number;
+};
+
+/** crews/{crewId}/recaps/{weekId}. Written once by Cloud Functions after every member's week has closed. */
+export type CrewRecapDoc = {
+  crewId: string;
+  /** The Monday the week started, the same week ID each member's week uses. */
+  weekId: string;
+  members: CrewRecapMemberWeek[];
+  builtAt: firestoreTimestamp;
+};
+
+export type CrewRecapMember = CrewRecapMemberWeek & { displayName: string };
+
+export type CrewRecapSummary = {
+  /** Members in an official, non-deload week. Only they count toward "met target". */
+  membersCounted: number;
+  membersMetTarget: number;
+};
+
+/** Last week's recap as the crew screen shows it. */
+export type CrewWeeklyRecap = {
+  weekId: string;
+  /** The owner first, then everyone else alphabetically. Never sorted by progress. */
+  members: CrewRecapMember[];
+  summary: CrewRecapSummary;
+  /** The week before, for "up from" or "down from". Null when there is no earlier recap. */
+  previousSummary: CrewRecapSummary | null;
 };
 
 export type CrewInviteOptions = {

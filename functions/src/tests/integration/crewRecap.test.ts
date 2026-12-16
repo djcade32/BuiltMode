@@ -1,0 +1,189 @@
+/// <reference types="jest" />
+import type { CrewRecapDoc } from "@builtmode/shared/types/crew";
+import { Timestamp } from "firebase-admin/firestore";
+import { handleGetCrewDetails } from "../../functions/crew.js";
+import { db } from "../../lib/firebaseAdmin.js";
+import { processDueCrewRecaps } from "../../scheduled/processCrewRecaps.js";
+import { buildCrewRecap, getRecapNotificationBody, getRecapSendAfter } from "../../services/crewRecap.js";
+import { sendPushNotificationToUser } from "../../services/notificationService.js";
+import { buildRecapsForClosedWeek } from "../../triggers/buildCrewRecaps.js";
+import { clearFirestore } from "../utils/clearEmulators.js";
+
+jest.mock("../../services/notificationService.js", () => ({
+  sendPushNotificationToUser: jest.fn(),
+  sendInboxNotification: jest.fn(),
+}));
+if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.GCLOUD_PROJECT?.startsWith("demo-")) throw new Error("Emulator required");
+
+const at = (iso: string) => Timestamp.fromDate(new Date(iso));
+const send = jest.mocked(sendPushNotificationToUser);
+const CREW = "iron-crew";
+const WEEK = "2026-12-07";
+// Dante, Norman and Andre's weeks close at Monday 4 AM in their own home timezones.
+const PEOPLE = {
+  dante: { homeTimezone: "Europe/London", weekEndAt: at("2026-12-14T04:00:00Z") },
+  norman: { homeTimezone: "America/New_York", weekEndAt: at("2026-12-14T09:00:00Z") },
+  andre: { homeTimezone: "America/Los_Angeles", weekEndAt: at("2026-12-14T12:00:00Z") },
+};
+type Person = keyof typeof PEOPLE;
+const JOINED = at("2026-11-01T00:00:00Z");
+
+async function addPerson(uid: Person, displayName: string) {
+  await db.doc(`users/${uid}`).set({ uid, homeTimezone: PEOPLE[uid].homeTimezone });
+  await db.doc(`publicProfiles/${uid}`).set({ uid, displayName, username: uid, avatarUrl: null });
+}
+
+/** A member's week, still open until `finalizedAt` is set. */
+async function setWeek(uid: Person, week: Record<string, unknown> = {}, weekId = WEEK) {
+  await db.doc(`userWeekAggregates/${uid}_${weekId}`).set({
+    uid, weekId, isOfficialWeek: true, weeklyTargetDays: 4, activeDaysThisWeek: 4, metTargetThisWeek: true,
+    isDeloadWeek: false, streakWeeks: 3, weekEndAt: PEOPLE[uid].weekEndAt, finalizedAt: null, ...week,
+  });
+}
+const closeWeek = (uid: Person, weekId = WEEK) =>
+  db.doc(`userWeekAggregates/${uid}_${weekId}`).update({ finalizedAt: PEOPLE[uid].weekEndAt });
+
+const getRecap = async (weekId = WEEK) => (await db.doc(`crews/${CREW}/recaps/${weekId}`).get()).data() as CrewRecapDoc | undefined;
+const deliveries = async () => Object.fromEntries((await db.collection("crewRecapDeliveries").get()).docs
+  .map((doc) => [doc.get("uid"), doc.get("sendAfter").toDate().toISOString()]));
+
+beforeEach(async () => {
+  await clearFirestore();
+  send.mockReset().mockResolvedValue({ status: "sent", completedTokens: [], retryable: false, successCount: 1, failureCount: 0 });
+  await addPerson("norman", "Norman Cade");
+  await addPerson("dante", "Dante");
+  await addPerson("andre", "Andre");
+  await db.doc(`crews/${CREW}`).set({
+    crewId: CREW, name: "The Iron Crew", description: null, ownerUid: "norman",
+    memberUids: ["norman", "dante", "andre"], memberCount: 3,
+    members: {
+      norman: { role: "owner", joinedAt: JOINED },
+      dante: { role: "member", joinedAt: JOINED },
+      andre: { role: "member", joinedAt: JOINED },
+    },
+  });
+  for (const uid of Object.keys(PEOPLE) as Person[]) await setWeek(uid);
+});
+
+afterAll(async () => {
+  await clearFirestore();
+  await db.terminate();
+});
+
+describe("getRecapSendAfter", () => {
+  test.each([
+    ["sends now during the day", "Europe/London", "2026-12-14T13:00:00Z", "2026-12-14T13:00:00.000Z"],
+    ["waits for 9 AM in the morning", "America/Los_Angeles", "2026-12-14T13:00:00Z", "2026-12-14T17:00:00.000Z"],
+    ["waits for the next morning at night", "America/New_York", "2026-12-15T03:00:00Z", "2026-12-15T14:00:00.000Z"],
+    ["handles a 45-minute offset", "Asia/Kathmandu", "2026-12-14T00:00:00Z", "2026-12-14T03:15:00.000Z"],
+  ])("%s", (_, homeTimezone, now, expected) => {
+    expect(getRecapSendAfter(new Date(now), homeTimezone).toISOString()).toBe(expected);
+  });
+});
+
+test("waits for the last member's week, then notifies everyone at 9 AM or later in their home timezone", async () => {
+  await closeWeek("dante");
+  await buildRecapsForClosedWeek("dante", WEEK, at("2026-12-14T05:00:00Z"));
+  await closeWeek("norman");
+  await buildRecapsForClosedWeek("norman", WEEK, at("2026-12-14T10:00:00Z"));
+  expect(await getRecap()).toBeUndefined();
+  // The first wait set a deadline 30 hours later.
+  expect((await db.doc(`crewRecapJobs/${CREW}_${WEEK}`).get()).get("deadlineAt")).toEqual(at("2026-12-15T11:00:00Z"));
+
+  await closeWeek("andre");
+  await buildRecapsForClosedWeek("andre", WEEK, at("2026-12-14T13:00:00Z"));
+  expect((await getRecap())?.members.map((member) => member.uid)).toEqual(["norman", "dante", "andre"]);
+  expect((await db.doc(`crewRecapJobs/${CREW}_${WEEK}`).get()).exists).toBe(false);
+  expect(await deliveries()).toEqual({
+    dante: "2026-12-14T13:00:00.000Z", // 1 PM in London
+    norman: "2026-12-14T14:00:00.000Z", // 8 AM in New York, so 9 AM
+    andre: "2026-12-14T17:00:00.000Z", // 5 AM in Los Angeles, so 9 AM
+  });
+
+  // A second build never replaces the first.
+  expect(await buildCrewRecap(CREW, WEEK, at("2026-12-14T14:00:00Z"))).toBe("already_built");
+});
+
+test("records deload, practice and late joiners the same way as the crew's weekly card", async () => {
+  await setWeek("dante", { isDeloadWeek: true, metTargetThisWeek: false, finalizedAt: at("2026-12-14T05:00:00Z") });
+  await db.doc(`userWeekAggregates/andre_${WEEK}`).delete(); // No official week yet.
+  await db.doc(`crews/${CREW}`).update({ "members.newcomer": { role: "member", joinedAt: at("2026-12-15T00:00:00Z") },
+    memberUids: ["norman", "dante", "andre", "newcomer"] });
+  await closeWeek("norman");
+
+  expect(await buildCrewRecap(CREW, WEEK, at("2026-12-14T13:00:00Z"))).toBe("built");
+  const members = (await getRecap())?.members;
+  expect(members?.map((member) => member.uid)).toEqual(["norman", "dante", "andre"]);
+  expect(members?.find((member) => member.uid === "dante")).toMatchObject({ isDeloadWeek: true });
+  expect(members?.find((member) => member.uid === "andre")).toMatchObject({ isPracticeWeek: true });
+  // Only Norman was counted, and a recap with one counted member still notifies the crew.
+  expect(Object.keys(await deliveries()).sort()).toEqual(["andre", "dante", "norman"]);
+});
+
+test("builds without waiting once the deadline passes", async () => {
+  await closeWeek("dante");
+  await closeWeek("norman");
+  await buildRecapsForClosedWeek("norman", WEEK, at("2026-12-14T10:00:00Z"));
+
+  await processDueCrewRecaps(at("2026-12-15T15:45:00Z"));
+  expect(await getRecap()).toBeUndefined();
+  await processDueCrewRecaps(at("2026-12-15T16:00:00Z"));
+  expect((await getRecap())?.members).toHaveLength(3);
+});
+
+test("sends each notification once, when due, and skips people who left or turned it off", async () => {
+  for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+  await setWeek("andre", { metTargetThisWeek: false, activeDaysThisWeek: 2, finalizedAt: PEOPLE.andre.weekEndAt });
+  await buildCrewRecap(CREW, WEEK, at("2026-12-14T13:00:00Z"));
+  await db.doc("users/norman").update({ crewRecapEnabled: false });
+
+  await processDueCrewRecaps(at("2026-12-14T13:00:00Z"));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({
+    recipientUid: "dante", title: "The Iron Crew", body: "Last week, 2 of 3 members met their target.",
+    type: "crew_weekly_recap", data: { crewId: CREW, weekId: WEEK },
+  }));
+
+  // Andre leaves before his 9 AM notification.
+  await db.doc(`crews/${CREW}`).update({ memberUids: ["norman", "dante"] });
+  await processDueCrewRecaps(at("2026-12-14T18:00:00Z"));
+  await processDueCrewRecaps(at("2026-12-14T19:00:00Z"));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await deliveries()).toEqual({});
+});
+
+test("crew details show last week's recap with names, current members only, and the week before", async () => {
+  for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+  const previousWeek = "2026-11-30";
+  await db.doc(`crews/${CREW}/recaps/${previousWeek}`).set({
+    crewId: CREW, weekId: previousWeek, builtAt: Timestamp.now(),
+    members: ["norman", "dante", "andre"].map((uid) => ({
+      uid, weeklyTargetDays: 4, activeDays: 1, metTarget: uid === "norman", isDeloadWeek: false, isPracticeWeek: false, streakWeeks: 0,
+    })),
+  });
+  await buildCrewRecap(CREW, WEEK, Timestamp.now());
+  // Andre has since left, so he isn't shown or counted.
+  await db.doc(`crews/${CREW}`).update({ memberUids: ["norman", "dante"] });
+
+  const { lastWeekRecap } = await handleGetCrewDetails("dante", { crewId: CREW });
+  expect(lastWeekRecap).toMatchObject({
+    weekId: WEEK,
+    summary: { membersCounted: 2, membersMetTarget: 2 },
+    previousSummary: { membersCounted: 2, membersMetTarget: 1 },
+  });
+  expect(lastWeekRecap?.members.map((member) => member.displayName)).toEqual(["Norman Cade", "Dante"]);
+});
+
+test("crew details hide a recap more than 7 days old", async () => {
+  for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+  await buildCrewRecap(CREW, WEEK, Timestamp.fromMillis(Date.now() - 8 * 24 * 60 * 60 * 1000));
+  expect((await handleGetCrewDetails("dante", { crewId: CREW })).lastWeekRecap).toBeNull();
+});
+
+test.each([
+  [{ membersCounted: 6, membersMetTarget: 4 }, "Last week, 4 of 6 members met their target."],
+  [{ membersCounted: 3, membersMetTarget: 3 }, "Last week, all 3 members met their target."],
+  [{ membersCounted: 1, membersMetTarget: 0 }, "Last week, 0 of 1 member met their target."],
+])("notification text for %o", (summary, body) => {
+  expect(getRecapNotificationBody(summary)).toBe(body);
+});

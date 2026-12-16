@@ -16,6 +16,7 @@ const ICONS: Record<string, string> = {
   crew_ownership_transferred: "crown",
   crew_removed: "user-minus",
   crew_deleted: "users-slash",
+  crew_weekly_recap: "calendar-check",
 };
 
 type Props = {
