@@ -50,6 +50,10 @@
 	<string>group.com.djcade32.BuiltMode</string>
 	<key>ExpoWidgets_EnablePushNotifications</key>
 	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>instagram-stories</string>
+	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>LSRequiresIPhoneOS</key>
