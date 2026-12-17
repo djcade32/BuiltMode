@@ -1,6 +1,5 @@
 import CrewFeedChips from "@/components/crews/CrewFeedChips";
-import MilestoneFeedItem from "@/components/feed/feedItems/MilestoneFeedItem";
-import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutCompleteFeedItem";
+import FeedItemView from "@/components/feed/FeedItemView";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useMyCrews } from "@/hooks/crews/useMyCrews";
@@ -188,21 +187,6 @@ export default function Feed() {
 
   usePublicProfiles(feedActorUids);
 
-  const renderFeedItem = (item: FeedItem) => {
-    switch (item.type) {
-      case "workout_completed":
-        return <WorkoutCompleteFeedItem feedItem={item} />;
-
-      case "mode_score_milestone":
-      case "activity_days_milestone":
-      case "week_streak_milestone":
-        return <MilestoneFeedItem feedItem={item} />;
-
-      default:
-        return null;
-    }
-  };
-
   const animatePullDistance = useCallback(
     (toValue: number) => {
       Animated.spring(pullDistance, {
@@ -364,7 +348,7 @@ export default function Feed() {
                 ref={listRef}
                 data={feedItems}
                 keyExtractor={(item) => item.feedItemId}
-                renderItem={({ item }) => renderFeedItem(item)}
+                renderItem={({ item }) => <FeedItemView item={item} />}
                 contentContainerStyle={[
                   styles.feedList,
                   { paddingTop: styles.feedList.paddingVertical + chipsHeight },
