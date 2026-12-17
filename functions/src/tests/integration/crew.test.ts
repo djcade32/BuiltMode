@@ -212,6 +212,23 @@ describe("crew functions", () => {
       expect((await getInvite(crewId, dante))?.status).toBe("cancelled");
     });
 
+    // The app's Firebase client sends a missing newOwnerUid as null.
+    it("lets a member leave when the app sends newOwnerUid as null", async () => {
+      const crewId = await createFullCrew();
+      await handleLeaveCrew(dante, { crewId, newOwnerUid: null });
+      expect((await getCrew(crewId))?.memberUids).toEqual([norman, marcus]);
+    });
+
+    it("lets the last member leave, and still asks an owner with members to choose, when newOwnerUid is null", async () => {
+      const crewId = await createFullCrew();
+      await expect(handleLeaveCrew(norman, { crewId, newOwnerUid: null }))
+        .rejects.toMatchObject({ code: "invalid-argument" });
+
+      const { crewId: soloCrewId } = await handleCreateCrew(norman, { name: "Solo", inviteeUids: [dante] });
+      await handleLeaveCrew(norman, { crewId: soloCrewId, newOwnerUid: null });
+      expect(await getCrew(soloCrewId)).toBeUndefined();
+    });
+
     it("lets the owner remove a member but not themselves", async () => {
       const crewId = await createFullCrew();
       await handleRemoveCrewMember(norman, { crewId, memberUid: dante });

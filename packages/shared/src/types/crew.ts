@@ -32,6 +32,16 @@ export type Crew = {
   updatedAt: firestoreTimestamp;
 };
 
+/** crewNudges/{nudgerUid}_{memberUid}_{weekId}: one nudge per person per member per week. */
+export type CrewNudge = {
+  nudgerUid: string;
+  memberUid: string;
+  /** The member's week, in their own home timezone. */
+  weekId: string;
+  crewId: string;
+  createdAt: firestoreTimestamp;
+};
+
 export type CrewInviteStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
 
 /** crewInvites/{crewId}_{inviteeUid}. One document per person per crew. */
@@ -61,6 +71,10 @@ export type CrewMemberDetails = {
   isDeloadWeek: boolean;
   isPracticeWeek: boolean;
   workoutsThisWeek: number;
+  /** Whether the viewer can nudge this member right now. Always false on the viewer's own row. */
+  canNudge: boolean;
+  /** Whether the viewer already nudged this member during the member's current week. */
+  nudgedByMe: boolean;
 };
 
 export type PendingCrewInvite = {

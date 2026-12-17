@@ -20,6 +20,7 @@ import {
   getCrewDetails,
   getCrewErrorMessage,
   leaveCrew,
+  nudgeCrewMember,
   removeCrewMember,
   transferCrewOwnership,
 } from "@/services/crew-service";
@@ -94,6 +95,12 @@ export default function CrewDetailsScreen() {
     mutationFn: (memberUid: string) => removeCrewMember({ crewId, memberUid }),
     onSuccess: refreshAfterChange,
     onError: showError("Couldn't remove member"),
+  });
+  const nudge = useMutation({
+    mutationFn: (memberUid: string) => nudgeCrewMember({ crewId, memberUid }),
+    // Refresh either way: a failed nudge usually means the member's week changed.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: crewQueryKeys.details(crewId) }),
+    onError: showError("Couldn't send nudge"),
   });
   const cancelInvite = useMutation({
     mutationFn: (inviteeUid: string) => cancelCrewInvite({ crewId, inviteeUid }),
@@ -196,6 +203,8 @@ export default function CrewDetailsScreen() {
                 member={member}
                 onPress={() => openProfile(member.uid)}
                 onRemove={isOwner && member.uid !== uid ? () => confirmRemove(member) : undefined}
+                onNudge={() => nudge.mutate(member.uid)}
+                isNudging={nudge.isPending && nudge.variables === member.uid}
               />
             ))}
           </View>

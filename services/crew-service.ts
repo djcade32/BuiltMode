@@ -7,6 +7,7 @@ import type {
   GetSharedCrewsRequest,
   InviteToCrewRequest,
   LeaveCrewRequest,
+  NudgeCrewMemberRequest,
   RemoveCrewMemberRequest,
   ReportCrewRequest,
   RespondToCrewInviteRequest,
@@ -95,11 +96,15 @@ export const cancelCrewInvite = (request: CancelCrewInviteRequest) =>
 export const respondToCrewInvite = (request: RespondToCrewInviteRequest) =>
   callCrewFunction<RespondToCrewInviteRequest, { status: "joined" | "declined" }>("respondToCrewInvite", request);
 
-export const leaveCrew = (request: LeaveCrewRequest) =>
-  callCrewFunction<LeaveCrewRequest, boolean>("leaveCrew", request);
+/** Leaves a crew. Owners leaving a crew with other members name who takes over. */
+export const leaveCrew = ({ crewId, newOwnerUid }: LeaveCrewRequest) =>
+  callCrewFunction<LeaveCrewRequest, boolean>("leaveCrew", newOwnerUid ? { crewId, newOwnerUid } : { crewId });
 
 export const removeCrewMember = (request: RemoveCrewMemberRequest) =>
   callCrewFunction<RemoveCrewMemberRequest, boolean>("removeCrewMember", request);
+
+export const nudgeCrewMember = (request: NudgeCrewMemberRequest) =>
+  callCrewFunction<NudgeCrewMemberRequest, void>("nudgeCrewMember", request);
 
 export const transferCrewOwnership = (request: TransferCrewOwnershipRequest) =>
   callCrewFunction<TransferCrewOwnershipRequest, boolean>("transferCrewOwnership", request);
