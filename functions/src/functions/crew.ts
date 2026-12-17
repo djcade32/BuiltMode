@@ -452,20 +452,11 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date, view
   const user = userSnapshot.data();
 
   let week: FirebaseFirestore.DocumentData | undefined;
-  let workoutsThisWeek = 0;
   let nudgedByMe = false;
   if (typeof user?.homeTimezone === "string") {
     const weekId = handleGetWeekId(now, user.homeTimezone);
     week = (await db.doc(`userWeekAggregates/${uid}_${weekId}`).get()).data();
     if (uid !== viewerUid) nudgedByMe = (await nudgeRef(viewerUid, uid, weekId).get()).exists;
-    if (week?.weekStartAt && week?.weekEndAt) {
-      const count = await db.collection("workouts")
-        .where("uid", "==", uid)
-        .where("completedAt", ">=", week.weekStartAt)
-        .where("completedAt", "<", week.weekEndAt)
-        .count().get();
-      workoutsThisWeek = count.data().count;
-    }
   }
 
   return {
@@ -478,7 +469,6 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date, view
     metTarget: week?.metTargetThisWeek ?? false,
     isDeloadWeek: week?.isDeloadWeek ?? false,
     isPracticeWeek: !week?.isOfficialWeek,
-    workoutsThisWeek,
     canNudge: uid !== viewerUid && !nudgedByMe && isNudgeableWeek(week),
     nudgedByMe,
   };
@@ -558,8 +548,8 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     summary: {
       membersCounted: counted.length,
       membersMetTarget: counted.filter((member) => member.metTarget).length,
-      activeDays: members.reduce((total, member) => total + member.activeDays, 0),
-      workouts: members.reduce((total, member) => total + member.workoutsThisWeek, 0),
+      streakWeeks: crew.streak?.currentWeeks ?? 0,
+      bestStreakWeeks: crew.streak?.bestWeeks ?? 0,
     },
     pendingInviteCount: openInvites.length,
     pendingInvites,

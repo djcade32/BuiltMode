@@ -3,12 +3,14 @@ import type {
   CrewRecapDoc,
   CrewRecapMemberWeek,
   CrewRecapSummary,
+  CrewStreak,
 } from "@builtmode/shared/types/crew";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import { DocumentData, Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
+import { subtractWeeks } from "../utils/time.js";
 import { isAccountDeleting } from "./accountDeletionGuard.js";
 
 dayjs.extend(utc);
@@ -50,6 +52,21 @@ export function summarizeRecap(members: CrewRecapMemberWeek[]): CrewRecapSummary
     membersCounted: counted.length,
     membersMetTarget: counted.filter((member) => member.metTarget).length,
   };
+}
+
+/**
+ * The crew streak after a finished week. Every counted member meeting their target
+ * adds a week; a week with nobody counted pauses it; anything else ends it.
+ * Only a streak that reached the week before carries on.
+ */
+export function getNextCrewStreak(previous: CrewStreak | undefined, weekId: string, summary: CrewRecapSummary): CrewStreak {
+  // A week can only be applied once, and never before a later one.
+  if (previous && previous.lastWeekId >= weekId) return previous;
+  const carried = previous?.lastWeekId === subtractWeeks(weekId, 1) ? previous.currentWeeks : 0;
+  const bestWeeks = previous?.bestWeeks ?? 0;
+  if (summary.membersCounted === 0) return { currentWeeks: carried, bestWeeks, lastWeekId: weekId };
+  const currentWeeks = summary.membersMetTarget === summary.membersCounted ? carried + 1 : 0;
+  return { currentWeeks, bestWeeks: Math.max(bestWeeks, currentWeeks), lastWeekId: weekId };
 }
 
 /** The week after `weekId` starts, at midnight UTC. Used when a member has no record for the week. */
@@ -125,6 +142,7 @@ export async function buildCrewRecap(
 
     const recap: CrewRecapDoc = { crewId, weekId, members, builtAt: now };
     tx.set(recapRef(crewId, weekId), recap);
+    tx.update(db.doc(`crews/${crewId}`), { streak: getNextCrewStreak(crew.streak, weekId, summarizeRecap(members)) });
     if (jobSnap.exists) tx.delete(jobRef);
     for (const { uid, sendAfter } of recipients) {
       const delivery: CrewRecapDelivery = { crewId, weekId, uid, sendAfter };

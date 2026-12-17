@@ -17,7 +17,9 @@ export function getNotCountedNote(members: CrewDetails["members"], viewerUid: st
   return `${getFirstName(member.displayName)} is ${reason} and isn't counted.`;
 }
 
-/** The crew's week at a glance: how many members met their target, plus active days and workouts. */
+const formatWeeks = (weeks: number) => `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+
+/** The crew's week at a glance: how many members met their target, plus the crew streak. */
 export default function CrewAccountabilityCard({ details, viewerUid }: Props) {
   const { summary, members } = details;
   const note = getNotCountedNote(members, viewerUid);
@@ -52,14 +54,20 @@ export default function CrewAccountabilityCard({ details, viewerUid }: Props) {
       {note && <ThemedText style={styles.note}>{note}</ThemedText>}
 
       <View style={styles.stats}>
-        <View style={styles.stat}>
-          <ThemedText style={styles.statNumber}>{summary.activeDays}</ThemedText>
-          <ThemedText style={styles.caption}>Crew active days</ThemedText>
+        <View style={styles.stat} accessible accessibilityLabel={`Crew streak, ${formatWeeks(summary.streakWeeks)}`}>
+          <ThemedText style={styles.label}>CREW STREAK</ThemedText>
+          <View style={styles.streakRow}>
+            <ThemedText style={[styles.statNumber, styles.currentStreak]}>{summary.streakWeeks}</ThemedText>
+            <ThemedText style={styles.weeks}>{summary.streakWeeks === 1 ? "week" : "weeks"}</ThemedText>
+          </View>
         </View>
         <View style={styles.divider} />
-        <View style={styles.stat}>
-          <ThemedText style={styles.statNumber}>{summary.workouts}</ThemedText>
-          <ThemedText style={styles.caption}>Workouts this week</ThemedText>
+        <View style={styles.stat} accessible accessibilityLabel={`Best streak, ${formatWeeks(summary.bestStreakWeeks)}`}>
+          <ThemedText style={styles.label}>BEST STREAK</ThemedText>
+          <View style={styles.streakRow}>
+            <ThemedText style={styles.statNumber}>{summary.bestStreakWeeks}</ThemedText>
+            <ThemedText style={styles.weeks}>{summary.bestStreakWeeks === 1 ? "week" : "weeks"}</ThemedText>
+          </View>
         </View>
       </View>
     </View>
@@ -90,7 +98,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.cardBorder,
   },
-  stat: { flex: 1, gap: 2 },
-  statNumber: { fontSize: 22, fontFamily: Typography.family.secondary.bold },
+  stat: { flex: 1, gap: 4 },
+  streakRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  statNumber: { fontSize: 26, fontFamily: Typography.family.secondary.bold },
+  currentStreak: { color: Colors.accent.primary },
+  weeks: { fontSize: 15, color: Colors.text.secondary },
   divider: { width: 1, alignSelf: "stretch", backgroundColor: Colors.cardBorder, marginHorizontal: 16 },
 });
