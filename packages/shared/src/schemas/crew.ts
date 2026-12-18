@@ -49,10 +49,16 @@ export const respondToCrewInviteRequestSchema = z.object({
 
 export const leaveCrewRequestSchema = z.object({
   crewId: crewIdSchema,
-  newOwnerUid: uidSchema.optional(),
+  // The Firebase client sends a missing value as null, so accept both.
+  newOwnerUid: uidSchema.nullish().transform((uid) => uid ?? undefined),
 }).strict();
 
 export const removeCrewMemberRequestSchema = z.object({
+  crewId: crewIdSchema,
+  memberUid: uidSchema,
+}).strict();
+
+export const nudgeCrewMemberRequestSchema = z.object({
   crewId: crewIdSchema,
   memberUid: uidSchema,
 }).strict();
@@ -85,6 +91,7 @@ export type CancelCrewInviteRequest = z.input<typeof cancelCrewInviteRequestSche
 export type RespondToCrewInviteRequest = z.input<typeof respondToCrewInviteRequestSchema>;
 export type LeaveCrewRequest = z.input<typeof leaveCrewRequestSchema>;
 export type RemoveCrewMemberRequest = z.input<typeof removeCrewMemberRequestSchema>;
+export type NudgeCrewMemberRequest = z.input<typeof nudgeCrewMemberRequestSchema>;
 export type TransferCrewOwnershipRequest = z.input<typeof transferCrewOwnershipRequestSchema>;
 export type GetCrewInviteOptionsRequest = z.input<typeof getCrewInviteOptionsRequestSchema>;
 export type GetSharedCrewsRequest = z.input<typeof getSharedCrewsRequestSchema>;

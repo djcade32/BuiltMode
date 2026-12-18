@@ -4,7 +4,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { handleGetCrewDetails } from "../../functions/crew.js";
 import { db } from "../../lib/firebaseAdmin.js";
 import { processDueCrewRecaps } from "../../scheduled/processCrewRecaps.js";
-import { buildCrewRecap, getRecapNotificationBody, getRecapSendAfter } from "../../services/crewRecap.js";
+import { buildCrewRecap, getNextCrewStreak, getRecapNotificationBody, getRecapSendAfter } from "../../services/crewRecap.js";
 import { sendPushNotificationToUser } from "../../services/notificationService.js";
 import { buildRecapsForClosedWeek } from "../../triggers/buildCrewRecaps.js";
 import { clearFirestore } from "../utils/clearEmulators.js";
@@ -186,4 +186,37 @@ test.each([
   [{ membersCounted: 1, membersMetTarget: 0 }, "Last week, 0 of 1 member met their target."],
 ])("notification text for %o", (summary, body) => {
   expect(getRecapNotificationBody(summary)).toBe(body);
+});
+
+describe("crew streak", () => {
+  const summary = (membersCounted: number, membersMetTarget: number) => ({ membersCounted, membersMetTarget });
+  const streak = (currentWeeks: number, bestWeeks: number, lastWeekId: string) => ({ currentWeeks, bestWeeks, lastWeekId });
+
+  test("adds a week when every counted member met their target, and ends when anyone missed", () => {
+    expect(getNextCrewStreak(undefined, "2026-12-07", summary(3, 3))).toEqual(streak(1, 1, "2026-12-07"));
+    expect(getNextCrewStreak(streak(5, 5, "2026-11-30"), "2026-12-07", summary(3, 3))).toEqual(streak(6, 6, "2026-12-07"));
+    expect(getNextCrewStreak(streak(6, 8, "2026-11-30"), "2026-12-07", summary(3, 2))).toEqual(streak(0, 8, "2026-12-07"));
+  });
+
+  test("pauses when nobody was counted, and starts over after a skipped week", () => {
+    expect(getNextCrewStreak(streak(4, 4, "2026-11-30"), "2026-12-07", summary(0, 0))).toEqual(streak(4, 4, "2026-12-07"));
+    // No recap for 2026-11-30, so the streak from 2026-11-23 doesn't carry on.
+    expect(getNextCrewStreak(streak(4, 4, "2026-11-23"), "2026-12-07", summary(3, 3))).toEqual(streak(1, 4, "2026-12-07"));
+  });
+
+  test("never applies the same or an older week twice", () => {
+    const current = streak(4, 4, "2026-12-07");
+    expect(getNextCrewStreak(current, "2026-12-07", summary(3, 3))).toBe(current);
+    expect(getNextCrewStreak(current, "2026-11-30", summary(3, 0))).toBe(current);
+  });
+
+  test("is saved with the recap and shown on Crew Details", async () => {
+    await db.doc(`crews/${CREW}`).update({ streak: streak(5, 7, "2026-11-30") });
+    for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+    await buildCrewRecap(CREW, WEEK, at("2026-12-14T13:00:00Z"));
+    expect((await db.doc(`crews/${CREW}`).get()).get("streak")).toEqual(streak(6, 7, WEEK));
+
+    const details = await handleGetCrewDetails("norman", { crewId: CREW });
+    expect(details.summary).toMatchObject({ streakWeeks: 6, bestStreakWeeks: 7 });
+  });
 });

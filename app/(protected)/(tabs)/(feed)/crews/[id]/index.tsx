@@ -1,5 +1,7 @@
 import ChooseCrewMemberSheet from "@/components/crews/ChooseCrewMemberSheet";
 import CrewAccountabilityCard from "@/components/crews/CrewAccountabilityCard";
+import CrewDetailsTabs, { CrewDetailsTab } from "@/components/crews/CrewDetailsTabs";
+import CrewFeedList from "@/components/crews/CrewFeedList";
 import { getCrewInitials } from "@/components/crews/CrewListRow";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
 import CrewRecapCard from "@/components/crews/CrewRecapCard";
@@ -7,7 +9,6 @@ import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScree
 import ReportPostModal from "@/components/feed/ReportPostModal";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
-import ThemedButton from "@/components/ui/ThemedButton";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import { Colors, Typography } from "@/constants/theme";
 import { crewQueryKeys } from "@/hooks/crews/useMyCrews";
@@ -19,12 +20,12 @@ import {
   getCrewDetails,
   getCrewErrorMessage,
   leaveCrew,
+  nudgeCrewMember,
   removeCrewMember,
   transferCrewOwnership,
 } from "@/services/crew-service";
-import { useCrewFeedStore } from "@/stores/crew-feed-store";
 import { useUserStore } from "@/stores/user-store";
-import type { CrewMemberDetails } from "@builtmode/shared";
+import type { CrewDetails, CrewMemberDetails } from "@builtmode/shared";
 import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -42,6 +43,7 @@ export default function CrewDetailsScreen() {
   const uid = useUserStore((state) => state.user?.uid ?? "");
   const [memberSheet, setMemberSheet] = useState<MemberSheet>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [tab, setTab] = useState<CrewDetailsTab>("overview");
   // Only a pull shows the spinner. Tying it to background refetches leaves a gap on iOS.
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
@@ -94,6 +96,12 @@ export default function CrewDetailsScreen() {
     onSuccess: refreshAfterChange,
     onError: showError("Couldn't remove member"),
   });
+  const nudge = useMutation({
+    mutationFn: (memberUid: string) => nudgeCrewMember({ crewId, memberUid }),
+    // Refresh either way: a failed nudge usually means the member's week changed.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: crewQueryKeys.details(crewId) }),
+    onError: showError("Couldn't send nudge"),
+  });
   const cancelInvite = useMutation({
     mutationFn: (inviteeUid: string) => cancelCrewInvite({ crewId, inviteeUid }),
     onSuccess: refreshAfterChange,
@@ -139,12 +147,6 @@ export default function CrewDetailsScreen() {
     ]);
   };
 
-  /** Filters the Feed to this crew and goes back to it, rather than stacking a second Feed. */
-  const viewCrewFeed = () => {
-    useCrewFeedStore.getState().selectCrew(crewId);
-    router.dismissTo("/(protected)/(tabs)/(feed)/feed");
-  };
-
   const openProfile = (memberUid: string) =>
     router.push(memberUid === uid ? "/(profile)/profile" : `/(friendProfile)/${memberUid}`);
 
@@ -173,30 +175,10 @@ export default function CrewDetailsScreen() {
     />
   ) : null;
 
-  const renderBody = () => {
-    if (isLoading) return <ActivityIndicator accessibilityLabel="Loading crew" color={Colors.icon} style={styles.state} />;
-    if (error || !details) {
-      return (
-        <View style={styles.stateBox}>
-          <ThemedText style={styles.stateText}>{getCrewErrorMessage(error, "This crew is no longer available.")}</ThemedText>
-        </View>
-      );
-    }
-
+  const renderOverview = (details: CrewDetails) => {
     const pendingNames = details.pendingInvites;
     return (
       <>
-        <View style={styles.hero}>
-          <View style={styles.initials}>
-            <ThemedText style={styles.initialsText}>{getCrewInitials(details.name)}</ThemedText>
-          </View>
-          <ThemedText style={styles.crewName}>{details.name}</ThemedText>
-          <ThemedText style={styles.crewMeta}>
-            PRIVATE CREW · {details.memberCount} {details.memberCount === 1 ? "MEMBER" : "MEMBERS"}
-          </ThemedText>
-          {details.description ? <ThemedText style={styles.description}>{details.description}</ThemedText> : null}
-        </View>
-
         <CrewAccountabilityCard details={details} viewerUid={uid} />
         {details.lastWeekRecap && <CrewRecapCard recap={details.lastWeekRecap} />}
 
@@ -221,6 +203,8 @@ export default function CrewDetailsScreen() {
                 member={member}
                 onPress={() => openProfile(member.uid)}
                 onRemove={isOwner && member.uid !== uid ? () => confirmRemove(member) : undefined}
+                onNudge={() => nudge.mutate(member.uid)}
+                isNudging={nudge.isPending && nudge.variables === member.uid}
               />
             ))}
           </View>
@@ -263,7 +247,6 @@ export default function CrewDetailsScreen() {
           )
         )}
 
-        <ThemedButton title="VIEW CREW FEED" onPress={viewCrewFeed} />
         <ThemedText style={styles.footnote}>Each member&apos;s week follows their own home time zone.</ThemedText>
       </>
     );
@@ -272,13 +255,47 @@ export default function CrewDetailsScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <CrewScreenHeader title="CREW DETAILS" right={headerMenu} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={pullToRefresh} tintColor={Colors.icon} />}
-      >
-        {renderBody()}
-      </ScrollView>
+      {isLoading ? (
+        <ActivityIndicator accessibilityLabel="Loading crew" color={Colors.icon} style={styles.state} />
+      ) : error || !details ? (
+        <ScrollView
+          contentContainerStyle={styles.stateBox}
+          refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={pullToRefresh} tintColor={Colors.icon} />}
+        >
+          <ThemedText style={styles.stateText}>{getCrewErrorMessage(error, "This crew is no longer available.")}</ThemedText>
+        </ScrollView>
+      ) : (
+        <>
+          {/* The header and tabs stay put; only the tab's content scrolls. */}
+          <View style={styles.top}>
+            <View style={styles.hero}>
+              <View style={styles.initials}>
+                <ThemedText style={styles.initialsText}>{getCrewInitials(details.name)}</ThemedText>
+              </View>
+              <View style={styles.heroText}>
+                <ThemedText style={styles.crewName} numberOfLines={2}>{details.name}</ThemedText>
+                <ThemedText style={styles.crewMeta}>
+                  PRIVATE CREW · {details.memberCount} {details.memberCount === 1 ? "MEMBER" : "MEMBERS"}
+                </ThemedText>
+                {details.description ? <ThemedText style={styles.description}>{details.description}</ThemedText> : null}
+              </View>
+            </View>
+            <CrewDetailsTabs selected={tab} onSelect={setTab} />
+          </View>
+
+          {tab === "overview" ? (
+            <ScrollView
+              contentContainerStyle={styles.content}
+              showsVerticalScrollIndicator={false}
+              refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={pullToRefresh} tintColor={Colors.icon} />}
+            >
+              {renderOverview(details)}
+            </ScrollView>
+          ) : (
+            <CrewFeedList uid={uid} crewName={details.name} memberUids={details.members.map((member) => member.uid)} />
+          )}
+        </>
+      )}
 
       {memberSheet && details && (
         <ChooseCrewMemberSheet
@@ -308,11 +325,13 @@ export default function CrewDetailsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background.primary },
-  content: { padding: 24, gap: 24, paddingBottom: 48 },
+  top: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12, gap: 16 },
+  content: { paddingHorizontal: 24, paddingTop: 12, gap: 24, paddingBottom: 48 },
   state: { paddingVertical: 48 },
   stateBox: { paddingVertical: 48, alignItems: "center" },
   stateText: { fontSize: 14, color: Colors.text.secondary, textAlign: "center" },
-  hero: { alignItems: "center", gap: 6 },
+  hero: { flexDirection: "row", alignItems: "center", gap: 16 },
+  heroText: { flex: 1, gap: 4 },
   initials: {
     width: 64,
     height: 64,
@@ -320,12 +339,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(211, 174, 75, 0.14)",
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 6,
   },
   initialsText: { color: Colors.accent.primary, fontSize: 22, fontFamily: Typography.family.primary.bold },
-  crewName: { fontSize: 22, textAlign: "center", fontFamily: Typography.family.primary.bold },
+  crewName: { fontSize: 22, fontFamily: Typography.family.primary.bold },
   crewMeta: { fontSize: 11, letterSpacing: 0.6, color: Colors.icon, fontFamily: Typography.family.primary.semibold },
-  description: { fontSize: 13, color: Colors.text.secondary, textAlign: "center", marginTop: 4 },
+  description: { fontSize: 13, color: Colors.text.secondary },
   section: { gap: 12 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   sectionTitle: { fontFamily: Typography.family.primary.bold, fontSize: 14, letterSpacing: 0.35, color: Colors.icon },

@@ -6,6 +6,7 @@ import {
   getSharedCrewsRequestSchema,
   inviteToCrewRequestSchema,
   leaveCrewRequestSchema,
+  nudgeCrewMemberRequestSchema,
   removeCrewMemberRequestSchema,
   respondToCrewInviteRequestSchema,
   transferCrewOwnershipRequestSchema,
@@ -23,6 +24,7 @@ import {
   CrewInviteOptions,
   CrewMember,
   CrewMemberDetails,
+  CrewNudge,
   CrewRecapDoc,
   CrewWeeklyRecap,
   PendingCrewInvite,
@@ -436,24 +438,25 @@ async function getProfile(uid: string): Promise<ProfileFields> {
   };
 }
 
+const nudgeRef = (nudgerUid: string, memberUid: string, weekId: string) =>
+  db.doc(`crewNudges/${nudgerUid}_${memberUid}_${weekId}`);
+
+/** A member can be nudged during an official, non-deload week until they meet their target. */
+function isNudgeableWeek(week: FirebaseFirestore.DocumentData | undefined): boolean {
+  return !!week?.isOfficialWeek && !week.isDeloadWeek && !week.metTargetThisWeek;
+}
+
 /** One member's row on Crew Details: their own current week, in their own home time zone. */
-async function getMemberDetails(uid: string, member: CrewMember, now: Date): Promise<CrewMemberDetails> {
+async function getMemberDetails(uid: string, member: CrewMember, now: Date, viewerUid: string): Promise<CrewMemberDetails> {
   const [profile, userSnapshot] = await Promise.all([getProfile(uid), db.doc(`users/${uid}`).get()]);
   const user = userSnapshot.data();
 
   let week: FirebaseFirestore.DocumentData | undefined;
-  let workoutsThisWeek = 0;
+  let nudgedByMe = false;
   if (typeof user?.homeTimezone === "string") {
     const weekId = handleGetWeekId(now, user.homeTimezone);
     week = (await db.doc(`userWeekAggregates/${uid}_${weekId}`).get()).data();
-    if (week?.weekStartAt && week?.weekEndAt) {
-      const count = await db.collection("workouts")
-        .where("uid", "==", uid)
-        .where("completedAt", ">=", week.weekStartAt)
-        .where("completedAt", "<", week.weekEndAt)
-        .count().get();
-      workoutsThisWeek = count.data().count;
-    }
+    if (uid !== viewerUid) nudgedByMe = (await nudgeRef(viewerUid, uid, weekId).get()).exists;
   }
 
   return {
@@ -466,7 +469,8 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date): Pro
     metTarget: week?.metTargetThisWeek ?? false,
     isDeloadWeek: week?.isDeloadWeek ?? false,
     isPracticeWeek: !week?.isOfficialWeek,
-    workoutsThisWeek,
+    canNudge: uid !== viewerUid && !nudgedByMe && isNudgeableWeek(week),
+    nudgedByMe,
   };
 }
 
@@ -508,7 +512,7 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
 
   const now = new Date();
   const members = await Promise.all(crew.memberUids.map((memberUid) =>
-    getMemberDetails(memberUid, crew.members[memberUid], now)));
+    getMemberDetails(memberUid, crew.members[memberUid], now, uid)));
   // Rule: the owner first, then alphabetical. Never sorted by progress.
   members.sort((a, b) =>
     Number(b.uid === crew.ownerUid) - Number(a.uid === crew.ownerUid) || a.displayName.localeCompare(b.displayName));
@@ -544,8 +548,8 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     summary: {
       membersCounted: counted.length,
       membersMetTarget: counted.filter((member) => member.metTarget).length,
-      activeDays: members.reduce((total, member) => total + member.activeDays, 0),
-      workouts: members.reduce((total, member) => total + member.workoutsThisWeek, 0),
+      streakWeeks: crew.streak?.currentWeeks ?? 0,
+      bestStreakWeeks: crew.streak?.bestWeeks ?? 0,
     },
     pendingInviteCount: openInvites.length,
     pendingInvites,
@@ -650,6 +654,56 @@ export async function handleGetSharedCrews(callerUid: string | undefined, input:
 
 // ---------- Callable functions ----------
 
+// ---------- Nudges ----------
+
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven"];
+
+/** "You're one training day away from meeting your weekly target." */
+export function getNudgeBody(nudgerName: string, daysRemaining: number): string {
+  const count = NUMBER_WORDS[daysRemaining] ?? String(daysRemaining);
+  const days = daysRemaining === 1 ? "training day" : "training days";
+  return `${nudgerName} sent you a nudge. You're ${count} ${days} away from meeting your weekly target.`;
+}
+
+/**
+ * Nudges a crewmate who hasn't met their target yet. Each person can nudge each
+ * member once per the member's week, however many crews they share.
+ */
+export async function handleNudgeCrewMember(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, memberUid } = parseInput(nudgeCrewMemberRequestSchema, input, "Choose a member to nudge.");
+  if (memberUid === uid) throw new HttpsError("invalid-argument", "You can't nudge yourself.");
+  await assertAccountActive(uid);
+
+  const daysRemaining = await db.runTransaction(async (tx) => {
+    const crew = await getCrew(tx, crewId);
+    assertMember(crew, uid);
+    if (!crew.memberUids.includes(memberUid)) throw new HttpsError("failed-precondition", "They're no longer in this crew.");
+    const member = (await tx.get(db.doc(`users/${memberUid}`))).data();
+    if (await isAccountDeleting(memberUid, tx) || typeof member?.homeTimezone !== "string") {
+      throw new HttpsError("failed-precondition", "They can't be nudged right now.");
+    }
+    const weekId = handleGetWeekId(new Date(), member.homeTimezone);
+    const week = (await tx.get(db.doc(`userWeekAggregates/${memberUid}_${weekId}`))).data();
+    if (!isNudgeableWeek(week)) throw new HttpsError("failed-precondition", "They can't be nudged right now.");
+    const ref = nudgeRef(uid, memberUid, weekId);
+    if ((await tx.get(ref)).exists) throw new HttpsError("already-exists", "You already nudged them this week.");
+
+    const nudge: CrewNudge = { nudgerUid: uid, memberUid, weekId, crewId, createdAt: Timestamp.now() };
+    tx.set(ref, nudge);
+    return Math.max(1, (week?.weeklyTargetDays ?? 0) - (week?.activeDaysThisWeek ?? 0));
+  });
+
+  const nudgerName = (await getProfile(uid)).displayName.trim().split(/\s+/)[0];
+  await sendPushNotificationToUser({
+    recipientUid: memberUid,
+    title: "Your crew is checking in.",
+    body: getNudgeBody(nudgerName, daysRemaining),
+    type: "crew_nudge",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  });
+}
+
 export const createCrew = onCall((request) => handleCreateCrew(request.auth?.uid, request.data));
 export const updateCrew = onCall((request) => handleUpdateCrew(request.auth?.uid, request.data));
 export const deleteCrew = onCall((request) => handleDeleteCrew(request.auth?.uid, request.data));
@@ -661,4 +715,5 @@ export const removeCrewMember = onCall((request) => handleRemoveCrewMember(reque
 export const transferCrewOwnership = onCall((request) => handleTransferCrewOwnership(request.auth?.uid, request.data));
 export const getCrewDetails = onCall((request) => handleGetCrewDetails(request.auth?.uid, request.data));
 export const getCrewInviteOptions = onCall((request) => handleGetCrewInviteOptions(request.auth?.uid, request.data));
+export const nudgeCrewMember = onCall((request) => handleNudgeCrewMember(request.auth?.uid, request.data));
 export const getSharedCrews = onCall((request) => handleGetSharedCrews(request.auth?.uid, request.data));

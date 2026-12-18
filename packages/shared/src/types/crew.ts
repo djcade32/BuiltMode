@@ -10,6 +10,17 @@ export const CREW_REINVITE_COOLDOWN_DAYS = 7;
 
 export type CrewRole = "owner" | "member";
 
+/**
+ * Consecutive finished weeks in which every counted member met their target.
+ * Weeks where nobody was counted (everyone on a deload or practice week) pause it.
+ */
+export type CrewStreak = {
+  currentWeeks: number;
+  bestWeeks: number;
+  /** The last finished week that changed or paused the streak. */
+  lastWeekId: string;
+};
+
 export type CrewMember = {
   role: CrewRole;
   joinedAt: firestoreTimestamp;
@@ -28,8 +39,20 @@ export type Crew = {
   memberUids: string[];
   members: Record<string, CrewMember>;
   memberCount: number;
+  /** Missing until the crew's first weekly recap. */
+  streak?: CrewStreak;
   createdAt: firestoreTimestamp;
   updatedAt: firestoreTimestamp;
+};
+
+/** crewNudges/{nudgerUid}_{memberUid}_{weekId}: one nudge per person per member per week. */
+export type CrewNudge = {
+  nudgerUid: string;
+  memberUid: string;
+  /** The member's week, in their own home timezone. */
+  weekId: string;
+  crewId: string;
+  createdAt: firestoreTimestamp;
 };
 
 export type CrewInviteStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
@@ -60,7 +83,10 @@ export type CrewMemberDetails = {
   metTarget: boolean;
   isDeloadWeek: boolean;
   isPracticeWeek: boolean;
-  workoutsThisWeek: number;
+  /** Whether the viewer can nudge this member right now. Always false on the viewer's own row. */
+  canNudge: boolean;
+  /** Whether the viewer already nudged this member during the member's current week. */
+  nudgedByMe: boolean;
 };
 
 export type PendingCrewInvite = {
@@ -83,8 +109,8 @@ export type CrewDetails = {
     /** Members in an official, non-deload week. Only they count toward "met target". */
     membersCounted: number;
     membersMetTarget: number;
-    activeDays: number;
-    workouts: number;
+    streakWeeks: number;
+    bestStreakWeeks: number;
   };
   pendingInviteCount: number;
   /** Names are for the owner only; everyone else gets null and sees the count. */

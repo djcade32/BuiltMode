@@ -400,6 +400,7 @@ export {
   getSharedCrews,
   inviteToCrew,
   leaveCrew,
+  nudgeCrewMember,
   removeCrewMember,
   respondToCrewInvite,
   transferCrewOwnership,
