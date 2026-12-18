@@ -83,6 +83,9 @@ export type CrewMemberDetails = {
   metTarget: boolean;
   isDeloadWeek: boolean;
   isPracticeWeek: boolean;
+  /** The member's current Mode Score, or null while they're in their practice week and unranked. */
+  modeScore: number | null;
+  streakWeeks: number;
   /** Whether the viewer can nudge this member right now. Always false on the viewer's own row. */
   canNudge: boolean;
   /** Whether the viewer already nudged this member during the member's current week. */

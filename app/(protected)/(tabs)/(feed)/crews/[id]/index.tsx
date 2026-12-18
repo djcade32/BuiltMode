@@ -3,6 +3,7 @@ import CrewAccountabilityCard from "@/components/crews/CrewAccountabilityCard";
 import CrewDetailsTabs, { CrewDetailsTab } from "@/components/crews/CrewDetailsTabs";
 import CrewFeedList from "@/components/crews/CrewFeedList";
 import { getCrewInitials } from "@/components/crews/CrewListRow";
+import CrewLeaderboardLink from "@/components/crews/CrewLeaderboardLink";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
 import CrewRecapCard from "@/components/crews/CrewRecapCard";
 import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScreenHeader";
@@ -209,6 +210,15 @@ export default function CrewDetailsScreen() {
             ))}
           </View>
         </View>
+
+        {/* A leaderboard of one isn't useful. */}
+        {otherMembers.length > 0 && (
+          <CrewLeaderboardLink
+            members={details.members}
+            viewerUid={uid}
+            onPress={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/leaderboard`)}
+          />
+        )}
 
         {details.pendingInviteCount > 0 && (
           pendingNames ? (

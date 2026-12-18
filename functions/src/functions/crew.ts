@@ -448,8 +448,13 @@ function isNudgeableWeek(week: FirebaseFirestore.DocumentData | undefined): bool
 
 /** One member's row on Crew Details: their own current week, in their own home time zone. */
 async function getMemberDetails(uid: string, member: CrewMember, now: Date, viewerUid: string): Promise<CrewMemberDetails> {
-  const [profile, userSnapshot] = await Promise.all([getProfile(uid), db.doc(`users/${uid}`).get()]);
+  const [profile, userSnapshot, statsSnapshot] = await Promise.all([
+    getProfile(uid),
+    db.doc(`users/${uid}`).get(),
+    db.doc(`userStats/${uid}`).get(),
+  ]);
   const user = userSnapshot.data();
+  const stats = statsSnapshot.data();
 
   let week: FirebaseFirestore.DocumentData | undefined;
   let nudgedByMe = false;
@@ -469,6 +474,9 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date, view
     metTarget: week?.metTargetThisWeek ?? false,
     isDeloadWeek: week?.isDeloadWeek ?? false,
     isPracticeWeek: !week?.isOfficialWeek,
+    // The score stays null until the first official workout, so an official week without one counts as 0.
+    modeScore: stats?.modeScore ?? (week?.isOfficialWeek ? 0 : null),
+    streakWeeks: stats?.currentWeekStreak ?? 0,
     canNudge: uid !== viewerUid && !nudgedByMe && isNudgeableWeek(week),
     nudgedByMe,
   };
