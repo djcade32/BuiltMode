@@ -19,14 +19,13 @@ type Props = {
   respectLabel?: string;
   onProfilePress?: () => void;
   onRespectPress?: () => void;
-  onRespectCountPress?: () => void;
 };
 
 /** Shared presentation for the published post and its non-interactive preview. */
 export default function MilestonePostCard({
   uid, displayName, username, avatarUrl, timeLabel, threshold, milestoneType = "week_streak_milestone",
   respectCount = 0, isRespected = false, respectDisabled = false,
-  respectLabel = "Give respect", onProfilePress, onRespectPress, onRespectCountPress,
+  respectLabel = "Give respect", onProfilePress, onRespectPress,
 }: Props) {
   const details = getMilestoneDetails(milestoneType, threshold);
   return (
@@ -67,17 +66,10 @@ export default function MilestonePostCard({
           disabled={!onRespectPress || respectDisabled}
           hitSlop={10}
           onPress={onRespectPress}
+          style={styles.respect}
         >
           <FontAwesome6 name="hand-fist" size={22} color={isRespected ? Colors.accent.primary : Colors.icon} />
-        </Pressable>
-        <Pressable
-          accessibilityRole={onRespectCountPress ? "button" : undefined}
-          accessibilityLabel={onRespectCountPress ? `View ${respectCount} respects` : undefined}
-          disabled={!onRespectCountPress}
-          hitSlop={10}
-          onPress={onRespectCountPress}
-        >
-          <ThemedText style={styles.muted}>{respectCount}</ThemedText>
+          {respectCount > 0 && <ThemedText style={styles.muted}>{respectCount}</ThemedText>}
         </Pressable>
       </View>
     </View>
@@ -145,7 +137,6 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.cardBorder,
     padding: 16,
     flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
   },
+  respect: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

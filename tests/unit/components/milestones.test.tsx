@@ -113,7 +113,7 @@ test("switching accounts closes the old preview and suppresses its late confirma
   expect(screen.queryByText("POST PREVIEW")).toBeNull();
   expect(Alert.alert).not.toHaveBeenCalled();
 });
-test("feed milestone supports optimistic respect, rollback and list without report or details", async () => {
+test("feed milestone supports optimistic respect and rollback without report or details", async () => {
   const post = { actorUid: "bob", actorDisplayName: "Bob", actorUsername: "bob", actorAvatarUrl: null,
     feedItemId: "post", type: "week_streak_milestone", createdAt: { seconds: 1, nanoseconds: 0 },
     milestone: { id: milestone.id, threshold: 4, achievedAt: milestone.achievedAt } } as any;
@@ -132,8 +132,35 @@ test("feed milestone supports optimistic respect, rollback and list without repo
   await waitFor(() => expect(screen.getByLabelText("Remove respect")).toBeTruthy());
   await act(async () => reject(new Error("offline")));
   await waitFor(() => expect(screen.getByLabelText("Give respect")).toBeTruthy());
-  fireEvent.press(screen.getByLabelText("View 2 respects"));
-  expect(screen.getByText("Respect list")).toBeTruthy();
+  // The count is part of the same button, so a friend can't open the list.
+  fireEvent.press(screen.getByText("2"));
+  await waitFor(() => expect(respectFeedPost).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText("Respect list")).toBeNull();
+  await act(async () => reject(new Error("offline")));
+});
+
+describe("respects on your own milestone", () => {
+  const showOwnPost = (respectCount: number) => {
+    const info = { isRespected: false, respectCount };
+    client.setQueryData(["feed-items-respected-info", "post", { params: { uid: "alice", feedItemId: "post" } }], info);
+    jest.mocked(getFeedItemRespectInfo).mockResolvedValue(info);
+    show(<MilestoneFeedItem feedItem={{ actorUid: "alice", actorDisplayName: "Alice", actorUsername: "alice", actorAvatarUrl: null,
+      feedItemId: "post", type: "week_streak_milestone", createdAt: { seconds: 1, nanoseconds: 0 },
+      milestone: { id: milestone.id, threshold: 4, achievedAt: milestone.achievedAt } } as any} />);
+    fireEvent.press(screen.getByLabelText(`View ${respectCount} people who respected this post`));
+  };
+
+  test("with none, hides the count and doesn't open the list", () => {
+    showOwnPost(0);
+    expect(screen.queryByText("0")).toBeNull();
+    expect(screen.queryByText("Respect list")).toBeNull();
+  });
+
+  test("with some, opens the list without giving respect", () => {
+    showOwnPost(2);
+    expect(screen.getByText("Respect list")).toBeTruthy();
+    expect(respectFeedPost).not.toHaveBeenCalled();
+  });
 });
 
 test("automatically shared milestones stay visible until dismissed without offering another share", async () => {

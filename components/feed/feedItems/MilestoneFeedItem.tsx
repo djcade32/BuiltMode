@@ -22,8 +22,9 @@ export default function MilestoneFeedItem({ feedItem }: { feedItem: FeedItem }) 
     params: { uid, feedItemId: feedItem.feedItemId }, enabled: !!uid });
   if (!feedItem.milestone) return null;
   const count = data?.respectCount ?? feedItem.respectCount ?? 0;
+  const isPostOwner = uid === feedItem.actorUid;
   const threshold = feedItem.milestone.threshold;
-  const openProfile = () => router.push(uid === feedItem.actorUid ? "/(profile)/profile" : `/(friendProfile)/${feedItem.actorUid}`);
+  const openProfile = () => router.push(isPostOwner ? "/(profile)/profile" : `/(friendProfile)/${feedItem.actorUid}`);
   return (
     <>
       <MilestonePostCard
@@ -36,11 +37,11 @@ export default function MilestoneFeedItem({ feedItem }: { feedItem: FeedItem }) 
         milestoneType={feedItem.type === "mode_score_milestone" ? "mode_score_milestone" : feedItem.type === "activity_days_milestone" ? "activity_days_milestone" : "week_streak_milestone"}
         respectCount={count}
         isRespected={data?.isRespected}
-        respectDisabled={isPending || !data}
-        respectLabel={uid === feedItem.actorUid ? "View respects" : data?.isRespected ? "Remove respect" : "Give respect"}
+        // Same as workout posts: owners open the list once someone has respected it, and friends toggle.
+        respectDisabled={isPostOwner ? count === 0 : isPending || !data}
+        respectLabel={isPostOwner ? `View ${count} people who respected this post` : data?.isRespected ? "Remove respect" : "Give respect"}
         onProfilePress={openProfile}
-        onRespectPress={() => uid === feedItem.actorUid ? setShowRespect(true) : void toggleRespect()}
-        onRespectCountPress={() => setShowRespect(true)}
+        onRespectPress={() => isPostOwner ? setShowRespect(true) : void toggleRespect()}
       />
       {showRespect && (
         <FeedItemRespectUsersSheet
