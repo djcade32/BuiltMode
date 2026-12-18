@@ -10,6 +10,7 @@ import {
   groupNewRecords,
   summarizeSession,
   getSessionRecordTags,
+  getSessionVolumePoints,
 } from "@/lib/utils/exerciseRecordDisplay";
 import type { ExerciseRecord, ExerciseRecordHistoryEntry } from "@/packages/shared/src/schemas/exerciseStats";
 
@@ -197,4 +198,29 @@ test("a workout's new PRs are grouped by exercise in record order", () => {
   expect(groupNewRecords([{ exerciseId: "pull-ups", name: "Pull Ups", recordType: "maxReps" }])[0].records).toEqual([
     { type: "maxReps", label: "MAX REPS", value: "" },
   ]);
+});
+
+test("volume points total weight × reps per workout, oldest first, in the latest unit", () => {
+  const workout = (sessionId: string, day: number, exercises: any[]) => ({
+    sessionId,
+    workoutLocalDate: `2026-12-0${day}`,
+    completedAt: { seconds: new Date(2026, 11, day).getTime() / 1000 },
+    exercises,
+  }) as any;
+  const bench = (units: "lbs" | "kg", weight: number, reps: number) =>
+    ({ exerciseId: "bench", name: "Bench", metricType: "weight_reps", units, sets: [{ id: "a", weight, reps }] });
+
+  const { unit, points } = getSessionVolumePoints([
+    // Newest first, as the screen loads them. The latest is in kg, so everything is shown in kg.
+    workout("s3", 5, [bench("kg", 100, 5)]),
+    // Bench done twice in one workout counts once, added together; other exercises are ignored.
+    workout("s2", 3, [bench("lbs", 100, 10), bench("lbs", 100, 10),
+      { exerciseId: "squat", name: "Squat", metricType: "weight_reps", units: "kg", sets: [{ id: "b", weight: 140, reps: 5 }] }]),
+    // Nothing logged, or logged without weight: no bar.
+    workout("s1", 1, [{ ...bench("kg", 0, 0), sets: [{ id: "c" }] }]),
+  ], "bench");
+
+  expect(unit).toBe("kg");
+  expect(points.map(({ sessionId, value }) => [sessionId, value])).toEqual([["s2", 907], ["s3", 500]]);
+  expect(points[0].date).toEqual(new Date(2026, 11, 3));
 });

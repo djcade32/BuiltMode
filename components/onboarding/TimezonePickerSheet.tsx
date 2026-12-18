@@ -67,6 +67,7 @@ const TimezonePickerContent = ({ selectedTimezone, onSelect, onDone }: ContentPr
       </View>
 
       <Input
+        clearable
         value={query}
         onChangeText={setQuery}
         placeholder="Search city or timezone"

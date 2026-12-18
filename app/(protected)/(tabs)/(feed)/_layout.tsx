@@ -13,6 +13,10 @@ const FeedLayout = () => {
         <Stack.Screen name="friendsList" />
         <Stack.Screen name="findFriends" />
         <Stack.Screen name="(friendProfile)/[id]" />
+        <Stack.Screen name="crews/create" />
+        <Stack.Screen name="crews/[id]/index" />
+        <Stack.Screen name="crews/[id]/edit" />
+        <Stack.Screen name="crews/[id]/invite" />
       </Stack>
     </GestureHandlerRootView>
   );

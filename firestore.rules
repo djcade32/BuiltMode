@@ -143,6 +143,24 @@ service cloud.firestore {
       }
     }
 
+    // Crews are written only by Cloud Functions. A crew is readable by its members,
+    // and by someone with a pending invitation so they can see who they'd join.
+    function hasPendingCrewInvite(crewId) {
+      let invitePath = /databases/$(database)/documents/crewInvites/$(crewId + '_' + request.auth.uid);
+      return exists(invitePath) && get(invitePath).data.status == "pending";
+    }
+
+    match /crews/{crewId} {
+      allow get: if activeUser()
+        && (request.auth.uid in resource.data.memberUids || hasPendingCrewInvite(crewId));
+      allow list: if activeUser() && request.auth.uid in resource.data.memberUids;
+    }
+
+    // Only the invitee reads an invitation. Owners see pending invitations through getCrewDetails.
+    match /crewInvites/{inviteId} {
+      allow read: if activeUser() && resource.data.inviteeUid == request.auth.uid;
+    }
+
     // Moderation is accessed through authenticated server code or Console IAM,
     // never through client reads/writes, even by the reporter or reported user.
     match /contentReports/{document=**} {

@@ -1,3 +1,4 @@
+import { confirmEndFriendship } from "@/lib/crews/confirmEndFriendship";
 import { invitationDestination } from "@/lib/utils/appLinks";
 import { getPublicProfile } from "@/services/user-service";
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
@@ -161,6 +162,7 @@ const FindFriends = () => {
           <View style={styles.usernameSearchInputAndButton}>
             <Input
               selectTextOnFocus
+              clearable
               placeholder="Enter exact username"
               placeholderTextColor={Colors.icon}
               value={searchQuery}
@@ -225,7 +227,12 @@ const FindFriends = () => {
                       })
                     }
                     onCancel={(requestId) => cancelFriendRequestFunc(requestId)}
-                    onRemove={(uid) => removeFriedFunc(uid)}
+                    onRemove={(uid) => confirmEndFriendship({
+                      action: "unfriend",
+                      otherUid: uid,
+                      otherName: data.displayName ?? "",
+                      onConfirm: () => removeFriedFunc(uid),
+                    })}
                     onSend={(uid) => sendFriendRequestFunc(uid)}
                   />
                 )

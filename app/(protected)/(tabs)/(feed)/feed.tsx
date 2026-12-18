@@ -1,7 +1,9 @@
+import CrewFeedChips from "@/components/crews/CrewFeedChips";
 import MilestoneFeedItem from "@/components/feed/feedItems/MilestoneFeedItem";
 import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutCompleteFeedItem";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { useMyCrews } from "@/hooks/crews/useMyCrews";
 import { useRefreshFeedWhenStale } from "@/hooks/social/useRefreshFeedWhenStale";
 import { useUserFeedInfinite } from "@/hooks/social/useUserFeedInfinite";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
@@ -9,6 +11,7 @@ import { feedIntroSteps, SOCIAL_TOUR_TARGETS } from "@/lib/tours/socialTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
 import { subscribeToPendingFriendRequestCount } from "@/services/social-service";
+import { useCrewFeedStore } from "@/stores/crew-feed-store";
 import { useUserStore } from "@/stores/user-store";
 import { FeedItem } from "@builtmode/shared";
 import { FontAwesome5 } from "@expo/vector-icons";
@@ -27,10 +30,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const FeedFilterOptions = ["ALL", "WORKOUTS", "MILESTONES"];
 
+// The screen background (Colors.background.primary) at zero opacity, where the chips fade ends.
+const CHIPS_FADE_END = "rgba(15, 17, 19, 0)";
 const PULL_DISTANCE_TO_REFRESH = 85;
 const MAX_PULL_DISTANCE = 120;
 const REFRESH_HOLD_DISTANCE = 58;
@@ -122,7 +128,28 @@ export default function Feed() {
   }, [uid]);
 
   const [feedFilter, setFeedFilter] = useState(FeedFilterOptions[0]);
+
+  // A crew chip limits the feed to that crew's members. If the user has since left the
+  // crew, it isn't in their list any more and the feed falls back to everyone.
+  const { data: crews } = useMyCrews();
+  const selectedCrewId = useCrewFeedStore((state) => state.selectedCrewId);
+  const selectCrew = useCrewFeedStore((state) => state.selectCrew);
+  const activeCrew = crews?.find((crew) => crew.crewId === selectedCrewId) ?? null;
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+
+  // The crew chips sit on top of the list. They slide up as you scroll down and come back as
+  // soon as you scroll up, so you can switch crews from anywhere in the feed.
+  const hasCrews = !!crews && crews.length > 0;
+  const [measuredChipsHeight, setMeasuredChipsHeight] = useState(0);
+  const chipsHeight = hasCrews ? measuredChipsHeight : 0;
+  const listRef = useRef<FlatList<FeedItem>>(null);
+  const [scrollY] = useState(() => new Animated.Value(0));
+  // diffClamp follows the scroll direction rather than the position: it moves by each scroll
+  // change but stays between 0 and the chips' height.
+  const chipsTranslateY = useMemo(
+    () => Animated.multiply(Animated.diffClamp(scrollY, 0, Math.max(chipsHeight, 1)), -1),
+    [scrollY, chipsHeight],
+  );
 
   const pullDistance = useRef(new Animated.Value(0)).current;
   const pullDistanceRef = useRef(0);
@@ -138,9 +165,16 @@ export default function Feed() {
     isFetchingNextPage,
     dataUpdatedAt,
     isFetching,
-  } = useUserFeedInfinite(uid);
+  } = useUserFeedInfinite(uid, 15, activeCrew?.memberUids);
 
   useRefreshFeedWhenStale({ dataUpdatedAt, isFetching, refetch });
+
+  // A different crew is a different feed, so start it from the newest post with the chips showing.
+  // This also covers the View Crew Feed button, which picks the crew from another screen.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    scrollY.setValue(0);
+  }, [activeCrew?.crewId, scrollY]);
 
   useFirstVisitTour(TOUR_IDS.feedIntro, feedIntroSteps, { enabled: !isLoading });
 
@@ -202,9 +236,12 @@ export default function Feed() {
     }
   }, [animatePullDistance, isPullRefreshing, refetch, resetPullDistance]);
 
+  // Tells pull-to-refresh where the list is, and moves the crew chips.
   const handleListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    listScrollYRef.current = Math.max(0, event.nativeEvent.contentOffset.y);
-  }, []);
+    const offsetY = Math.max(0, event.nativeEvent.contentOffset.y);
+    listScrollYRef.current = offsetY;
+    scrollY.setValue(offsetY);
+  }, [scrollY]);
 
   const pullPanResponder = useMemo(
     () =>
@@ -283,8 +320,23 @@ export default function Feed() {
       </View>
 
       <View style={styles.content}>
+        {hasCrews && (
+          <Animated.View
+            style={[styles.chipsBar, { transform: [{ translateY: chipsTranslateY }] }]}
+            onLayout={(event) => setMeasuredChipsHeight(event.nativeEvent.layout.height)}
+          >
+            {/* Posts fade out as they pass under the chips, so the chips don't blend into the cards. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={[Colors.background.primary, Colors.background.primary, CHIPS_FADE_END]}
+              locations={[0, 0.6, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <CrewFeedChips crews={crews} selectedCrewId={activeCrew?.crewId ?? null} onSelect={selectCrew} />
+          </Animated.View>
+        )}
         {isLoading ? (
-          <View style={styles.centerState}>
+          <View style={[styles.centerState, { paddingTop: chipsHeight }]}>
             <ActivityIndicator color={Colors.icon} />
           </View>
         ) : error ? (
@@ -298,6 +350,7 @@ export default function Feed() {
               style={[
                 styles.customRefreshLoader,
                 {
+                  top: chipsHeight,
                   opacity: refreshLoaderOpacity,
                   transform: [{ translateY: refreshLoaderTranslateY }],
                 },
@@ -308,17 +361,29 @@ export default function Feed() {
 
             <Animated.View style={{ flex: 1, transform: [{ translateY: pullDistance }] }}>
               <FlatList
+                ref={listRef}
                 data={feedItems}
                 keyExtractor={(item) => item.feedItemId}
                 renderItem={({ item }) => renderFeedItem(item)}
-                contentContainerStyle={[styles.feedList, feedItems.length === 0 && styles.feedListEmpty]}
+                contentContainerStyle={[
+                  styles.feedList,
+                  { paddingTop: styles.feedList.paddingVertical + chipsHeight },
+                  feedItems.length === 0 && styles.feedListEmpty,
+                ]}
                 showsVerticalScrollIndicator={false}
-                ListEmptyComponent={
+                ListEmptyComponent={activeCrew ? (
+                  <View style={styles.centerState}>
+                    <ThemedText style={styles.crewEmptyTitle}>No posts from this crew yet</ThemedText>
+                    <ThemedText style={styles.crewEmptyBody}>
+                      Workouts and milestones from {activeCrew.name} will show up here.
+                    </ThemedText>
+                  </View>
+                ) : (
                   <EmptyFeedState
                     onFindFriends={() => router.push("/(protected)/(tabs)/(feed)/findFriends")}
                     onLogWorkout={() => router.push("/(protected)/(tabs)/(workout)/log" as any)}
                   />
-                }
+                )}
                 onScroll={handleListScroll}
                 scrollEventThrottle={16}
                 bounces={false}
@@ -362,6 +427,19 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: 24,
+    // Keeps the chips from sliding over the header.
+    overflow: "hidden",
+  },
+
+  // Positioned over the top of the list, edge to edge, so chips scroll off the screen instead of
+  // being cut off at the content padding. Its only background is the fade, so the chips float
+  // over the posts scrolling behind them.
+  chipsBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
   },
 
   pullRefreshContainer: {
@@ -415,6 +493,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 14,
     fontFamily: Typography.family.primary.bold,
+  },
+
+  crewEmptyTitle: {
+    fontSize: 16,
+    fontFamily: Typography.family.primary.bold,
+    textAlign: "center",
+  },
+
+  crewEmptyBody: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.text.secondary,
+    textAlign: "center",
+    marginTop: 6,
   },
 
   centerState: {

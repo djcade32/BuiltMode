@@ -11,6 +11,11 @@ const ICONS: Record<string, string> = {
   milestone_achieved: "trophy",
   official_week_started: "flag-checkered",
   weekly_plan_reminder: "calendar-alt",
+  crew_invite: "users",
+  crew_invite_accepted: "user-check",
+  crew_ownership_transferred: "crown",
+  crew_removed: "user-minus",
+  crew_deleted: "users-slash",
 };
 
 type Props = {

@@ -4,6 +4,8 @@ import { logger } from "firebase-functions";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { auth, db } from "../lib/firebaseAdmin.js";
+import { removeUserFromAllCrews } from "../services/crewMembership.js";
+import { deleteWorkosUser, workosApiKey } from "../services/workosService.js";
 
 const PAGE_SIZE = 100;
 const LEASE_MS = 10 * 60_000;
@@ -23,7 +25,7 @@ export function validateDeletionRequest(request: Pick<CallableRequest, "auth" | 
 }
 
 export const deleteBuiltModeAccount = onCall(
-  { timeoutSeconds: 540, memory: "512MiB", region: "us-central1" },
+  { timeoutSeconds: 540, memory: "512MiB", region: "us-central1", secrets: [workosApiKey] },
   async (request) => {
     const uid = validateDeletionRequest(request);
     const jobRef = db.doc(`accountDeletions/${uid}`);
@@ -58,14 +60,14 @@ export async function handleDeleteUnfinishedSignup(uid: string | undefined) {
 }
 
 export const deleteUnfinishedSignup = onCall(
-  { timeoutSeconds: 540, memory: "512MiB", region: "us-central1" },
+  { timeoutSeconds: 540, memory: "512MiB", region: "us-central1", secrets: [workosApiKey] },
   (request) => handleDeleteUnfinishedSignup(request.auth?.uid),
 );
 
 // A durable job lets cleanup resume even if the client disconnects or the
 // callable times out. Completed jobs get one final sweep after old ID tokens expire.
 export const retryAccountDeletions = onSchedule(
-  { schedule: "every 15 minutes", timeZone: "UTC", timeoutSeconds: 540, memory: "512MiB", region: "us-central1", retryCount: 3 },
+  { schedule: "every 15 minutes", timeZone: "UTC", timeoutSeconds: 540, memory: "512MiB", region: "us-central1", secrets: [workosApiKey], retryCount: 3 },
   async () => {
     const jobs = await db.collection("accountDeletions")
       .where("nextAttemptAt", "<=", Timestamp.now()).orderBy("nextAttemptAt").limit(20).get();
@@ -94,6 +96,7 @@ export async function processAccountDeletion(uid: string): Promise<boolean> {
       if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
     }
     await deleteAccountData(uid);
+    await deleteWorkosUser(uid);
     try {
       await auth.deleteUser(uid);
     } catch (error) {
@@ -139,6 +142,10 @@ export async function deleteAccountData(uid: string): Promise<void> {
     });
   });
 
+  // Leave crews while friendships still exist, passing ownership on, then drop
+  // invitations sent to this user. Invitations they sent belong to the crew and stay.
+  await removeUserFromAllCrews(uid);
+  await deleteMatching(db.collection("crewInvites").where("inviteeUid", "==", uid));
   await deleteMatching(db.collectionGroup("friends").where("uid", "==", uid));
   await deleteMatching(db.collectionGroup("blockedUsers").where("uid", "==", uid));
   for (const field of ["fromUid", "toUid"]) {

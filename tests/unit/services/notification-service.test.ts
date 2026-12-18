@@ -259,6 +259,32 @@ test("an inbox milestone opens every time, even after its push was already handl
   expect(router.push).toHaveBeenCalledWith("/(protected)/(tabs)/(profile)/milestoneHistory", { withAnchor: true });
 });
 
+const crewsList = (crewId?: string) => ({
+  pathname: "/(protected)/(tabs)/(feed)/friendsList",
+  params: crewId ? { tab: "crews", crewId } : { tab: "crews" },
+});
+const crewDetails = { pathname: "/(protected)/(tabs)/(feed)/crews/[id]", params: { id: "crew1" } };
+
+test.each([
+  ["crew_invite", crewsList("crew1")],
+  ["crew_invite_accepted", crewDetails],
+  ["crew_ownership_transferred", crewDetails],
+  ["crew_removed", crewsList()],
+  ["crew_deleted", crewsList()],
+])("a %s notification opens the right crew screen", (type, destination) => {
+  openInboxNotification({ type, crewId: "crew1", recipientUid: "alice" });
+  expect(router.push).toHaveBeenCalledWith(destination, { withAnchor: true });
+});
+
+test("a crew invitation tapped on the lock screen opens it for the correct account only", () => {
+  subscribeToNotificationOpens();
+  const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+  open({ data: { type: "crew_invite", crewId: "crew1", targetUid: "bob", screen: "crews" } });
+  expect(router.push).not.toHaveBeenCalled();
+  open({ data: { type: "crew_invite", crewId: "crew1", targetUid: "alice", screen: "crews" } });
+  expect(router.push).toHaveBeenCalledWith(crewsList("crew1"), { withAnchor: true });
+});
+
 test("tapping the weekly plan reminder opens Settings for the correct account", () => {
   subscribeToNotificationOpens();
   const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];

@@ -191,14 +191,16 @@ export const getUserFeed = async ({
   limit: pageSize,
 }: {
   pageParam?: FeedCursor | null;
-  params: { uid: string };
+  /** `actorUids` limits the feed to those people's posts, such as a crew's members (30 at most). */
+  params: { uid: string; actorUids?: string[] };
   limit: number;
 }): Promise<InfinitePage<FeedItem, FeedCursor>> => {
   const feedRef = collection(db, `userFeeds/${params.uid}/items`);
+  const authorFilter = params.actorUids ? [where("actorUid", "in", params.actorUids)] : [];
 
   const feedQuery = pageParam
-    ? query(feedRef, orderBy("createdAt", "desc"), startAfter(pageParam), limit(pageSize))
-    : query(feedRef, orderBy("createdAt", "desc"), limit(pageSize));
+    ? query(feedRef, ...authorFilter, orderBy("createdAt", "desc"), startAfter(pageParam), limit(pageSize))
+    : query(feedRef, ...authorFilter, orderBy("createdAt", "desc"), limit(pageSize));
 
   const snapshot = await getDocs(feedQuery);
 

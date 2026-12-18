@@ -1,6 +1,7 @@
 import ExercisePerformanceItem from "@/components/exercises/ExercisePerformanceItem";
 import ExerciseRecordCard from "@/components/exercises/ExerciseRecordCard";
 import RecordProgressChart from "@/components/exercises/RecordProgressChart";
+import SessionVolumeChart from "@/components/exercises/SessionVolumeChart";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
@@ -14,6 +15,7 @@ import {
   getRecordUnit,
   getRecordValue,
   getSessionRecordTags,
+  getSessionVolumePoints,
   METRIC_TYPE_LABELS,
   RECORD_COLORS,
   RECORD_LABELS,
@@ -62,6 +64,11 @@ const ExerciseDetails = () => {
   const stats = statsQuery.data ?? null;
   const history = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
   const workouts = useMemo(() => workoutsQuery.data?.pages.flatMap((page) => page.items) ?? [], [workoutsQuery.data]);
+  // Only the first page (the latest workouts), so the chart doesn't change as more load while scrolling.
+  const volume = useMemo(
+    () => getSessionVolumePoints(workoutsQuery.data?.pages[0]?.items ?? [], exerciseId),
+    [workoutsQuery.data, exerciseId],
+  );
 
   const recordTypes = RECORD_ORDER.filter((type) => stats?.records[type]);
   const [selectedType, setSelectedType] = useState<RecordType | null>(null);
@@ -131,8 +138,26 @@ const ExerciseDetails = () => {
             </View>
           )}
         </View>
-        <RecordProgressChart points={points} color={color} formatValue={formatValue} />
+        {/* A new key clears the tapped PR when another record is charted. */}
+        <RecordProgressChart key={chartedType} points={points} color={color} formatValue={formatValue} />
         {recordTypes.length > 1 && <ThemedText style={styles.chartHint}>Tap a record above to chart it</ThemedText>}
+      </View>
+    );
+  };
+
+  // Volume only adds up for weight × reps, and one workout makes no trend.
+  const renderVolume = () => {
+    if (displayMetric !== "weight_reps" || volume.points.length < 2) return null;
+    return (
+      <View style={styles.card}>
+        <View style={styles.chartTitleContainer}>
+          <ThemedText style={styles.chartTitle}>Volume</ThemedText>
+          <ThemedText style={styles.mutedText}>
+            Weight × reps in your last {volume.points.length} workouts
+          </ThemedText>
+        </View>
+        <SessionVolumeChart points={volume.points} unit={volume.unit} color={Colors.accent.primary} />
+        <ThemedText style={styles.chartHint}>Tap a bar to see its volume</ThemedText>
       </View>
     );
   };
@@ -177,6 +202,8 @@ const ExerciseDetails = () => {
       ) : (
         renderEmptyState()
       )}
+
+      {renderVolume()}
 
       {workouts.length > 0 && (
         <View style={styles.pastHeader}>

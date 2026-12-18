@@ -12,6 +12,7 @@ export const TOUR_IDS = {
   homeIntro: "home-intro",
   feedIntro: "feed-intro",
   friendsIntro: "friends-intro",
+  crewsIntro: "crews-intro",
 } as const;
 
 export type TourId = (typeof TOUR_IDS)[keyof typeof TOUR_IDS];

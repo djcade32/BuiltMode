@@ -4,7 +4,16 @@ import { getUserFriends } from '@/services/social-service';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+let mockParams: Record<string, string> = {};
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock('@/components/crews/CrewsTab', () => {
+  const { Text } = require('react-native');
+  return ({ invitationCrewId }: { invitationCrewId?: string }) => <Text>{`Crews tab ${invitationCrewId ?? ''}`}</Text>;
+});
+jest.mock('@/hooks/crews/useCrewInvitations', () => ({ useCrewInvitations: () => ({ data: [] }) }));
 jest.mock('@/stores/user-store', () => ({ useUserStore: () => ({ user: { uid: 'me' } }) }));
 jest.mock('@/services/social-service', () => ({
   getUserFriends: jest.fn(), getIncomingFriendRequests: jest.fn().mockResolvedValue([]),
@@ -24,6 +33,7 @@ const show = async () => {
   await screen.findByText('djcade32');
 };
 beforeEach(() => {
+  mockParams = {};
   jest.useFakeTimers();
   jest.clearAllMocks();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -158,4 +168,11 @@ test('keeps the search input outside the scrolling friends list', async () => {
   fireEvent.changeText(input(), 'cade');
   await advance(300);
   expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: 'cade' } });
+});
+
+test('a crew notification opens the Crews side and passes the invitation along', async () => {
+  mockParams = { tab: 'crews', crewId: 'crew1' };
+  render(<QueryClientProvider client={client}><FriendsList /></QueryClientProvider>);
+  expect(await screen.findByText('Crews tab crew1')).toBeTruthy();
+  expect(screen.queryByPlaceholderText('Search by username')).toBeNull();
 });

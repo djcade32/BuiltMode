@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { FlatList } from "react-native";
 import ViewTemplates from "@/app/(protected)/(tabs)/(workout)/viewTemplates";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useUserStore } from "@/stores/user-store";
@@ -8,10 +9,11 @@ import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 
 const mockPush = jest.fn();
 let mockTemplates: any[] = [];
+const mockRefetch = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismiss: jest.fn() }) }));
 jest.mock("@/hooks/workouts/useUserTemplatesInfinite", () => ({ useUserTemplatesInfinite: () => ({
   data: { pages: [{ items: mockTemplates }] }, isLoading: false, error: null,
-  fetchNextPage: jest.fn(), hasNextPage: false, isFetchingNextPage: false,
+  fetchNextPage: jest.fn(), hasNextPage: false, isFetchingNextPage: false, refetch: mockRefetch,
 }) }));
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
@@ -40,4 +42,15 @@ test("standalone template summaries keep the existing wording", () => {
   const view = render(<ViewTemplates />);
   expect(view.getByText("2 exercises")).toBeTruthy();
   expect(view.queryByText(/superset/)).toBeNull();
+});
+
+test("pulling down the list reloads templates", async () => {
+  mockTemplates = [{ id: "t1", name: "Agent Workout", workoutType: "strength", exercises: [makeExercise()] }];
+  const view = render(<ViewTemplates />);
+  const list = view.UNSAFE_getByType(FlatList);
+  await act(async () => {
+    await list.props.refreshControl.props.onRefresh();
+  });
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+  expect(view.UNSAFE_getByType(FlatList).props.refreshControl.props.refreshing).toBe(false);
 });

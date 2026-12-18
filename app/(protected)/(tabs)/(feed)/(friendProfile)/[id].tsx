@@ -9,6 +9,7 @@ import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHisto
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useBlockedUsers } from "@/hooks/social/useBlockedUsers";
 import { useQuery } from "@/hooks/useQuery";
+import { confirmEndFriendship } from "@/lib/crews/confirmEndFriendship";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
 import { removeFriend } from "@/services/social-service";
 import {
@@ -55,30 +56,29 @@ const FriendProfileContent = () => {
   const [isDropdownOpened, setIsDropdownOpened] = useState(false);
   const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false);
 
+  const block = async () => {
+    try {
+      await blocks.setBlocked(
+        { uid: id, username: userInfo?.usernameLower ?? null, displayName: userInfo?.displayName ?? null },
+        true,
+      );
+      if (useUserStore.getState().user?.uid === user?.uid)
+        router.replace("/(protected)/(tabs)/(feed)/feed");
+    } catch {
+      Alert.alert("Unable to block user", "Please check your connection and try again.");
+    }
+  };
+
+  // Both warn about crews you share, since ending the friendship removes you from them.
   const confirmBlock = () =>
-    Alert.alert(
-      "Block this user?",
-      "Their posts will disappear from your feed. Your friendship and pending requests will be removed. You can unblock them in Settings.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Block User",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await blocks.setBlocked(
-                { uid: id, username: userInfo?.usernameLower ?? null, displayName: userInfo?.displayName ?? null },
-                true,
-              );
-              if (useUserStore.getState().user?.uid === user?.uid)
-                router.replace("/(protected)/(tabs)/(feed)/feed");
-            } catch {
-              Alert.alert("Unable to block user", "Please check your connection and try again.");
-            }
-          },
-        },
-      ],
-    );
+    confirmEndFriendship({ action: "block", otherUid: id, otherName: userInfo?.displayName ?? "", onConfirm: block });
+  const confirmUnfriend = () =>
+    confirmEndFriendship({
+      action: "unfriend",
+      otherUid: id,
+      otherName: userInfo?.displayName ?? "",
+      onConfirm: () => removeFriendFunc(id),
+    });
 
   const [isLoadingData, setIsLoadingData] = useState(true);
 
@@ -258,16 +258,7 @@ const FriendProfileContent = () => {
                 <TouchableOpacity
                   activeOpacity={0.85}
                   style={styles.unfriendButton}
-                  onPress={() =>
-                    Alert.alert("Are You Sure?", "You will lose access to this user's profile", [
-                      {
-                        text: "Unfriend",
-                        onPress: () => removeFriendFunc(id),
-                        style: "destructive",
-                      },
-                      { text: "Cancel" },
-                    ])
-                  }
+                  onPress={confirmUnfriend}
                   disabled={isPending}
                 >
                   {isPending ? (

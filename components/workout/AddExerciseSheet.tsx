@@ -52,8 +52,9 @@ const AddExerciseSheet = ({ onClose, onAdd }: Props) => {
   // save adds the exercise anyway.
   const [isSaving, setIsSaving] = useState(false);
 
+  // Full height, just below the status bar, so the list has room above the keyboard.
   return (
-    <AppBottomSheet ref={sheetRef} onClose={onClose} height="78%" dismissible={!isSaving}>
+    <AppBottomSheet ref={sheetRef} onClose={onClose} height="100%" dismissible={!isSaving}>
       {/* A new account gets fresh form state and its own pending-save lifetime. */}
       <AddExerciseSheetContent
         key={uid}
@@ -326,6 +327,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
 
           <Input
             inBottomSheet
+            clearable
             autoCapitalize="words"
             placeholder="Search exercises"
             placeholderTextColor={Colors.icon}
@@ -389,6 +391,8 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
               },
             ]}
             keyboardShouldPersistTaps="handled"
+            // Scrolling closes the keyboard, so the whole list shows above the Add button.
+            keyboardDismissMode="on-drag"
             // An inline component function would remount the button on
             // each active-workout timer update, interrupting presses.
             ListEmptyComponent={(

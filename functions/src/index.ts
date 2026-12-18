@@ -383,9 +383,25 @@ export { registerPushToken, unregisterPushToken } from "./functions/pushTokens.j
 
 export { clearNotifications, markNotificationsSeen } from "./functions/notifications.js";
 
-export { reportFeedPost } from "./functions/reportPost.js";
+export { reportCrew, reportFeedPost } from "./functions/reportPost.js";
 
 export { blockUser, unblockUser, cleanUpBlockedUserFeed } from "./functions/blocking.js";
+
+export {
+  cancelCrewInvite,
+  createCrew,
+  deleteCrew,
+  getCrewDetails,
+  getCrewInviteOptions,
+  getSharedCrews,
+  inviteToCrew,
+  leaveCrew,
+  removeCrewMember,
+  respondToCrewInvite,
+  transferCrewOwnership,
+  updateCrew,
+} from "./functions/crew.js";
+export { expireCrewInvites } from "./scheduled/expireCrewInvites.js";
 
 export { acceptTerms } from "./functions/legal.js";
 
@@ -405,3 +421,5 @@ export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./func
 export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";
 
 export { notifyMilestoneAchieved } from "./triggers/notifyMilestoneAchieved.js";
+
+export { completeAiConnection, mcp } from "./functions/mcp.js";

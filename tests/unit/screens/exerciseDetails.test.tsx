@@ -150,3 +150,30 @@ test("one or two records share a row; three or more scroll sideways", () => {
   expect(screen.getByTestId("record-scroll")).toBeTruthy();
   expect(screen.getByText("Max Reps")).toBeTruthy();
 });
+
+test("charts volume for weight × reps once there are two workouts", () => {
+  mockStats.mockReturnValue({ data: benchStats, isLoading: false });
+  const older = {
+    ...workout,
+    sessionId: "session-1",
+    workoutLocalDate: "2026-12-02",
+    exercises: [{ ...workout.exercises[0], sets: [{ id: "s2", weight: 200, reps: 5 }] }],
+  };
+  mockWorkouts.mockReturnValue({ data: { pages: [{ items: [workout, older] }] }, hasNextPage: false });
+  render(<ExerciseDetails />);
+  expect(screen.getByText("Volume")).toBeTruthy();
+  expect(screen.getByText("Weight × reps in your last 2 workouts")).toBeTruthy();
+});
+
+test("hides the volume chart with only one workout or for other metrics", () => {
+  mockStats.mockReturnValue({ data: benchStats, isLoading: false });
+  const { unmount } = render(<ExerciseDetails />);
+  expect(screen.queryByText("Volume")).toBeNull();
+  unmount();
+
+  const twoWorkouts = [workout, { ...workout, sessionId: "session-1", workoutLocalDate: "2026-12-02" }];
+  mockWorkouts.mockReturnValue({ data: { pages: [{ items: twoWorkouts }] }, hasNextPage: false });
+  mockStats.mockReturnValue({ data: { ...benchStats, metricType: "reps_only" }, isLoading: false });
+  render(<ExerciseDetails />);
+  expect(screen.queryByText("Volume")).toBeNull();
+});
