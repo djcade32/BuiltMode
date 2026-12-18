@@ -11,7 +11,7 @@ jest.mock("@expo/vector-icons", () => ({ FontAwesome6: "FontAwesome6", MaterialI
 const member = (overrides: Partial<CrewMemberDetails> = {}): CrewMemberDetails => ({
   uid: "james", displayName: "James Wilson", username: "james", avatarUrl: null, role: "member", joinedAtMs: 0,
   weeklyTargetDays: 5, activeDays: 4, metTarget: false, isDeloadWeek: false, isPracticeWeek: false,
-  canNudge: false, nudgedByMe: false, ...overrides,
+  modeScore: 70, streakWeeks: 3, canNudge: false, nudgedByMe: false, ...overrides,
 });
 
 test.each([

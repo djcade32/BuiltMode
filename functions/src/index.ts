@@ -397,6 +397,7 @@ export {
   deleteCrew,
   getCrewDetails,
   getCrewInviteOptions,
+  getCrewProgress,
   getSharedCrews,
   inviteToCrew,
   leaveCrew,

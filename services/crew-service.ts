@@ -20,6 +20,7 @@ import type {
   CrewDetails,
   CrewInvite,
   CrewInviteOptions,
+  CrewProgress,
   ReportCrewResponse,
   SharedCrew,
 } from "@builtmode/shared";
@@ -111,6 +112,9 @@ export const transferCrewOwnership = (request: TransferCrewOwnershipRequest) =>
 
 export const getCrewDetails = ({ params }: { params: { crewId: string } }) =>
   callCrewFunction<CrewIdRequest, CrewDetails>("getCrewDetails", { crewId: params.crewId });
+
+export const getCrewProgress = ({ params }: { params: { crewId: string } }) =>
+  callCrewFunction<CrewIdRequest, CrewProgress>("getCrewProgress", { crewId: params.crewId });
 
 export const getCrewInviteOptions = ({ params }: { params: GetCrewInviteOptionsRequest }) =>
   callCrewFunction<GetCrewInviteOptionsRequest, CrewInviteOptions>("getCrewInviteOptions", params);

@@ -3,6 +3,8 @@ import CrewAccountabilityCard from "@/components/crews/CrewAccountabilityCard";
 import CrewDetailsTabs, { CrewDetailsTab } from "@/components/crews/CrewDetailsTabs";
 import CrewFeedList from "@/components/crews/CrewFeedList";
 import { getCrewInitials } from "@/components/crews/CrewListRow";
+import CrewLeaderboardLink from "@/components/crews/CrewLeaderboardLink";
+import CrewLinkRow from "@/components/crews/CrewLinkRow";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
 import CrewRecapCard from "@/components/crews/CrewRecapCard";
 import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScreenHeader";
@@ -208,6 +210,23 @@ export default function CrewDetailsScreen() {
               />
             ))}
           </View>
+        </View>
+
+        <View style={styles.section}>
+          {/* A leaderboard of one isn't useful. */}
+          {otherMembers.length > 0 && (
+            <CrewLeaderboardLink
+              members={details.members}
+              viewerUid={uid}
+              onPress={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/leaderboard`)}
+            />
+          )}
+          <CrewLinkRow
+            icon="chart-simple"
+            title="Progress"
+            subtitle="Your crew's consistency over time"
+            onPress={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/progress`)}
+          />
         </View>
 
         {details.pendingInviteCount > 0 && (

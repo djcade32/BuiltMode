@@ -25,8 +25,11 @@ import {
   CrewMember,
   CrewMemberDetails,
   CrewNudge,
+  CrewProgress,
   CrewRecapDoc,
+  CrewRecapMemberWeek,
   CrewWeeklyRecap,
+  CrewWeekStatus,
   PendingCrewInvite,
   SharedCrew,
 } from "@builtmode/shared/types/crew";
@@ -448,8 +451,13 @@ function isNudgeableWeek(week: FirebaseFirestore.DocumentData | undefined): bool
 
 /** One member's row on Crew Details: their own current week, in their own home time zone. */
 async function getMemberDetails(uid: string, member: CrewMember, now: Date, viewerUid: string): Promise<CrewMemberDetails> {
-  const [profile, userSnapshot] = await Promise.all([getProfile(uid), db.doc(`users/${uid}`).get()]);
+  const [profile, userSnapshot, statsSnapshot] = await Promise.all([
+    getProfile(uid),
+    db.doc(`users/${uid}`).get(),
+    db.doc(`userStats/${uid}`).get(),
+  ]);
   const user = userSnapshot.data();
+  const stats = statsSnapshot.data();
 
   let week: FirebaseFirestore.DocumentData | undefined;
   let nudgedByMe = false;
@@ -469,9 +477,26 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date, view
     metTarget: week?.metTargetThisWeek ?? false,
     isDeloadWeek: week?.isDeloadWeek ?? false,
     isPracticeWeek: !week?.isOfficialWeek,
+    // The score stays null until the first official workout, so an official week without one counts as 0.
+    modeScore: stats?.modeScore ?? (week?.isOfficialWeek ? 0 : null),
+    streakWeeks: stats?.currentWeekStreak ?? 0,
     canNudge: uid !== viewerUid && !nudgedByMe && isNudgeableWeek(week),
     nudgedByMe,
   };
+}
+
+/** Rule: the owner first, then alphabetical. Never sorted by progress. */
+function sortOwnerFirst(members: { uid: string; displayName: string }[], ownerUid: string): void {
+  members.sort((a, b) =>
+    Number(b.uid === ownerUid) - Number(a.uid === ownerUid) || a.displayName.localeCompare(b.displayName));
+}
+
+/** The crew, if the caller is in it. Anyone else gets the same error as for a crew that doesn't exist. */
+async function getCrewForMember(uid: string, crewId: string): Promise<Crew> {
+  const crew = (await crewRef(crewId).get()).data() as Crew | undefined;
+  if (!crew) throw new HttpsError("not-found", CREW_UNAVAILABLE_MESSAGE);
+  assertMember(crew, uid);
+  return crew;
 }
 
 const RECAP_SHOWN_DAYS = 7;
@@ -488,9 +513,7 @@ async function getLastWeekRecap(crew: Crew, now: Date): Promise<CrewWeeklyRecap 
   if (memberWeeks.length === 0) return null;
   const members = await Promise.all(memberWeeks.map(async (member) =>
     ({ ...member, displayName: (await getProfile(member.uid)).displayName })));
-  // Rule: the owner first, then alphabetical. Never sorted by progress.
-  members.sort((a, b) =>
-    Number(b.uid === crew.ownerUid) - Number(a.uid === crew.ownerUid) || a.displayName.localeCompare(b.displayName));
+  sortOwnerFirst(members, crew.ownerUid);
 
   const isWeekBefore = previous?.weekId === subtractWeeks(latest.weekId, 1);
   return {
@@ -505,17 +528,12 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
   const uid = requireUid(callerUid);
   const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
   await assertAccountActive(uid);
-
-  const crew = (await crewRef(crewId).get()).data() as Crew | undefined;
-  if (!crew) throw new HttpsError("not-found", CREW_UNAVAILABLE_MESSAGE);
-  assertMember(crew, uid);
+  const crew = await getCrewForMember(uid, crewId);
 
   const now = new Date();
   const members = await Promise.all(crew.memberUids.map((memberUid) =>
     getMemberDetails(memberUid, crew.members[memberUid], now, uid)));
-  // Rule: the owner first, then alphabetical. Never sorted by progress.
-  members.sort((a, b) =>
-    Number(b.uid === crew.ownerUid) - Number(a.uid === crew.ownerUid) || a.displayName.localeCompare(b.displayName));
+  sortOwnerFirst(members, crew.ownerUid);
 
   // Practice and deload weeks don't count toward "members met target".
   const counted = members.filter((member) => !member.isPracticeWeek && !member.isDeloadWeek);
@@ -555,6 +573,36 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     pendingInvites,
     lastWeekRecap: await getLastWeekRecap(crew, now),
   };
+}
+
+function getWeekStatus(week: CrewRecapMemberWeek): CrewWeekStatus {
+  if (week.isPracticeWeek) return "practice";
+  if (week.isDeloadWeek) return "deload";
+  return week.metTarget ? "met" : "missed";
+}
+
+/** The crew's finished weeks for the progress screen, from its saved recaps. */
+export async function handleGetCrewProgress(callerUid: string | undefined, input: unknown): Promise<CrewProgress> {
+  const uid = requireUid(callerUid);
+  const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
+  await assertAccountActive(uid);
+  const crew = await getCrewForMember(uid, crewId);
+
+  const members = await Promise.all(crew.memberUids.map(async (memberUid) =>
+    ({ uid: memberUid, displayName: (await getProfile(memberUid)).displayName })));
+  sortOwnerFirst(members, crew.ownerUid);
+
+  const recaps = await crewRef(crewId).collection("recaps").orderBy("weekId").get();
+  const weeks = recaps.docs.map((doc) => {
+    const recap = doc.data() as CrewRecapDoc;
+    const currentMembers = recap.members.filter((member) => crew.memberUids.includes(member.uid));
+    return {
+      weekId: recap.weekId,
+      summary: summarizeRecap(recap.members),
+      statuses: Object.fromEntries(currentMembers.map((member) => [member.uid, getWeekStatus(member)])),
+    };
+  });
+  return { name: crew.name, members, weeks };
 }
 
 /** Reads many documents in groups, because one getAll call has a size limit. */
@@ -714,6 +762,7 @@ export const leaveCrew = onCall((request) => handleLeaveCrew(request.auth?.uid, 
 export const removeCrewMember = onCall((request) => handleRemoveCrewMember(request.auth?.uid, request.data));
 export const transferCrewOwnership = onCall((request) => handleTransferCrewOwnership(request.auth?.uid, request.data));
 export const getCrewDetails = onCall((request) => handleGetCrewDetails(request.auth?.uid, request.data));
+export const getCrewProgress = onCall((request) => handleGetCrewProgress(request.auth?.uid, request.data));
 export const getCrewInviteOptions = onCall((request) => handleGetCrewInviteOptions(request.auth?.uid, request.data));
 export const nudgeCrewMember = onCall((request) => handleNudgeCrewMember(request.auth?.uid, request.data));
 export const getSharedCrews = onCall((request) => handleGetSharedCrews(request.auth?.uid, request.data));

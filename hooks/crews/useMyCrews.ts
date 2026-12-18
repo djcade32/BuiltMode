@@ -7,6 +7,7 @@ export const crewQueryKeys = {
   myCrews: ["my-crews"] as const,
   invitations: ["crew-invitations"] as const,
   details: (crewId: string) => ["crew-details", crewId] as const,
+  progress: (crewId: string) => ["crew-progress", crewId] as const,
   inviteOptions: ["crew-invite-options"] as const,
 };
 

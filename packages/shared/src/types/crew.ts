@@ -83,6 +83,9 @@ export type CrewMemberDetails = {
   metTarget: boolean;
   isDeloadWeek: boolean;
   isPracticeWeek: boolean;
+  /** The member's current Mode Score, or null while they're in their practice week and unranked. */
+  modeScore: number | null;
+  streakWeeks: number;
   /** Whether the viewer can nudge this member right now. Always false on the viewer's own row. */
   canNudge: boolean;
   /** Whether the viewer already nudged this member during the member's current week. */
@@ -156,6 +159,27 @@ export type CrewWeeklyRecap = {
   summary: CrewRecapSummary;
   /** The week before, for "up from" or "down from". Null when there is no earlier recap. */
   previousSummary: CrewRecapSummary | null;
+};
+
+/** How one member's finished week went. Practice and deload weeks don't count toward "met target". */
+export type CrewWeekStatus = "met" | "missed" | "deload" | "practice";
+
+export type CrewProgressWeek = {
+  /** The Monday the week started. */
+  weekId: string;
+  /** Includes people who have since left, so the crew's history doesn't change when someone leaves. */
+  summary: CrewRecapSummary;
+  /** Current members only. Someone who joined after the week has no entry. */
+  statuses: Record<string, CrewWeekStatus>;
+};
+
+/** The crew's history, read from its weekly recaps. */
+export type CrewProgress = {
+  name: string;
+  /** The owner first, then everyone else alphabetically. Never sorted by progress. */
+  members: { uid: string; displayName: string }[];
+  /** Finished weeks only, oldest first. */
+  weeks: CrewProgressWeek[];
 };
 
 export type CrewInviteOptions = {
