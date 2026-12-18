@@ -161,6 +161,27 @@ export type CrewWeeklyRecap = {
   previousSummary: CrewRecapSummary | null;
 };
 
+/** How one member's finished week went. Practice and deload weeks don't count toward "met target". */
+export type CrewWeekStatus = "met" | "missed" | "deload" | "practice";
+
+export type CrewProgressWeek = {
+  /** The Monday the week started. */
+  weekId: string;
+  /** Includes people who have since left, so the crew's history doesn't change when someone leaves. */
+  summary: CrewRecapSummary;
+  /** Current members only. Someone who joined after the week has no entry. */
+  statuses: Record<string, CrewWeekStatus>;
+};
+
+/** The crew's history, read from its weekly recaps. */
+export type CrewProgress = {
+  name: string;
+  /** The owner first, then everyone else alphabetically. Never sorted by progress. */
+  members: { uid: string; displayName: string }[];
+  /** Finished weeks only, oldest first. */
+  weeks: CrewProgressWeek[];
+};
+
 export type CrewInviteOptions = {
   /** For each of your friends, the other friends of yours they are not friends with. */
   notFriendsWith: Record<string, string[]>;

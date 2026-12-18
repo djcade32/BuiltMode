@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import type { CrewRecapDoc } from "@builtmode/shared/types/crew";
 import { Timestamp } from "firebase-admin/firestore";
-import { handleGetCrewDetails } from "../../functions/crew.js";
+import { handleGetCrewDetails, handleGetCrewProgress } from "../../functions/crew.js";
 import { db } from "../../lib/firebaseAdmin.js";
 import { processDueCrewRecaps } from "../../scheduled/processCrewRecaps.js";
 import { buildCrewRecap, getNextCrewStreak, getRecapNotificationBody, getRecapSendAfter } from "../../services/crewRecap.js";
@@ -219,4 +219,22 @@ describe("crew streak", () => {
     const details = await handleGetCrewDetails("norman", { crewId: CREW });
     expect(details.summary).toMatchObject({ streakWeeks: 6, bestStreakWeeks: 7 });
   });
+});
+
+test("crew progress lists finished weeks, keeps former members in the totals, and is for members only", async () => {
+  const memberWeek = (uid: string, overrides = {}) => ({
+    uid, weeklyTargetDays: 4, activeDays: 4, metTarget: true, isDeloadWeek: false, isPracticeWeek: false, streakWeeks: 1, ...overrides,
+  });
+  const saveRecap = (weekId: string, members: object[]) =>
+    db.doc(`crews/${CREW}/recaps/${weekId}`).set({ crewId: CREW, weekId, members, builtAt: Timestamp.now() });
+  await saveRecap("2026-12-07", [memberWeek("norman", { isDeloadWeek: true }), memberWeek("andre", { metTarget: false })]);
+  await saveRecap("2026-11-30", [memberWeek("norman"), memberWeek("former", { metTarget: false }), memberWeek("dante", { isPracticeWeek: true })]);
+
+  const progress = await handleGetCrewProgress("dante", { crewId: CREW });
+  expect(progress.members.map((member) => member.displayName)).toEqual(["Norman Cade", "Andre", "Dante"]);
+  expect(progress.weeks).toEqual([
+    { weekId: "2026-11-30", summary: { membersCounted: 2, membersMetTarget: 1 }, statuses: { norman: "met", dante: "practice" } },
+    { weekId: "2026-12-07", summary: { membersCounted: 1, membersMetTarget: 0 }, statuses: { norman: "deload", andre: "missed" } },
+  ]);
+  await expect(handleGetCrewProgress("stranger", { crewId: CREW })).rejects.toMatchObject({ code: "not-found" });
 });
