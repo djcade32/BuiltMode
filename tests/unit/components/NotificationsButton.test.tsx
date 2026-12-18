@@ -26,7 +26,7 @@ beforeEach(() => {
 test("listens for the user's unseen notifications and opens the inbox", () => {
   render(<NotificationsButton uid="alice" />);
   expect((onSnapshot as jest.Mock).mock.calls[0][0]).toEqual([
-    { path: "users/alice/notifications" }, { condition: ["readAt", "==", null] }, { limit: 10 },
+    { path: "users/alice/notifications" }, { condition: ["readAt", "==", null] }, { limit: 99 },
   ]);
   publish(0);
   expect(screen.queryByText("0")).toBeNull();

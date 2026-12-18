@@ -63,13 +63,16 @@ function toInboxNotification(document: QueryDocumentSnapshot, uid: string): Inbo
   };
 }
 
-// Ten documents are enough to distinguish 1–9 from 9+ without loading every notification.
+// Capped at 99 so the app icon badge matches the number the server puts in each push.
+// The bell still shows 9+ above nine.
+const MAX_UNSEEN_COUNT = 99;
+
 export function subscribeToUnseenNotificationCount(
   uid: string,
   onCount: (count: number) => void,
   onError: (error: Error) => void,
 ) {
-  const unseen = query(collection(db, `users/${uid}/notifications`), where("readAt", "==", null), limit(10));
+  const unseen = query(collection(db, `users/${uid}/notifications`), where("readAt", "==", null), limit(MAX_UNSEEN_COUNT));
   return onSnapshot(unseen, (snapshot) => onCount(snapshot.size), onError);
 }
 

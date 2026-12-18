@@ -1,4 +1,5 @@
 jest.mock("@/components/system/PendingMilestoneNotification", () => () => null);
+jest.mock("@/components/system/AppIconBadgeSync", () => () => null);
 import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 import { act, render, screen } from "@testing-library/react-native";
 import ProtectedLayout from "../../app/(protected)/_layout";
