@@ -11,7 +11,8 @@ jest.mock("../../services/accountDeletionGuard.js", () => ({ isAccountDeleting: 
 const db = getFirestore();
 const send = jest.fn();
 const get = jest.fn();
-const where = jest.fn(() => ({ get }));
+const noUnseen = { get: async () => ({ data: () => ({ count: 0 }) }) };
+const where = jest.fn(() => ({ get, count: () => noUnseen }));
 const input = { recipientUid: "alice", title: "Milestone", body: "Earned", type: "milestone_achieved" as const };
 beforeEach(() => {
   jest.clearAllMocks();
@@ -51,4 +52,40 @@ test("a log failure does not retry a delivered push", async () => {
   send.mockResolvedValue({ responses: [{ success: true }, { success: true }] });
   (db.runTransaction as jest.Mock).mockRejectedValue(new Error("log unavailable"));
   expect(await sendPushNotificationToUser(input)).toMatchObject({ retryable: false, successCount: 2 });
+});
+describe("app icon badge", () => {
+  const countGet = jest.fn();
+  const existingGet = jest.fn();
+  const sentPayload = () => send.mock.lastCall[0];
+  beforeEach(() => {
+    send.mockResolvedValue({ responses: [{ success: true }, { success: true }] });
+    // Push tokens are read through where(...).get(); unseen notifications through where(...).count().get().
+    where.mockImplementation(() => ({ get, count: () => ({ get: countGet }) }));
+    countGet.mockResolvedValue({ data: () => ({ count: 2 }) });
+    (db.doc as jest.Mock).mockReturnValue({ get: existingGet });
+    existingGet.mockResolvedValue({ exists: false });
+  });
+  test("the badge is the unseen count plus the notification being sent", async () => {
+    await sendPushNotificationToUser(input);
+    expect(where).toHaveBeenCalledWith("readAt", "==", null);
+    expect(sentPayload().apns.payload.aps.badge).toBe(3);
+    expect(sentPayload().android.notification.notificationCount).toBe(3);
+  });
+  test("a retry whose inbox entry already exists is not counted twice", async () => {
+    existingGet.mockResolvedValue({ exists: true });
+    await sendPushNotificationToUser({ ...input, logId: "milestone-1" });
+    expect(db.doc).toHaveBeenCalledWith("users/alice/notifications/milestone-1");
+    expect(sentPayload().apns.payload.aps.badge).toBe(2);
+  });
+  test("the badge is capped at 99", async () => {
+    countGet.mockResolvedValue({ data: () => ({ count: 150 }) });
+    await sendPushNotificationToUser(input);
+    expect(sentPayload().apns.payload.aps.badge).toBe(99);
+  });
+  test("a failed count still sends the push without a badge", async () => {
+    countGet.mockRejectedValue(new Error("count unavailable"));
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await sendPushNotificationToUser(input)).toMatchObject({ status: "sent", successCount: 2 });
+    expect(sentPayload().apns.payload.aps.badge).toBeUndefined();
+  });
 });

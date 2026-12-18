@@ -38,6 +38,8 @@ type PushTokenDoc = {
 };
 
 const MAX_TOKENS_PER_MULTICAST = 500;
+// Matches the app's unseen listener, so the icon shows the same number before and after the app opens.
+const MAX_BADGE_COUNT = 99;
 
 export type PushDeliveryResult = {
   status: "sent" | "partial" | "failed" | "skipped_no_tokens" | "account_deleted";
@@ -58,12 +60,13 @@ export async function sendPushNotificationToUser({
   const excluded = new Set(excludeTokens);
   const tokens = [...new Set(snapshot.docs.map((doc) => (doc.data() as PushTokenDoc).token))]
     .filter((token) => token && !excluded.has(token));
+  const badge = tokens.length ? await countUnseenForBadge(recipientUid, logId) : undefined;
   for (const tokenChunk of chunkArray(tokens, MAX_TOKENS_PER_MULTICAST)) {
     try {
       const response = await getMessaging().sendEachForMulticast({
         tokens: tokenChunk, notification: { title, body }, data: { ...data, type, recipientUid },
-        apns: { payload: { aps: { sound: "default" } } },
-        android: { priority: "high", notification: { sound: "default" } },
+        apns: { payload: { aps: { sound: "default", badge } } },
+        android: { priority: "high", notification: { sound: "default", notificationCount: badge } },
       });
       const invalidTokens: string[] = [];
       response.responses.forEach((delivery, index) => {
@@ -100,6 +103,25 @@ export async function sendPushNotificationToUser({
       status: result.status, successCount: result.successCount, failureCount: result.failureCount });
   } catch (error) { console.warn("Notification log failed", error); }
   return result;
+}
+
+/**
+ * The app icon badge number: unseen inbox notifications plus the one being sent.
+ * The inbox entry is written after the push, so it is added here unless a retry already wrote it.
+ * Returns undefined when counting fails, so the push still goes out without a number.
+ */
+async function countUnseenForBadge(uid: string, logId?: string): Promise<number | undefined> {
+  try {
+    const [unseen, existing] = await Promise.all([
+      db.collection(`users/${uid}/notifications`).where("readAt", "==", null).count().get(),
+      logId ? db.doc(`users/${uid}/notifications/${logId}`).get() : null,
+    ]);
+    const newEntry = existing?.exists ? 0 : 1;
+    return Math.min(unseen.data().count + newEntry, MAX_BADGE_COUNT);
+  } catch (error) {
+    console.warn("Badge count failed", error);
+    return undefined;
+  }
 }
 
 async function disableInvalidTokens(uid: string, invalidTokens: string[]): Promise<void> {
