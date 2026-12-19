@@ -12,7 +12,7 @@ import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
 import { subscribeToPendingFriendRequestCount } from "@/services/social-service";
 import { useCrewFeedStore } from "@/stores/crew-feed-store";
 import { useUserStore } from "@/stores/user-store";
-import { FeedItem } from "@builtmode/shared";
+import { FeedItem, isCrewPost } from "@builtmode/shared";
 import { FontAwesome5 } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
@@ -182,8 +182,8 @@ export default function Feed() {
   }, [data]);
 
   const feedActorUids = useMemo(() => {
-    // A crew milestone's author is the crew, which has no personal profile.
-    const personalItems = feedItems.filter((item) => item.type !== "crew_milestone");
+    // A crew post's author is the crew, which has no personal profile.
+    const personalItems = feedItems.filter((item) => !isCrewPost(item.type));
     return Array.from(new Set(personalItems.map((item) => item.actorUid).filter(Boolean)));
   }, [feedItems]);
 

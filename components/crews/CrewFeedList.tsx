@@ -3,12 +3,13 @@ import { ThemedText } from "@/components/themed-text";
 import { Colors, Typography } from "@/constants/theme";
 import { useUserFeedInfinite } from "@/hooks/social/useUserFeedInfinite";
 import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
+import { isCrewPost } from "@builtmode/shared";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
 type Props = { uid: string; crewId: string; crewName: string; memberUids: string[] };
 
-/** The crew's posts: the viewer's feed, showing only this crew's members and its own milestones. */
+/** The crew's posts: the viewer's feed, showing only this crew's members and its own posts. */
 export default function CrewFeedList({ uid, crewId, crewName, memberUids }: Props) {
   const { data, isLoading, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useUserFeedInfinite(uid, 15, [crewId, ...memberUids]);
@@ -16,9 +17,9 @@ export default function CrewFeedList({ uid, crewId, crewName, memberUids }: Prop
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   const feedItems = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-  // A crew milestone's author is the crew, which has no personal profile.
+  // A crew post's author is the crew, which has no personal profile.
   const actorUids = useMemo(() => Array.from(new Set(
-    feedItems.filter((item) => item.type !== "crew_milestone").map((item) => item.actorUid),
+    feedItems.filter((item) => !isCrewPost(item.type)).map((item) => item.actorUid),
   )), [feedItems]);
   usePublicProfiles(actorUids);
 

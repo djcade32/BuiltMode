@@ -39,7 +39,7 @@ type RecordDefinition = {
 type RecordUnits = Pick<Exercise, "metricType" | "units" | "distanceUnit">;
 
 const KG_PER_LB = 0.45359237;
-const METERS_PER_UNIT: Record<string, number> = { mi: 1609.344, km: 1000, m: 1, yd: 0.9144 };
+export const METERS_PER_UNIT: Record<DistanceUnit, number> = { mi: 1609.344, km: 1000, m: 1, yd: 0.9144 };
 
 /** A set counts only when every value its metric logs is filled in. */
 function hasRequiredValues(set: ExerciseSet, metricType: ExerciseMetricType): boolean {
@@ -52,12 +52,18 @@ function weightInKg(set: ExerciseSet, { metricType, units }: RecordUnits): numbe
   return unit === "kg" ? set.weight! : set.weight! * KG_PER_LB;
 }
 
-function distanceInMeters(set: ExerciseSet, { metricType, units, distanceUnit }: RecordUnits): number | null {
+/** How far the set went, in meters. Null when no distance was logged. */
+export function getSetDistanceInMeters(set: ExerciseSet, { metricType, units, distanceUnit }: RecordUnits): number | null {
   if (!set.distanceMiles) return null;
-  if (metricType === "weight_distance" && !set.weight) return null;
   // Weight + distance keeps its weight unit in `units`, so its distance unit lives apart.
   const unit = metricType === "weight_distance" ? (distanceUnit ?? "yd") : (units ?? set.distanceUnit ?? "mi");
-  return set.distanceMiles * (METERS_PER_UNIT[unit] ?? 1);
+  return set.distanceMiles * (METERS_PER_UNIT[unit as DistanceUnit] ?? 1);
+}
+
+/** The distance a record is scored by. Weight + distance needs both values. */
+function distanceInMeters(set: ExerciseSet, units: RecordUnits): number | null {
+  if (units.metricType === "weight_distance" && !set.weight) return null;
+  return getSetDistanceInMeters(set, units);
 }
 
 /** Epley formula. A single rep is already a true 1RM. */

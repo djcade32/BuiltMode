@@ -1,5 +1,5 @@
 import { firestoreTimestamp } from "./firestore.js";
-import type { Exercise, WorkoutType } from "./workout.js";
+import type { DistanceUnit, Exercise, WorkoutType } from "./workout.js";
 
 /** Business limits for Crews. The server enforces them; the app uses them for copy and counters. */
 export const CREW_MAX_MEMBERS = 20; // Counts the owner and pending invitations.
@@ -8,6 +8,8 @@ export const CREW_NAME_MAX_LENGTH = 30;
 export const CREW_DESCRIPTION_MAX_LENGTH = 120;
 export const CREW_INVITE_EXPIRY_DAYS = 14;
 export const CREW_REINVITE_COOLDOWN_DAYS = 7;
+export const PLEDGE_MAX_EXERCISES = 5;
+export const PLEDGE_WEEKS = [2, 4, 6, 8];
 
 export type CrewRole = "owner" | "member";
 
@@ -132,6 +134,58 @@ export type CrewWorkout = Pick<
   isLocked: boolean;
 };
 
+export type PledgeUnit = DistanceUnit | "reps" | "min";
+
+/** An exercise that counts toward a pledge. */
+export type PledgeExercise = Pick<Exercise, "name" | "metricType"> & { exerciseId: string };
+
+/** What the member promised. It never changes once the pledge is made. */
+export type PledgeTerms = {
+  /** Doing any one of these counts. */
+  exercises: PledgeExercise[];
+  /** The least that counts, added up across one workout. Null when any amount counts. */
+  minimum: { amount: number; unit: PledgeUnit } | null;
+  /** Counted once per day, and never more than the member's weekly target. */
+  timesPerWeek: number;
+  weeks: number;
+};
+
+/** crewPledges/{pledgeId}. Written only by Cloud Functions, and deleted if the member ends it early. */
+export type CrewPledgeDoc = PledgeTerms & {
+  pledgeId: string;
+  crewId: string;
+  uid: string;
+  /** The Monday the pledge starts. */
+  startWeekId: string;
+  /** The days that counted, by week. */
+  days: Record<string, string[]>;
+  /** The last of the member's weeks to close, or null until the first one does. */
+  closedThroughWeekId: string | null;
+  deloadWeekIds: string[];
+  createdAt: firestoreTimestamp;
+  finishedAt: firestoreTimestamp | null;
+};
+
+/** A pledge and its progress, as the app shows it. */
+export type CrewPledge = PledgeTerms & {
+  pledgeId: string;
+  uid: string;
+  startWeekId: string;
+  /** Which of its weeks the member is in, starting at 1. 0 means it hasn't started. */
+  weekNumber: number;
+  daysThisWeek: number;
+  /** Finished weeks, leaving out deload weeks the member didn't keep. */
+  weeksCounted: number;
+  weeksKept: number;
+  isFinished: boolean;
+};
+
+/** A pledge the workout counted toward, with that day included. */
+export type WorkoutPledge = {
+  crewName: string;
+  pledge: CrewPledge;
+};
+
 export type CrewInviteStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
 
 /** crewInvites/{crewId}_{inviteeUid}. One document per person per crew. */
@@ -198,6 +252,8 @@ export type CrewDetails = {
   pendingInvites: PendingCrewInvite[] | null;
   /** The crew's workout for the viewer's current week, or null when none was picked. */
   crewWorkout: CrewWorkout | null;
+  /** Active pledges, and ones finished in the past 30 days. */
+  pledges: CrewPledge[];
   /** The most recent recap from the past 7 days, or null. */
   lastWeekRecap: CrewWeeklyRecap | null;
 };

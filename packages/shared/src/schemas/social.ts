@@ -43,6 +43,7 @@ export const feedItemTypeSchema = z.enum([
   "activity_days_milestone",
   "mode_score_milestone",
   "crew_milestone",
+  "crew_pledge",
   "deload_declared",
 ]);
 
@@ -59,6 +60,7 @@ export const feedItemSchema = z.object({
   type: feedItemTypeSchema,
   milestone: z.object({ id: z.string(), threshold: z.number().int().positive(), achievedAt: z.number() }).optional(),
   crewMilestoneType: z.enum(["crew_streak", "full_weeks", "targets_met"]).optional(),
+  pledge: z.object({ uid: z.string(), displayName: z.string(), sentence: z.string(), weeksKept: z.number() }).optional(),
   visibility: feedVisibilitySchema,
 
   workoutId: z.string().optional(),

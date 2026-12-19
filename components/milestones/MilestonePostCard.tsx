@@ -18,6 +18,9 @@ type Props = {
   timeLabel: string;
   threshold: number;
   milestoneType?: Milestone["type"] | CrewMilestoneType;
+  /** For a post that isn't a milestone, the copy to show in place of `milestoneType`'s. */
+  details?: ReturnType<typeof getMilestoneDetails>;
+  eyebrow?: string;
   respectCount?: number;
   isRespected?: boolean;
   respectDisabled?: boolean;
@@ -31,8 +34,8 @@ export default function MilestonePostCard({
   isCrew = false, uid, displayName, username, avatarUrl, timeLabel, threshold, milestoneType = "week_streak_milestone",
   respectCount = 0, isRespected = false, respectDisabled = false,
   respectLabel = "Give respect", onProfilePress, onRespectPress,
+  details = getMilestoneDetails(milestoneType, threshold), eyebrow = isCrew ? "CREW MILESTONE" : "MILESTONE",
 }: Props) {
-  const details = getMilestoneDetails(milestoneType, threshold);
   return (
     <View style={styles.card}>
       <View style={styles.content}>
@@ -58,7 +61,7 @@ export default function MilestonePostCard({
         <View style={styles.plaque} accessible accessibilityLabel={`${details.title}. ${details.description}`}>
           <View style={styles.eyebrowRow}>
             <View style={styles.eyebrowLine} />
-            <ThemedText style={styles.eyebrow}>{isCrew ? "CREW MILESTONE" : "MILESTONE"}</ThemedText>
+            <ThemedText style={styles.eyebrow}>{eyebrow}</ThemedText>
             <View style={styles.eyebrowLine} />
           </View>
           <View style={styles.medallion}>

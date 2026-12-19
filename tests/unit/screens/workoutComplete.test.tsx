@@ -3,6 +3,7 @@ import { retryAppleHealthExport } from "@/services/apple-health-service";
 import WorkoutComplete from "@/app/(protected)/workoutComplete";
 import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import { useQuery } from "@/hooks/useQuery";
+import { getWorkoutPledges } from "@/services/crew-service";
 import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
 import { useAppReviewStore } from "@/stores/app-review-store";
@@ -60,6 +61,7 @@ jest.mock("react-native-share", () => ({
   default: { open: jest.fn().mockResolvedValue({ success: true, message: "" }) },
 }));
 
+jest.mock("@/services/crew-service", () => ({ getWorkoutPledges: jest.fn() }));
 jest.mock("@/services/workout-service", () => ({
   publishCompletedWorkoutToFeed: jest.fn(),
 }));
@@ -170,6 +172,26 @@ describe("workoutComplete", () => {
         href: "/(protected)/(tabs)/(workout)/log",
       }),
     );
+  });
+
+  it("shows the pledges this workout counted toward", () => {
+    (useQuery as jest.Mock).mockImplementation(({ queryFn }) => ({
+      data: queryFn === getWorkoutPledges
+        ? [{ crewName: "The Iron Crew", pledge: {
+            pledgeId: "p1", exercises: [{ exerciseId: "back-squat", name: "Back Squat" }],
+            timesPerWeek: 3, daysThisWeek: 2, weekNumber: 2, weeks: 4,
+          } }]
+        : null,
+    }));
+    const response = makeCompleteWorkoutResponse();
+    useUserStore.setState({ user: defaultUser as any });
+    useWorkoutStore.setState({ completeWorkoutResponse: response as any, activeWorkoutDraft: makeActiveWorkoutDraft() as any });
+    const { getByText } = render(<WorkoutComplete />);
+    expect(getByText("PLEDGE PROGRESS")).toBeTruthy();
+    expect(getByText("The Iron Crew")).toBeTruthy();
+    expect(useQuery).toHaveBeenCalledWith(expect.objectContaining({
+      queryFn: getWorkoutPledges, params: { sessionId: response.sessionId },
+    }));
   });
 
   it("renders summary info when completeWorkoutResponse exists", () => {

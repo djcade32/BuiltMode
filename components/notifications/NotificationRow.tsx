@@ -19,6 +19,7 @@ const ICONS: Record<string, string> = {
   crew_weekly_recap: "calendar-check",
   crew_nudge: "bell",
   crew_workout: "dumbbell",
+  crew_pledge: "handshake",
 };
 
 type Props = {

@@ -4,8 +4,10 @@ import {
   crewIdRequestSchema,
   getCrewInviteOptionsRequestSchema,
   getSharedCrewsRequestSchema,
+  getWorkoutPledgesRequestSchema,
   inviteToCrewRequestSchema,
   leaveCrewRequestSchema,
+  makePledgeRequestSchema,
   nudgeCrewMemberRequestSchema,
   removeCrewMemberRequestSchema,
   respondToCrewInviteRequestSchema,
@@ -26,6 +28,7 @@ import {
   CrewMember,
   CrewMemberDetails,
   CrewNudge,
+  CrewPledgeDoc,
   CrewProgress,
   CrewRecapDoc,
   CrewRecapMemberWeek,
@@ -34,7 +37,9 @@ import {
   CrewWorkoutDoc,
   PendingCrewInvite,
   SharedCrew,
+  WorkoutPledge,
 } from "@builtmode/shared/types/crew";
+import { getPledgeSentence } from "@builtmode/shared";
 import { randomUUID } from "crypto";
 import { DocumentReference, Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -47,10 +52,12 @@ import {
   readPendingInvites,
   writeCrewDeletion,
 } from "../services/crewMembership.js";
+import { getActivePledges, getCrewPledges, getWorkoutPledges as findWorkoutPledges, pledgeRef } from "../services/crewPledges.js";
 import { getCrewHistory, summarizeRecap } from "../services/crewRecap.js";
 import { copyExercisesForCrew, crewWorkoutRef, getCrewWorkout } from "../services/crewWorkout.js";
 import { sendInboxNotification, sendPushNotificationToUser } from "../services/notificationService.js";
-import { subtractWeeks } from "../utils/time.js";
+import type { Workout } from "../types/workout.js";
+import { addWeeks, subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -588,6 +595,7 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     pendingInviteCount: openInvites.length,
     pendingInvites,
     crewWorkout,
+    pledges: await getCrewPledges(crew, now),
     lastWeekRecap: await getLastWeekRecap(crew, now),
   };
 }
@@ -822,6 +830,74 @@ export async function handleSetCrewWorkout(callerUid: string | undefined, input:
   })));
 }
 
+// ---------- Pledges ----------
+
+/** A member makes the crew a promise. It starts next Monday, and they can have one active pledge per crew. */
+export async function handleMakePledge(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, ...terms } = parseInput(makePledgeRequestSchema, input, "Check your pledge and try again.");
+
+  const crew = await db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const crew = await getCrew(tx, crewId);
+    assertMember(crew, uid);
+    if (!(await tx.get(getActivePledges(uid).where("crewId", "==", crewId))).empty) {
+      throw new HttpsError("already-exists", "You already have a pledge with this crew.");
+    }
+
+    const user = await tx.get(db.doc(`users/${uid}`));
+    const homeTimezone = user.get("homeTimezone");
+    if (typeof homeTimezone !== "string") throw new HttpsError("failed-precondition", "Set your home time zone first.");
+    // A target change that's waiting also starts next Monday, so it's the one that applies.
+    const weeklyTarget = user.get("pendingWeeklyTargetDays") ?? user.get("weeklyTargetDays");
+    if (terms.timesPerWeek > weeklyTarget) {
+      throw new HttpsError("failed-precondition", `Your weekly target is ${weeklyTarget} days, so pledge up to ${weeklyTarget} times a week.`);
+    }
+
+    const pledge: CrewPledgeDoc = {
+      ...terms,
+      pledgeId: randomUUID(),
+      crewId,
+      uid,
+      startWeekId: addWeeks(handleGetWeekId(new Date(), homeTimezone), 1),
+      days: {},
+      closedThroughWeekId: null,
+      deloadWeekIds: [],
+      createdAt: Timestamp.now(),
+      finishedAt: null,
+    };
+    tx.set(pledgeRef(pledge.pledgeId), pledge);
+    return crew;
+  });
+
+  const { displayName } = await getProfile(uid);
+  await Promise.all(crew.memberUids.filter((memberUid) => memberUid !== uid).map((memberUid) => sendInboxNotification({
+    recipientUid: memberUid,
+    title: crew.name,
+    body: `${displayName} made a pledge: ${getPledgeSentence(terms)}.`,
+    type: "crew_pledge",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  })));
+}
+
+/** Cancels the caller's pledge before it starts, or ends it early. Either way it's simply removed. */
+export async function handleEndPledge(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
+  await assertAccountActive(uid);
+  const active = await getActivePledges(uid).where("crewId", "==", crewId).get();
+  await Promise.all(active.docs.map((pledge) => pledge.ref.delete()));
+}
+
+/** The pledges one of the caller's own workouts counted toward. */
+export async function handleGetWorkoutPledges(callerUid: string | undefined, input: unknown): Promise<WorkoutPledge[]> {
+  const uid = requireUid(callerUid);
+  const { sessionId } = parseInput(getWorkoutPledgesRequestSchema, input, "Choose a workout.");
+  const workout = (await db.doc(`workouts/${sessionId}`).get()).data() as Workout | undefined;
+  if (workout?.uid !== uid) throw new HttpsError("not-found", "Workout not found.");
+  return findWorkoutPledges(workout);
+}
+
 export const createCrew = onCall((request) => handleCreateCrew(request.auth?.uid, request.data));
 export const updateCrew = onCall((request) => handleUpdateCrew(request.auth?.uid, request.data));
 export const deleteCrew = onCall((request) => handleDeleteCrew(request.auth?.uid, request.data));
@@ -836,4 +912,7 @@ export const getCrewProgress = onCall((request) => handleGetCrewProgress(request
 export const getCrewInviteOptions = onCall((request) => handleGetCrewInviteOptions(request.auth?.uid, request.data));
 export const nudgeCrewMember = onCall((request) => handleNudgeCrewMember(request.auth?.uid, request.data));
 export const setCrewWorkout = onCall((request) => handleSetCrewWorkout(request.auth?.uid, request.data));
+export const makePledge = onCall((request) => handleMakePledge(request.auth?.uid, request.data));
+export const endPledge = onCall((request) => handleEndPledge(request.auth?.uid, request.data));
+export const getWorkoutPledges = onCall((request) => handleGetWorkoutPledges(request.auth?.uid, request.data));
 export const getSharedCrews = onCall((request) => handleGetSharedCrews(request.auth?.uid, request.data));

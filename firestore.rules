@@ -34,9 +34,9 @@ service cloud.firestore {
       return activeUser() && exists(crewPath) && request.auth.uid in get(crewPath).data.memberUids;
     }
 
-    // A crew milestone's actorUid is the crew's ID, and only current members can see it.
+    // A crew post's actorUid is the crew's ID, and only current members can see it.
     function canSeePostData(post) {
-      return post.get("type", "") == "crew_milestone" ? isInCrew(post.actorUid) : canSeeProgress(post.actorUid);
+      return post.get("type", "") in ["crew_milestone", "crew_pledge"] ? isInCrew(post.actorUid) : canSeeProgress(post.actorUid);
     }
 
     function canSeePost(postId) {
