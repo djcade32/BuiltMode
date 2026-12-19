@@ -395,12 +395,15 @@ export {
   cancelCrewInvite,
   createCrew,
   deleteCrew,
+  endPledge,
   getCrewDetails,
   getCrewInviteOptions,
   getCrewProgress,
   getSharedCrews,
+  getWorkoutPledges,
   inviteToCrew,
   leaveCrew,
+  makePledge,
   nudgeCrewMember,
   removeCrewMember,
   respondToCrewInvite,
@@ -410,6 +413,8 @@ export {
 } from "./functions/crew.js";
 export { expireCrewInvites } from "./scheduled/expireCrewInvites.js";
 export { processCrewRecaps } from "./scheduled/processCrewRecaps.js";
+export { closePledgeWeek } from "./triggers/closePledgeWeek.js";
+export { recordPledgeDay } from "./triggers/recordPledgeDay.js";
 export { recordCrewWorkout } from "./triggers/recordCrewWorkout.js";
 export { buildCrewRecaps } from "./triggers/buildCrewRecaps.js";
 

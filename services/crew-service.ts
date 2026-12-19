@@ -5,8 +5,10 @@ import type {
   CrewIdRequest,
   GetCrewInviteOptionsRequest,
   GetSharedCrewsRequest,
+  GetWorkoutPledgesRequest,
   InviteToCrewRequest,
   LeaveCrewRequest,
+  MakePledgeRequest,
   NudgeCrewMemberRequest,
   RemoveCrewMemberRequest,
   ReportCrewRequest,
@@ -24,6 +26,7 @@ import type {
   CrewProgress,
   ReportCrewResponse,
   SharedCrew,
+  WorkoutPledge,
 } from "@builtmode/shared";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -111,6 +114,17 @@ export const nudgeCrewMember = (request: NudgeCrewMemberRequest) =>
 /** Makes one of the owner's templates the crew's workout for the week. */
 export const setCrewWorkout = (request: SetCrewWorkoutRequest) =>
   callCrewFunction<SetCrewWorkoutRequest, void>("setCrewWorkout", request);
+
+/** Makes the crew a promise, starting next Monday. */
+export const makePledge = (request: MakePledgeRequest) =>
+  callCrewFunction<MakePledgeRequest, void>("makePledge", request);
+
+/** Cancels the user's pledge to the crew, or ends it early. */
+export const endPledge = (request: CrewIdRequest) => callCrewFunction<CrewIdRequest, void>("endPledge", request);
+
+/** The user's pledges that a workout counted toward. */
+export const getWorkoutPledges = ({ params }: { params: GetWorkoutPledgesRequest }) =>
+  callCrewFunction<GetWorkoutPledgesRequest, WorkoutPledge[]>("getWorkoutPledges", params);
 
 export const transferCrewOwnership = (request: TransferCrewOwnershipRequest) =>
   callCrewFunction<TransferCrewOwnershipRequest, boolean>("transferCrewOwnership", request);

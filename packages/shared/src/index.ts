@@ -13,6 +13,7 @@ export * from "./types/workout.js";
 export * from "./utils/exerciseCatalog.js";
 export * from "./utils/exerciseRecords.js";
 export * from "./utils/exerciseUnits.js";
+export * from "./utils/pledges.js";
 export * from "./utils/supersets.js";
 export * from "./utils/time.js";
 export * from "./utils/week.js";

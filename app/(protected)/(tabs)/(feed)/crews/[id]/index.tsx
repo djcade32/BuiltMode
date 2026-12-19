@@ -6,6 +6,7 @@ import { getCrewInitials } from "@/components/crews/CrewListRow";
 import CrewLeaderboardLink from "@/components/crews/CrewLeaderboardLink";
 import CrewLinkRow from "@/components/crews/CrewLinkRow";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
+import CrewPledgesCard from "@/components/crews/CrewPledgesCard";
 import CrewRecapCard from "@/components/crews/CrewRecapCard";
 import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScreenHeader";
 import CrewWorkoutCard from "@/components/crews/CrewWorkoutCard";
@@ -191,6 +192,11 @@ export default function CrewDetailsScreen() {
           onOpen={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/workout`)}
           onPick={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/pick-workout`)}
           onStart={() => details.crewWorkout && startCrewWorkout(details.crewWorkout)}
+        />
+        <CrewPledgesCard
+          details={details}
+          viewerUid={uid}
+          onOpen={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/pledges`)}
         />
         {details.lastWeekRecap && <CrewRecapCard recap={details.lastWeekRecap} />}
 

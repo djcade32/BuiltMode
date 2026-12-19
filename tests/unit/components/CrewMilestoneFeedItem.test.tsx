@@ -61,3 +61,13 @@ test("hides the count when nobody has given respect", () => {
   showPost(0);
   expect(screen.queryByText("0")).toBeNull();
 });
+
+test("a kept pledge shows who kept it and what they promised", () => {
+  const pledge = { uid: "norman", displayName: "Norman", sentence: "Back Squat, 2 times a week, for 4 weeks", weeksKept: 4 };
+  jest.mocked(useQuery).mockReturnValue({ data: { respectCount: 0, isRespected: false } } as any);
+  render(<FeedItemView item={{ ...post, type: "crew_pledge", pledge }} />);
+  expect(screen.getByText("PLEDGE KEPT")).toBeTruthy();
+  expect(screen.getByText("Norman kept their pledge: Back Squat, 2 times a week, for 4 weeks.")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Give respect"));
+  expect(mockToggleRespect).toHaveBeenCalled();
+});

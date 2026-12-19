@@ -1,5 +1,6 @@
 import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import WorkoutPledgesSection from "@/components/crews/WorkoutPledgesSection";
 import NewRecordsSection from "@/components/workout/NewRecordsSection";
 import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
 import SupersetSummary from "@/components/workout/SupersetSummary";
@@ -506,6 +507,8 @@ const WorkoutComplete = () => {
             )}
           </TourTarget>
         </View>
+        <WorkoutPledgesSection sessionId={completeWorkoutResponse.sessionId} />
+
         <View style={styles.section}>
           <ThemedText style={styles.subtitle}>SESSION BREAKDOWN</ThemedText>
           <View style={{ gap: 12 }}>

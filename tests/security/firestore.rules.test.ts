@@ -370,11 +370,11 @@ test("crews are readable by members and pending invitees only, and never writabl
   await assertFails(dbFor("alice").doc("crews/crew1").delete());
 });
 
-test("crew milestone posts and their respects are readable by current members only", async () => {
+test.each(["crew_milestone", "crew_pledge"])("%s posts and their respects are readable by current members only", async (type) => {
   await seed({
     "crews/crew1": { crewId: "crew1", ownerUid: "alice", memberUids: ["alice"], memberCount: 1 },
-    "feedItems/crewPost": { actorUid: "crew1", type: "crew_milestone", respectCount: 0 },
-    "feedItems/orphanPost": { actorUid: "deletedCrew", type: "crew_milestone", respectCount: 0 },
+    "feedItems/crewPost": { actorUid: "crew1", type, respectCount: 0 },
+    "feedItems/orphanPost": { actorUid: "deletedCrew", type, respectCount: 0 },
   });
   await assertSucceeds(dbFor("alice").doc("feedItems/crewPost").get());
   await assertSucceeds(dbFor("alice").doc("feedItems/crewPost/respects/alice").get());
