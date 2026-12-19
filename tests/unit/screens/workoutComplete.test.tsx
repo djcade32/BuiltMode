@@ -19,6 +19,12 @@ import {
   makeCompleteWorkoutResponse,
 } from "../../test-utils/workout-fixtures";
 
+const mockInvalidateQueries = jest.fn();
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => mockQueryClient,
+}));
+const mockQueryClient = { invalidateQueries: mockInvalidateQueries };
+
 jest.mock("@/services/apple-health-service", () => ({ retryAppleHealthExport: jest.fn() }));
 
 jest.mock("expo-image-picker", () => ({

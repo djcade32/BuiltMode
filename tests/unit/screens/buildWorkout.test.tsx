@@ -1,6 +1,6 @@
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { makeExercise } from "../../test-utils/workout-fixtures";
+import { makeExercise, makeInitialWorkout } from "../../test-utils/workout-fixtures";
 import { v4 as uuidv4 } from "uuid";
 import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -366,6 +366,14 @@ describe("BuildWorkout", () => {
     });
 
     expect(mockPush).toHaveBeenCalledWith("/(protected)/(tabs)/(workout)/confirmWorkout");
+  });
+
+  it("keeps the crew workout tag when the build is completed", () => {
+    const crewWorkout = { crewId: "iron-crew", weekId: "2026-12-14", pickId: "pick-1" };
+    useWorkoutStore.getState().setInitialWorkout({ ...makeInitialWorkout(), crewWorkout });
+    const { getByText } = render(<BuildWorkout />);
+    fireEvent.press(getByText("COMPLETE BUILD"));
+    expect(useWorkoutStore.getState().initialWorkout?.crewWorkout).toEqual(crewWorkout);
   });
 
   it("cancels an overwrite without showing success or refreshing templates", async () => {

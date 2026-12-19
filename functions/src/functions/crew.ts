@@ -9,6 +9,7 @@ import {
   nudgeCrewMemberRequestSchema,
   removeCrewMemberRequestSchema,
   respondToCrewInviteRequestSchema,
+  setCrewWorkoutRequestSchema,
   transferCrewOwnershipRequestSchema,
   updateCrewRequestSchema,
 } from "@builtmode/shared/schemas/crew";
@@ -30,11 +31,14 @@ import {
   CrewRecapMemberWeek,
   CrewWeeklyRecap,
   CrewWeekStatus,
+  CrewWorkoutDoc,
   PendingCrewInvite,
   SharedCrew,
 } from "@builtmode/shared/types/crew";
+import { randomUUID } from "crypto";
 import { DocumentReference, Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { getTemplate } from "../firestore/template.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { assertAccountActive, isAccountDeleting } from "../services/accountDeletionGuard.js";
 import {
@@ -44,6 +48,7 @@ import {
   writeCrewDeletion,
 } from "../services/crewMembership.js";
 import { getCrewHistory, summarizeRecap } from "../services/crewRecap.js";
+import { copyExercisesForCrew, crewWorkoutRef, getCrewWorkout } from "../services/crewWorkout.js";
 import { sendInboxNotification, sendPushNotificationToUser } from "../services/notificationService.js";
 import { subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
@@ -515,12 +520,16 @@ async function getLastWeekRecap(crew: Crew, now: Date): Promise<CrewWeeklyRecap 
     ({ ...member, displayName: (await getProfile(member.uid)).displayName })));
   sortOwnerFirst(members, crew.ownerUid);
 
+  const crewWorkout = await getCrewWorkout(crew, latest.weekId);
+  const finished = crewWorkout?.completions.filter(({ uid }) => memberWeeks.some((member) => member.uid === uid));
+
   const isWeekBefore = previous?.weekId === subtractWeeks(latest.weekId, 1);
   return {
     weekId: latest.weekId,
     members,
     summary: summarizeRecap(memberWeeks),
     previousSummary: isWeekBefore ? summarizeRecap(previous.members.filter(isCurrentMember)) : null,
+    crewWorkout: crewWorkout && { name: crewWorkout.name, finishedCount: finished?.length ?? 0 },
   };
 }
 
@@ -556,6 +565,11 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     })));
   }
 
+  const homeTimezone = (await db.doc(`users/${uid}`).get()).get("homeTimezone");
+  const crewWorkout = typeof homeTimezone === "string"
+    ? await getCrewWorkout(crew, handleGetWeekId(now, homeTimezone))
+    : null;
+
   const { streak, milestones } = await getCrewHistory(crew);
   return {
     crewId,
@@ -573,6 +587,7 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     milestones: milestones ?? { fullWeeks: 0, targetsMet: 0, earned: [] },
     pendingInviteCount: openInvites.length,
     pendingInvites,
+    crewWorkout,
     lastWeekRecap: await getLastWeekRecap(crew, now),
   };
 }
@@ -754,6 +769,59 @@ export async function handleNudgeCrewMember(callerUid: string | undefined, input
   });
 }
 
+// ---------- Crew workout ----------
+
+/**
+ * The owner picks one of their templates as the crew's workout for the week. They can
+ * change it until someone finishes it. Only the week's first pick notifies the crew.
+ */
+export async function handleSetCrewWorkout(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, templateId } = parseInput(setCrewWorkoutRequestSchema, input, "Choose a template.");
+  await assertAccountActive(uid);
+
+  const { crew, name, isFirstPick } = await db.runTransaction(async (tx) => {
+    const crew = await getCrew(tx, crewId);
+    assertOwner(crew, uid);
+    const template = await getTemplate(tx, templateId);
+    if (!template || template.uid !== uid) throw new HttpsError("not-found", "This template is no longer available.");
+    if (!template.exercises?.length) throw new HttpsError("failed-precondition", "Add an exercise to this template first.");
+    const homeTimezone = (await tx.get(db.doc(`users/${uid}`))).get("homeTimezone");
+    if (typeof homeTimezone !== "string") throw new HttpsError("failed-precondition", "Set your home time zone first.");
+
+    const weekId = handleGetWeekId(new Date(), homeTimezone);
+    const ref = crewWorkoutRef(crewId, weekId);
+    const current = (await tx.get(ref)).data() as CrewWorkoutDoc | undefined;
+    if (current && Object.keys(current.completions).length > 0) {
+      throw new HttpsError("failed-precondition", "Someone already finished this week's workout, so it can't be changed.");
+    }
+
+    const crewWorkout: CrewWorkoutDoc = {
+      crewId,
+      weekId,
+      pickId: randomUUID(),
+      pickedByUid: uid,
+      name: template.name?.trim() || "Crew Workout",
+      workoutType: template.workoutType ?? "other",
+      exercises: copyExercisesForCrew(template.exercises),
+      completions: {},
+      pickedAt: Timestamp.now(),
+    };
+    tx.set(ref, crewWorkout);
+    return { crew, name: crewWorkout.name, isFirstPick: !current };
+  });
+
+  if (!isFirstPick) return;
+  const otherUids = crew.memberUids.filter((memberUid) => memberUid !== uid);
+  await Promise.all(otherUids.map((memberUid) => sendPushNotificationToUser({
+    recipientUid: memberUid,
+    title: crew.name,
+    body: `This week's crew workout: ${name}.`,
+    type: "crew_workout",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  })));
+}
+
 export const createCrew = onCall((request) => handleCreateCrew(request.auth?.uid, request.data));
 export const updateCrew = onCall((request) => handleUpdateCrew(request.auth?.uid, request.data));
 export const deleteCrew = onCall((request) => handleDeleteCrew(request.auth?.uid, request.data));
@@ -767,4 +835,5 @@ export const getCrewDetails = onCall((request) => handleGetCrewDetails(request.a
 export const getCrewProgress = onCall((request) => handleGetCrewProgress(request.auth?.uid, request.data));
 export const getCrewInviteOptions = onCall((request) => handleGetCrewInviteOptions(request.auth?.uid, request.data));
 export const nudgeCrewMember = onCall((request) => handleNudgeCrewMember(request.auth?.uid, request.data));
+export const setCrewWorkout = onCall((request) => handleSetCrewWorkout(request.auth?.uid, request.data));
 export const getSharedCrews = onCall((request) => handleGetSharedCrews(request.auth?.uid, request.data));

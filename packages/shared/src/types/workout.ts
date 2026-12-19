@@ -56,6 +56,14 @@ export type Exercise = {
   notes?: string;
 };
 
+/** Says a workout was started from a crew's weekly workout, so finishing it marks the member done. */
+export type CrewWorkoutLink = {
+  crewId: string;
+  weekId: string;
+  /** Changes whenever the owner picks a different workout for the week. */
+  pickId: string;
+};
+
 export type ActiveWorkoutDraft = {
   sessionId: string;
   uid: string;
@@ -66,6 +74,7 @@ export type ActiveWorkoutDraft = {
   startedAtMs: number;
   status: "active" | "finishing";
   lastEditedAtMs: number;
+  crewWorkout?: CrewWorkoutLink;
 };
 
 export type CompleteWorkoutRequest = {
@@ -75,6 +84,7 @@ export type CompleteWorkoutRequest = {
   exercises: Exercise[];
   name?: string;
   duration: number; // seconds
+  crewWorkout?: CrewWorkoutLink;
 };
 
 /** The parts of a completed workout anyone with its link can load. Never includes notes. */

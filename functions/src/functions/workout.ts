@@ -139,7 +139,7 @@ export async function handleCompleteWorkout(
   uid: string,
   workout: CompleteWorkoutRequest,
 ): Promise<CompleteWorkoutResponse> {
-  const { sessionId, workoutType, notes, exercises, name, duration } = workout;
+  const { sessionId, workoutType, notes, exercises, name, duration, crewWorkout } = workout;
 
   const result = await db.runTransaction(async (tx) => {
     const savedWorkout = await tx.get(db.collection("workouts").doc(sessionId));
@@ -299,6 +299,8 @@ export async function handleCompleteWorkout(
       name: name ?? "",
       voidedAt: null,
       duration,
+      // Firestore rejects undefined fields.
+      ...(crewWorkout && { crewWorkout }),
       workoutTimezone,
       workoutLocalDate: workoutTimezoneFields.workoutLocalDate,
       workoutLocalTime: workoutTimezoneFields.workoutLocalTime,

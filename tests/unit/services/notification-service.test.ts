@@ -271,6 +271,7 @@ test.each([
   ["crew_ownership_transferred", crewDetails],
   ["crew_weekly_recap", crewDetails],
   ["crew_nudge", crewDetails],
+  ["crew_workout", crewDetails],
   ["crew_removed", crewsList()],
   ["crew_deleted", crewsList()],
 ])("a %s notification opens the right crew screen", (type, destination) => {

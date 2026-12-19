@@ -63,6 +63,11 @@ export const nudgeCrewMemberRequestSchema = z.object({
   memberUid: uidSchema,
 }).strict();
 
+export const setCrewWorkoutRequestSchema = z.object({
+  crewId: crewIdSchema,
+  templateId: z.string().min(1).max(128).regex(/^[^/]+$/),
+}).strict();
+
 export const transferCrewOwnershipRequestSchema = z.object({
   crewId: crewIdSchema,
   newOwnerUid: uidSchema,
@@ -92,6 +97,7 @@ export type RespondToCrewInviteRequest = z.input<typeof respondToCrewInviteReque
 export type LeaveCrewRequest = z.input<typeof leaveCrewRequestSchema>;
 export type RemoveCrewMemberRequest = z.input<typeof removeCrewMemberRequestSchema>;
 export type NudgeCrewMemberRequest = z.input<typeof nudgeCrewMemberRequestSchema>;
+export type SetCrewWorkoutRequest = z.input<typeof setCrewWorkoutRequestSchema>;
 export type TransferCrewOwnershipRequest = z.input<typeof transferCrewOwnershipRequestSchema>;
 export type GetCrewInviteOptionsRequest = z.input<typeof getCrewInviteOptionsRequestSchema>;
 export type GetSharedCrewsRequest = z.input<typeof getSharedCrewsRequestSchema>;

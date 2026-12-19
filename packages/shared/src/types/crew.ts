@@ -1,4 +1,5 @@
 import { firestoreTimestamp } from "./firestore.js";
+import type { Exercise, WorkoutType } from "./workout.js";
 
 /** Business limits for Crews. The server enforces them; the app uses them for copy and counters. */
 export const CREW_MAX_MEMBERS = 20; // Counts the owner and pending invitations.
@@ -96,6 +97,41 @@ export type CrewNudge = {
   createdAt: firestoreTimestamp;
 };
 
+export type CrewWorkoutCompletion = {
+  uid: string;
+  /** The member's own saved workout. */
+  sessionId: string;
+  completedAtMs: number;
+};
+
+/**
+ * crews/{crewId}/workouts/{weekId}. The workout the owner picked for the week, written only by
+ * Cloud Functions. It's a copy of their template, so later template changes don't affect it.
+ */
+export type CrewWorkoutDoc = {
+  crewId: string;
+  weekId: string;
+  /** New for every pick, so a workout started before a change isn't counted for the new one. */
+  pickId: string;
+  pickedByUid: string;
+  name: string;
+  workoutType: WorkoutType;
+  /** Weights and notes are left out. */
+  exercises: Exercise[];
+  completions: Record<string, CrewWorkoutCompletion>;
+  pickedAt: firestoreTimestamp;
+};
+
+export type CrewWorkout = Pick<
+  CrewWorkoutDoc,
+  "weekId" | "pickId" | "pickedByUid" | "name" | "workoutType" | "exercises"
+> & {
+  /** Current members who finished it, first to last. */
+  completions: CrewWorkoutCompletion[];
+  /** True once anyone has finished it. The owner can't change it after that. */
+  isLocked: boolean;
+};
+
 export type CrewInviteStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
 
 /** crewInvites/{crewId}_{inviteeUid}. One document per person per crew. */
@@ -160,6 +196,8 @@ export type CrewDetails = {
   pendingInviteCount: number;
   /** Names are for the owner only; everyone else gets null and sees the count. */
   pendingInvites: PendingCrewInvite[] | null;
+  /** The crew's workout for the viewer's current week, or null when none was picked. */
+  crewWorkout: CrewWorkout | null;
   /** The most recent recap from the past 7 days, or null. */
   lastWeekRecap: CrewWeeklyRecap | null;
 };
@@ -208,6 +246,8 @@ export type CrewWeeklyRecap = {
   summary: CrewRecapSummary;
   /** The week before, for "up from" or "down from". Null when there is no earlier recap. */
   previousSummary: CrewRecapSummary | null;
+  /** How many of `members` finished that week's crew workout, or null when none was picked. */
+  crewWorkout: { name: string; finishedCount: number } | null;
 };
 
 /** How one member's finished week went. Practice and deload weeks don't count toward "met target". */
