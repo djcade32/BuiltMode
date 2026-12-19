@@ -30,11 +30,21 @@ export function getRecapTrend(recap: CrewWeeklyRecap): string | null {
   return `${change > 0 ? "Up" : "Down"} from ${previous.membersMetTarget} the week before`;
 }
 
+/** "Crew workout: 2 of 3 finished Leg Day", or null when no workout was picked that week. */
+export function getRecapCrewWorkout({ crewWorkout, members }: CrewWeeklyRecap): string | null {
+  if (!crewWorkout) return null;
+  const { name, finishedCount } = crewWorkout;
+  const everyoneFinished = members.length > 1 && finishedCount === members.length;
+  const count = everyoneFinished ? `all ${finishedCount}` : `${finishedCount} of ${members.length}`;
+  return `Crew workout: ${count} finished ${name}`;
+}
+
 /** Last week's results for the whole crew, shown once every member's week has ended. */
 export default function CrewRecapCard({ recap }: Props) {
   const { summary, members } = recap;
   const hasCountedMembers = summary.membersCounted > 0;
   const trend = getRecapTrend(recap);
+  const crewWorkout = getRecapCrewWorkout(recap);
 
   return (
     <View style={styles.card}>
@@ -63,6 +73,7 @@ export default function CrewRecapCard({ recap }: Props) {
         <ThemedText style={styles.caption}>Members met target</ThemedText>
       </View>
       {trend && <ThemedText style={styles.trend}>{trend}</ThemedText>}
+      {crewWorkout && <ThemedText style={styles.crewWorkout}>{crewWorkout}</ThemedText>}
 
       <View style={styles.members}>
         {members.map((member) => (
@@ -103,6 +114,7 @@ const styles = StyleSheet.create({
   bigTotal: { fontSize: 20, color: Colors.text.secondary, fontFamily: Typography.family.secondary.medium },
   caption: { fontSize: 12, color: Colors.text.secondary },
   trend: { fontSize: 12, color: Colors.icon },
+  crewWorkout: { fontSize: 13, color: Colors.text.secondary },
   members: { gap: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.cardBorder },
   memberRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   memberName: { flex: 1, gap: 2 },

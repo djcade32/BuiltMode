@@ -450,6 +450,7 @@ const BuildWorkout = () => {
       workoutType,
       exercises,
       notes: workoutNotes.trim(),
+      crewWorkout: initialWorkout?.crewWorkout,
     });
 
     router.push("/(protected)/(tabs)/(workout)/confirmWorkout");
@@ -465,6 +466,7 @@ const BuildWorkout = () => {
       exercises,
       workoutType,
       notes: workoutNotes,
+      crewWorkout: initialWorkout?.crewWorkout,
     });
   };
 

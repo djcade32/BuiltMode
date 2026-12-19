@@ -15,6 +15,7 @@ const recap = (overrides: Partial<CrewWeeklyRecap> = {}): CrewWeeklyRecap => ({
   members: [member(), member({ uid: "andre", displayName: "Andre", activeDays: 2, metTarget: false })],
   summary: { membersCounted: 2, membersMetTarget: 1 },
   previousSummary: null,
+  crewWorkout: null,
   ...overrides,
 });
 
@@ -52,4 +53,18 @@ test("shows a dash instead of 0 / 0 when nobody was counted", () => {
   render(<CrewRecapCard recap={recap({ summary: { membersCounted: 0, membersMetTarget: 0 } })} />);
   expect(screen.getByLabelText("No members were counted last week")).toBeTruthy();
   expect(screen.getByText("–")).toBeTruthy();
+});
+
+test.each([
+  [1, "Crew workout: 1 of 2 finished Leg Day"],
+  [2, "Crew workout: all 2 finished Leg Day"],
+  [0, "Crew workout: 0 of 2 finished Leg Day"],
+])("shows how many finished the crew workout (%i)", (finishedCount, line) => {
+  render(<CrewRecapCard recap={recap({ crewWorkout: { name: "Leg Day", finishedCount } })} />);
+  expect(screen.getByText(line)).toBeTruthy();
+});
+
+test("leaves the crew workout out when none was picked", () => {
+  render(<CrewRecapCard recap={recap()} />);
+  expect(screen.queryByText(/Crew workout/)).toBeNull();
 });

@@ -8,12 +8,14 @@ import CrewLinkRow from "@/components/crews/CrewLinkRow";
 import CrewMemberRow from "@/components/crews/CrewMemberRow";
 import CrewRecapCard from "@/components/crews/CrewRecapCard";
 import CrewScreenHeader, { crewHeaderStyles } from "@/components/crews/CrewScreenHeader";
+import CrewWorkoutCard from "@/components/crews/CrewWorkoutCard";
 import ReportPostModal from "@/components/feed/ReportPostModal";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import { Colors, Typography } from "@/constants/theme";
 import { crewQueryKeys } from "@/hooks/crews/useMyCrews";
+import { useStartCrewWorkout } from "@/hooks/crews/useStartCrewWorkout";
 import { useQuery } from "@/hooks/useQuery";
 import dayjs from "@/lib/dayjs";
 import {
@@ -43,6 +45,7 @@ export default function CrewDetailsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const uid = useUserStore((state) => state.user?.uid ?? "");
+  const startCrewWorkout = useStartCrewWorkout(crewId);
   const [memberSheet, setMemberSheet] = useState<MemberSheet>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [tab, setTab] = useState<CrewDetailsTab>("overview");
@@ -182,6 +185,13 @@ export default function CrewDetailsScreen() {
     return (
       <>
         <CrewAccountabilityCard details={details} viewerUid={uid} />
+        <CrewWorkoutCard
+          details={details}
+          viewerUid={uid}
+          onOpen={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/workout`)}
+          onPick={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/pick-workout`)}
+          onStart={() => details.crewWorkout && startCrewWorkout(details.crewWorkout)}
+        />
         {details.lastWeekRecap && <CrewRecapCard recap={details.lastWeekRecap} />}
 
         <View style={styles.section}>

@@ -11,6 +11,7 @@ import type {
   RemoveCrewMemberRequest,
   ReportCrewRequest,
   RespondToCrewInviteRequest,
+  SetCrewWorkoutRequest,
   TransferCrewOwnershipRequest,
   UpdateCrewRequest,
 } from "@/packages/shared/src/schemas/crew";
@@ -106,6 +107,10 @@ export const removeCrewMember = (request: RemoveCrewMemberRequest) =>
 
 export const nudgeCrewMember = (request: NudgeCrewMemberRequest) =>
   callCrewFunction<NudgeCrewMemberRequest, void>("nudgeCrewMember", request);
+
+/** Makes one of the owner's templates the crew's workout for the week. */
+export const setCrewWorkout = (request: SetCrewWorkoutRequest) =>
+  callCrewFunction<SetCrewWorkoutRequest, void>("setCrewWorkout", request);
 
 export const transferCrewOwnership = (request: TransferCrewOwnershipRequest) =>
   callCrewFunction<TransferCrewOwnershipRequest, boolean>("transferCrewOwnership", request);

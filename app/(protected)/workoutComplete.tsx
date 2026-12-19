@@ -31,6 +31,7 @@ import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
+import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,6 +52,12 @@ const WorkoutComplete = () => {
   const router = useRouter();
   const { duration, completeWorkoutResponse, clearWorkout, activeWorkoutDraft } = useWorkoutStore();
   const { user } = useUserStore();
+  const queryClient = useQueryClient();
+
+  // Refresh crews on the way out, once the server has had time to count this workout.
+  useEffect(() => () => {
+    queryClient.invalidateQueries({ queryKey: ["crew-details"] });
+  }, [queryClient]);
   useEffect(() => {
     if (user?.uid && activeWorkoutDraft?.uid === user.uid && activeWorkoutDraft.status === "finishing"
       && completeWorkoutResponse?.sessionId === activeWorkoutDraft.sessionId) {

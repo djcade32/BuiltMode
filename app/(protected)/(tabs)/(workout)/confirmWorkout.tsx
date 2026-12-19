@@ -69,6 +69,7 @@ const Ready = () => {
       exercises: initialWorkout.exercises,
       workoutType: initialWorkout.workoutType,
       notes: initialWorkout.notes,
+      crewWorkout: initialWorkout.crewWorkout,
     });
   };
 

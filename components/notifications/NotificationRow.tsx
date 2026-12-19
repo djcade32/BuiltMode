@@ -18,6 +18,7 @@ const ICONS: Record<string, string> = {
   crew_deleted: "users-slash",
   crew_weekly_recap: "calendar-check",
   crew_nudge: "bell",
+  crew_workout: "dumbbell",
 };
 
 type Props = {

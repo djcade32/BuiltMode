@@ -404,11 +404,13 @@ export {
   nudgeCrewMember,
   removeCrewMember,
   respondToCrewInvite,
+  setCrewWorkout,
   transferCrewOwnership,
   updateCrew,
 } from "./functions/crew.js";
 export { expireCrewInvites } from "./scheduled/expireCrewInvites.js";
 export { processCrewRecaps } from "./scheduled/processCrewRecaps.js";
+export { recordCrewWorkout } from "./triggers/recordCrewWorkout.js";
 export { buildCrewRecaps } from "./triggers/buildCrewRecaps.js";
 
 export { acceptTerms } from "./functions/legal.js";

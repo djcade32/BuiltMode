@@ -174,6 +174,22 @@ test("crew details show last week's recap with names, current members only, and 
   expect(lastWeekRecap?.members.map((member) => member.displayName)).toEqual(["Norman Cade", "Dante"]);
 });
 
+test("the recap counts who finished that week's crew workout, leaving out anyone who left", async () => {
+  for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+  await buildCrewRecap(CREW, WEEK, Timestamp.now());
+  const getShown = async () => (await handleGetCrewDetails("norman", { crewId: CREW })).lastWeekRecap?.crewWorkout;
+  expect(await getShown()).toBeNull();
+
+  const finished = (uid: Person) => ({ uid, sessionId: uid, completedAtMs: 1 });
+  await db.doc(`crews/${CREW}/workouts/${WEEK}`).set({
+    name: "Leg Day", exercises: [], completions: { dante: finished("dante"), andre: finished("andre") },
+  });
+  expect(await getShown()).toEqual({ name: "Leg Day", finishedCount: 2 });
+
+  await db.doc(`crews/${CREW}`).update({ memberUids: ["norman", "dante"] });
+  expect(await getShown()).toEqual({ name: "Leg Day", finishedCount: 1 });
+});
+
 test("crew details hide a recap more than 7 days old", async () => {
   for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
   await buildCrewRecap(CREW, WEEK, Timestamp.fromMillis(Date.now() - 8 * 24 * 60 * 60 * 1000));
