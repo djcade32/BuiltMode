@@ -73,14 +73,15 @@ export async function sendCrewRecapNotification(deliveryPath: string): Promise<"
     if (!crew.memberUids.includes(uid)) return null;
     // Count only people still in the crew, matching what the crew screen shows.
     const currentMembers = recap.members.filter((member) => crew.memberUids.includes(member.uid));
-    return { crewId, weekId, uid, crewName: crew.name, summary: summarizeRecap(currentMembers) };
+    const earned = crew.milestones?.earned.filter((milestone) => milestone.weekId === weekId);
+    return { crewId, weekId, uid, crewName: crew.name, summary: summarizeRecap(currentMembers), earned };
   });
   if (!claim || claim.summary.membersCounted === 0) return "skipped";
 
   const result = await sendPushNotificationToUser({
     recipientUid: claim.uid,
     title: claim.crewName,
-    body: getRecapNotificationBody(claim.summary),
+    body: getRecapNotificationBody(claim.summary, claim.earned),
     type: "crew_weekly_recap",
     data: { crewId: claim.crewId, weekId: claim.weekId },
     logId: `crew_recap_${claim.crewId}_${claim.weekId}`,

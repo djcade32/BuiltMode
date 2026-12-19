@@ -29,9 +29,19 @@ service cloud.firestore {
           && !exists(/databases/$(database)/documents/accountDeletions/$(uid))));
     }
 
+    function isInCrew(crewId) {
+      let crewPath = /databases/$(database)/documents/crews/$(crewId);
+      return activeUser() && exists(crewPath) && request.auth.uid in get(crewPath).data.memberUids;
+    }
+
+    // A crew milestone's actorUid is the crew's ID, and only current members can see it.
+    function canSeePostData(post) {
+      return post.get("type", "") == "crew_milestone" ? isInCrew(post.actorUid) : canSeeProgress(post.actorUid);
+    }
+
     function canSeePost(postId) {
       return activeUser()
-        && canSeeProgress(get(/databases/$(database)/documents/feedItems/$(postId)).data.actorUid);
+        && canSeePostData(get(/databases/$(database)/documents/feedItems/$(postId)).data);
     }
 
     match /users/{uid} {
@@ -135,7 +145,7 @@ service cloud.firestore {
     }
 
     match /feedItems/{postId} {
-      allow get: if canSeeProgress(resource.data.actorUid);
+      allow get: if canSeePostData(resource.data);
 
       match /respects/{uid} {
         // Access is based on the parent post, so a missing respect is readable too.

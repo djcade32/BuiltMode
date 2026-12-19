@@ -433,6 +433,11 @@ export async function handleRespectFeedPost(uid: string, feedItemId: string) {
     if (await isBlockedBetween(tx, uid, post.get("actorUid"))) {
       throw new HttpsError("permission-denied", "This post is unavailable.");
     }
+    if (post.get("type") === "crew_milestone") {
+      // The crew is the author, and its posts are for current members only.
+      const crew = await tx.get(db.doc(`crews/${post.get("actorUid")}`));
+      if (!crew.get("memberUids")?.includes(uid)) throw new HttpsError("permission-denied", "This post is unavailable.");
+    }
     const feedItemAlreadyRespected = await userHasRespectedFeedItem(tx, uid, feedItemId);
     console.log("feedItemAlreadyRespected: ", feedItemAlreadyRespected);
     if (!feedItemAlreadyRespected) {

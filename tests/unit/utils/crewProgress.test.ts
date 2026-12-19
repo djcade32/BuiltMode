@@ -21,14 +21,15 @@ const crew = (weeks: CrewProgressWeek[]): CrewProgress => ({
 });
 const weeksOf = (count: number) => Array.from({ length: count }, (_, index) => week(weekIdAt(index), { norman: "met", dante: "met" }));
 
-test("totals leave out deload, practice and paused weeks", () => {
+test("totals leave out deload and practice, and full weeks need two counted members", () => {
   const view = getCrewProgressView(crew([
     week(weekIdAt(0), { norman: "met", dante: "practice" }),
     week(weekIdAt(1), { norman: "met", dante: "missed" }),
     week(weekIdAt(2), { norman: "deload", dante: "deload" }),
+    week(weekIdAt(3), { norman: "met", dante: "met" }),
   ]), "12W");
-  expect(view).toMatchObject({ unit: "week", targetsMetPercent: 67, fullCrewWeeks: 1, countedWeeks: 2 });
-  expect(view.bars.map((bar) => bar.isHighlighted)).toEqual([true, false, false]);
+  expect(view).toMatchObject({ unit: "week", targetsMetPercent: 80, fullWeeks: 1, countedWeeks: 2 });
+  expect(view.bars.map((bar) => bar.isHighlighted)).toEqual([true, false, false, true]);
   expect(view.bars[2].detail).toBe("Week of Jan 20 · Nobody was counted");
 });
 

@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import type { CrewRecapDoc } from "@builtmode/shared/types/crew";
+import type { CrewMilestone, CrewRecapDoc } from "@builtmode/shared/types/crew";
 import { Timestamp } from "firebase-admin/firestore";
 import { handleGetCrewDetails, handleGetCrewProgress } from "../../functions/crew.js";
 import { db } from "../../lib/firebaseAdmin.js";
@@ -188,6 +188,16 @@ test.each([
   expect(getRecapNotificationBody(summary)).toBe(body);
 });
 
+test("notification text includes milestones earned that week", () => {
+  const summary = { membersCounted: 3, membersMetTarget: 3 };
+  const streak: CrewMilestone = { type: "crew_streak", threshold: 4, weekId: WEEK, earnedAtMs: 1 };
+  const targets: CrewMilestone = { ...streak, type: "targets_met", threshold: 25 };
+  expect(getRecapNotificationBody(summary, [streak]))
+    .toBe("Last week, all 3 members met their target. Milestone earned: 4-Week Crew Streak.");
+  expect(getRecapNotificationBody(summary, [streak, targets]))
+    .toBe("Last week, all 3 members met their target. Milestones earned: 4-Week Crew Streak, 25 Targets Met.");
+});
+
 describe("crew streak", () => {
   const summary = (membersCounted: number, membersMetTarget: number) => ({ membersCounted, membersMetTarget });
   const streak = (currentWeeks: number, bestWeeks: number, lastWeekId: string) => ({ currentWeeks, bestWeeks, lastWeekId });
@@ -198,8 +208,10 @@ describe("crew streak", () => {
     expect(getNextCrewStreak(streak(6, 8, "2026-11-30"), "2026-12-07", summary(3, 2))).toEqual(streak(0, 8, "2026-12-07"));
   });
 
-  test("pauses when nobody was counted, and starts over after a skipped week", () => {
-    expect(getNextCrewStreak(streak(4, 4, "2026-11-30"), "2026-12-07", summary(0, 0))).toEqual(streak(4, 4, "2026-12-07"));
+  test("pauses when fewer than two members were counted, and starts over after a skipped week", () => {
+    for (const paused of [summary(0, 0), summary(1, 1), summary(1, 0)]) {
+      expect(getNextCrewStreak(streak(4, 4, "2026-11-30"), "2026-12-07", paused)).toEqual(streak(4, 4, "2026-12-07"));
+    }
     // No recap for 2026-11-30, so the streak from 2026-11-23 doesn't carry on.
     expect(getNextCrewStreak(streak(4, 4, "2026-11-23"), "2026-12-07", summary(3, 3))).toEqual(streak(1, 4, "2026-12-07"));
   });
@@ -211,13 +223,72 @@ describe("crew streak", () => {
   });
 
   test("is saved with the recap and shown on Crew Details", async () => {
-    await db.doc(`crews/${CREW}`).update({ streak: streak(5, 7, "2026-11-30") });
+    await db.doc(`crews/${CREW}`).update({
+      streak: streak(5, 7, "2026-11-30"), milestones: { fullWeeks: 7, targetsMet: 21, earned: [] },
+    });
     for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
     await buildCrewRecap(CREW, WEEK, at("2026-12-14T13:00:00Z"));
     expect((await db.doc(`crews/${CREW}`).get()).get("streak")).toEqual(streak(6, 7, WEEK));
 
     const details = await handleGetCrewDetails("norman", { crewId: CREW });
     expect(details.summary).toMatchObject({ streakWeeks: 6, bestStreakWeeks: 7 });
+  });
+});
+
+describe("crew milestones", () => {
+  /** Saves a past recap the way it was before milestones existed. */
+  const savePastRecap = (weekId: string, builtAt: Timestamp) => db.doc(`crews/${CREW}/recaps/${weekId}`).set({
+    crewId: CREW, weekId, builtAt, members: ["norman", "dante", "andre"].map((uid) => ({
+      uid, weeklyTargetDays: 4, activeDays: 4, metTarget: true, isDeloadWeek: false, isPracticeWeek: false, streakWeeks: 1,
+    })),
+  });
+
+  test("are saved once with the recap and mentioned in its notification", async () => {
+    await db.doc(`crews/${CREW}`).update({ milestones: { fullWeeks: 9, targetsMet: 30, earned: [] } });
+    for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+    const now = at("2026-12-14T13:00:00Z");
+    await buildCrewRecap(CREW, WEEK, now);
+    await buildCrewRecap(CREW, WEEK, now);
+
+    const { milestones } = await handleGetCrewDetails("norman", { crewId: CREW });
+    expect(milestones).toEqual({
+      fullWeeks: 10, targetsMet: 33,
+      earned: [{ type: "full_weeks", threshold: 10, weekId: WEEK, earnedAtMs: now.toMillis() }],
+    });
+    const posts = await db.collection("feedItems").get();
+    expect(posts.docs.map((post) => post.data())).toEqual([expect.objectContaining({
+      type: "crew_milestone", crewMilestoneType: "full_weeks", actorUid: CREW, actorDisplayName: "The Iron Crew",
+      milestone: { id: `full_weeks_10_${WEEK}`, threshold: 10, achievedAt: now.toMillis() },
+    })]);
+    await processDueCrewRecaps(now);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      recipientUid: "dante", body: "Last week, all 3 members met their target. Milestone earned: 10 Full Weeks.",
+    }));
+  });
+
+  test("catch up on past recaps for a crew that has none saved, without announcing or posting old ones", async () => {
+    const pastWeeks = ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"];
+    for (const weekId of pastWeeks) await savePastRecap(weekId, at(`${weekId}T12:00:00Z`));
+    const streakEarned = { type: "crew_streak", threshold: 4, weekId: "2026-11-23", earnedAtMs: at("2026-11-23T12:00:00Z").toMillis() };
+
+    // Crew Details shows them right away, before the next recap saves them.
+    const before = await handleGetCrewDetails("norman", { crewId: CREW });
+    expect(before.milestones).toEqual({ fullWeeks: 5, targetsMet: 15, earned: [streakEarned] });
+    expect(before.summary.streakWeeks).toBe(5);
+
+    for (const uid of Object.keys(PEOPLE) as Person[]) await closeWeek(uid);
+    await buildCrewRecap(CREW, WEEK, at("2026-12-14T13:00:00Z"));
+    const crew = (await db.doc(`crews/${CREW}`).get()).data();
+    expect(crew?.milestones).toEqual({ fullWeeks: 6, targetsMet: 18, earned: [streakEarned] });
+    expect(crew?.streak).toEqual({ currentWeeks: 6, bestWeeks: 6, lastWeekId: WEEK });
+    expect((await db.collection("feedItems").get()).size).toBe(0);
+
+    await processDueCrewRecaps(at("2026-12-14T13:00:00Z"));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "Last week, all 3 members met their target." }));
+  });
+
+  test("start at zero for a crew with no finished weeks", async () => {
+    expect((await handleGetCrewDetails("norman", { crewId: CREW })).milestones).toEqual({ fullWeeks: 0, targetsMet: 0, earned: [] });
   });
 });
 

@@ -1,9 +1,14 @@
-import type {
+import {
   Crew,
+  CrewMilestone,
+  CrewMilestones,
   CrewRecapDoc,
   CrewRecapMemberWeek,
   CrewRecapSummary,
   CrewStreak,
+  getCrewMilestoneTitle,
+  isCrewWeekCounted,
+  isFullCrewWeek,
 } from "@builtmode/shared/types/crew";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone.js";
@@ -12,6 +17,7 @@ import { DocumentData, Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
 import { subtractWeeks } from "../utils/time.js";
 import { isAccountDeleting } from "./accountDeletionGuard.js";
+import { getCrewMilestonePost, getNextCrewMilestones } from "./crewMilestones.js";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -56,7 +62,7 @@ export function summarizeRecap(members: CrewRecapMemberWeek[]): CrewRecapSummary
 
 /**
  * The crew streak after a finished week. Every counted member meeting their target
- * adds a week; a week with nobody counted pauses it; anything else ends it.
+ * adds a week; a week with fewer than two counted members pauses it; anything else ends it.
  * Only a streak that reached the week before carries on.
  */
 export function getNextCrewStreak(previous: CrewStreak | undefined, weekId: string, summary: CrewRecapSummary): CrewStreak {
@@ -64,9 +70,36 @@ export function getNextCrewStreak(previous: CrewStreak | undefined, weekId: stri
   if (previous && previous.lastWeekId >= weekId) return previous;
   const carried = previous?.lastWeekId === subtractWeeks(weekId, 1) ? previous.currentWeeks : 0;
   const bestWeeks = previous?.bestWeeks ?? 0;
-  if (summary.membersCounted === 0) return { currentWeeks: carried, bestWeeks, lastWeekId: weekId };
-  const currentWeeks = summary.membersMetTarget === summary.membersCounted ? carried + 1 : 0;
+  if (!isCrewWeekCounted(summary)) return { currentWeeks: carried, bestWeeks, lastWeekId: weekId };
+  const currentWeeks = isFullCrewWeek(summary) ? carried + 1 : 0;
   return { currentWeeks, bestWeeks: Math.max(bestWeeks, currentWeeks), lastWeekId: weekId };
+}
+
+/** What a crew has built up over its finished weeks. */
+type CrewHistory = { streak?: CrewStreak; milestones?: CrewMilestones };
+
+function addRecapToHistory(history: CrewHistory, recap: CrewRecapDoc): Required<CrewHistory> {
+  const summary = summarizeRecap(recap.members);
+  const streak = getNextCrewStreak(history.streak, recap.weekId, summary);
+  const milestones = getNextCrewMilestones(history.milestones, {
+    weekId: recap.weekId,
+    summary,
+    previousStreakWeeks: history.streak?.currentWeeks ?? 0,
+    streakWeeks: streak.currentWeeks,
+    earnedAtMs: recap.builtAt.toMillis(),
+  });
+  return { streak, milestones };
+}
+
+/**
+ * The crew's streak and milestones. Crews from before milestones existed have none saved,
+ * so theirs are worked out from their past recaps until the next recap saves them.
+ */
+export async function getCrewHistory(crew: Crew, tx?: Transaction): Promise<CrewHistory> {
+  if (crew.milestones) return { streak: crew.streak, milestones: crew.milestones };
+  const query = db.collection(`crews/${crew.crewId}/recaps`).orderBy("weekId");
+  const recaps = await (tx ? tx.get(query) : query.get());
+  return recaps.docs.map((doc) => doc.data() as CrewRecapDoc).reduce<CrewHistory>(addRecapToHistory, {});
 }
 
 /** The week after `weekId` starts, at midnight UTC. Used when a member has no record for the week. */
@@ -139,10 +172,17 @@ export async function buildCrewRecap(
       .map(({ uid, aggregate }) => toMemberWeek(uid, aggregate));
 
     const recipients = await getRecipients(tx, members, now);
+    const history = await getCrewHistory(crew, tx);
 
     const recap: CrewRecapDoc = { crewId, weekId, members, builtAt: now };
     tx.set(recapRef(crewId, weekId), recap);
-    tx.update(db.doc(`crews/${crewId}`), { streak: getNextCrewStreak(crew.streak, weekId, summarizeRecap(members)) });
+    const nextHistory = addRecapToHistory(history, recap);
+    tx.update(db.doc(`crews/${crewId}`), nextHistory);
+    // Only this week's milestones are posted, not older ones found while catching up.
+    for (const milestone of nextHistory.milestones.earned.filter((earned) => earned.weekId === weekId)) {
+      const post = getCrewMilestonePost(crew, milestone);
+      tx.set(db.doc(`feedItems/${post.feedItemId}`), post);
+    }
     if (jobSnap.exists) tx.delete(jobRef);
     for (const { uid, sendAfter } of recipients) {
       const delivery: CrewRecapDelivery = { crewId, weekId, uid, sendAfter };
@@ -165,8 +205,15 @@ async function getRecipients(tx: Transaction, members: CrewRecapMemberWeek[], no
   return recipients;
 }
 
-/** The notification text, e.g. "Last week, 4 of 6 members met their target." */
-export function getRecapNotificationBody(summary: CrewRecapSummary): string {
+/** The notification text, e.g. "Last week, 4 of 6 members met their target. Milestone earned: 50 Targets Met." */
+export function getRecapNotificationBody(summary: CrewRecapSummary, earned: CrewMilestone[] = []): string {
+  const result = getRecapResult(summary);
+  if (earned.length === 0) return result;
+  const label = earned.length === 1 ? "Milestone earned" : "Milestones earned";
+  return `${result} ${label}: ${earned.map(getCrewMilestoneTitle).join(", ")}.`;
+}
+
+function getRecapResult(summary: CrewRecapSummary): string {
   const { membersCounted, membersMetTarget } = summary;
   if (membersCounted > 1 && membersMetTarget === membersCounted) {
     return `Last week, all ${membersCounted} members met their target.`;

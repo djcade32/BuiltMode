@@ -1,3 +1,4 @@
+import type { CrewMilestoneType } from "./crew.js";
 import { firestoreTimestamp } from "./firestore.js";
 
 export type FriendRequest = {
@@ -26,11 +27,13 @@ export type FeedItemType =
   | "week_streak_milestone"
   | "activity_days_milestone"
   | "mode_score_milestone"
+  | "crew_milestone"
   | "deload_declared";
 
 export type FeedItem = {
   feedItemId: string;
 
+  /** Who posted it. On a crew milestone this is the crew's ID, because the crew itself is the author. */
   actorUid: string;
   actorUsername: string;
   actorDisplayName: string;
@@ -38,6 +41,8 @@ export type FeedItem = {
 
   type: FeedItemType;
   milestone?: { id: string; threshold: number; achievedAt: number };
+  /** Only on crew milestones. */
+  crewMilestoneType?: CrewMilestoneType;
 
   visibility: "friends";
 

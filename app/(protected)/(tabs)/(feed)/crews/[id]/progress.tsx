@@ -52,10 +52,10 @@ export default function CrewProgressScreen() {
           </View>
           <View style={styles.total}>
             <View style={styles.numberRow}>
-              <ThemedText style={styles.number}>{view.fullCrewWeeks}</ThemedText>
+              <ThemedText style={styles.number}>{view.fullWeeks}</ThemedText>
               <ThemedText style={styles.caption}>of {view.countedWeeks}</ThemedText>
             </View>
-            <ThemedText style={styles.caption}>Full-crew weeks</ThemedText>
+            <ThemedText style={styles.caption}>Full weeks</ThemedText>
           </View>
         </View>
         {/* Keyed by range so a tapped bar or cell resets when the range changes. */}
