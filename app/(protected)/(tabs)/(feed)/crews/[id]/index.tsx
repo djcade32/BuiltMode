@@ -319,7 +319,12 @@ export default function CrewDetailsScreen() {
               {renderOverview(details)}
             </ScrollView>
           ) : (
-            <CrewFeedList uid={uid} crewName={details.name} memberUids={details.members.map((member) => member.uid)} />
+            <CrewFeedList
+              uid={uid}
+              crewId={details.crewId}
+              crewName={details.name}
+              memberUids={details.members.map((member) => member.uid)}
+            />
           )}
         </>
       )}

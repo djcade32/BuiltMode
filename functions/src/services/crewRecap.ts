@@ -17,7 +17,7 @@ import { DocumentData, Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
 import { subtractWeeks } from "../utils/time.js";
 import { isAccountDeleting } from "./accountDeletionGuard.js";
-import { getNextCrewMilestones } from "./crewMilestones.js";
+import { getCrewMilestonePost, getNextCrewMilestones } from "./crewMilestones.js";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -78,7 +78,7 @@ export function getNextCrewStreak(previous: CrewStreak | undefined, weekId: stri
 /** What a crew has built up over its finished weeks. */
 type CrewHistory = { streak?: CrewStreak; milestones?: CrewMilestones };
 
-function addRecapToHistory(history: CrewHistory, recap: CrewRecapDoc): CrewHistory {
+function addRecapToHistory(history: CrewHistory, recap: CrewRecapDoc): Required<CrewHistory> {
   const summary = summarizeRecap(recap.members);
   const streak = getNextCrewStreak(history.streak, recap.weekId, summary);
   const milestones = getNextCrewMilestones(history.milestones, {
@@ -99,7 +99,7 @@ export async function getCrewHistory(crew: Crew, tx?: Transaction): Promise<Crew
   if (crew.milestones) return { streak: crew.streak, milestones: crew.milestones };
   const query = db.collection(`crews/${crew.crewId}/recaps`).orderBy("weekId");
   const recaps = await (tx ? tx.get(query) : query.get());
-  return recaps.docs.map((doc) => doc.data() as CrewRecapDoc).reduce(addRecapToHistory, {});
+  return recaps.docs.map((doc) => doc.data() as CrewRecapDoc).reduce<CrewHistory>(addRecapToHistory, {});
 }
 
 /** The week after `weekId` starts, at midnight UTC. Used when a member has no record for the week. */
@@ -176,7 +176,13 @@ export async function buildCrewRecap(
 
     const recap: CrewRecapDoc = { crewId, weekId, members, builtAt: now };
     tx.set(recapRef(crewId, weekId), recap);
-    tx.update(db.doc(`crews/${crewId}`), addRecapToHistory(history, recap));
+    const nextHistory = addRecapToHistory(history, recap);
+    tx.update(db.doc(`crews/${crewId}`), nextHistory);
+    // Only this week's milestones are posted, not older ones found while catching up.
+    for (const milestone of nextHistory.milestones.earned.filter((earned) => earned.weekId === weekId)) {
+      const post = getCrewMilestonePost(crew, milestone);
+      tx.set(db.doc(`feedItems/${post.feedItemId}`), post);
+    }
     if (jobSnap.exists) tx.delete(jobRef);
     for (const { uid, sendAfter } of recipients) {
       const delivery: CrewRecapDelivery = { crewId, weekId, uid, sendAfter };

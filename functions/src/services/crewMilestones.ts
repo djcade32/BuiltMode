@@ -1,10 +1,14 @@
+import type { FeedItem } from "@builtmode/shared/schemas/social";
 import {
+  Crew,
   CREW_MILESTONE_THRESHOLDS,
+  CrewMilestone,
   CrewMilestones,
   CrewMilestoneType,
   CrewRecapSummary,
   isFullCrewWeek,
 } from "@builtmode/shared/types/crew";
+import { Timestamp } from "firebase-admin/firestore";
 
 const NO_MILESTONES: CrewMilestones = { fullWeeks: 0, targetsMet: 0, earned: [] };
 
@@ -38,5 +42,21 @@ export function getNextCrewMilestones(previous: CrewMilestones = NO_MILESTONES, 
       ...getEarned("full_weeks", previous.fullWeeks, fullWeeks),
       ...getEarned("targets_met", previous.targetsMet, targetsMet),
     ],
+  };
+}
+
+/** The feed post for a milestone. The crew is its author, and only members can see it. */
+export function getCrewMilestonePost(crew: Crew, { type, threshold, weekId, earnedAtMs }: CrewMilestone): FeedItem {
+  const earnedAt = Timestamp.fromMillis(earnedAtMs);
+  const id = `${type}_${threshold}_${weekId}`;
+  return {
+    feedItemId: `crew_milestone_${crew.crewId}_${id}`,
+    actorUid: crew.crewId, actorUsername: "", actorDisplayName: crew.name, actorAvatarUrl: null,
+    type: "crew_milestone", crewMilestoneType: type, visibility: "friends",
+    milestone: { id, threshold, achievedAt: earnedAtMs },
+    workoutType: null, workoutName: null, durationSeconds: null, exerciseCount: null, totalSets: null,
+    isPracticeWeek: false, completedAt: earnedAt, weekId, localDateKey: null, modeScore: null,
+    weeklyTargetDays: null, weeklyProgress: null, currentWeekStreak: null, caption: null, photoUrl: null,
+    respectCount: 0, createdAt: earnedAt, updatedAt: earnedAt,
   };
 }

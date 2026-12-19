@@ -6,17 +6,20 @@ import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
-type Props = { uid: string; crewName: string; memberUids: string[] };
+type Props = { uid: string; crewId: string; crewName: string; memberUids: string[] };
 
-/** The crew's posts: the viewer's feed, showing only this crew's members. */
-export default function CrewFeedList({ uid, crewName, memberUids }: Props) {
+/** The crew's posts: the viewer's feed, showing only this crew's members and its own milestones. */
+export default function CrewFeedList({ uid, crewId, crewName, memberUids }: Props) {
   const { data, isLoading, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useUserFeedInfinite(uid, 15, memberUids);
+    useUserFeedInfinite(uid, 15, [crewId, ...memberUids]);
   // Only a pull shows the spinner. Tying it to background refetches leaves a gap on iOS.
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   const feedItems = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-  const actorUids = useMemo(() => Array.from(new Set(feedItems.map((item) => item.actorUid))), [feedItems]);
+  // A crew milestone's author is the crew, which has no personal profile.
+  const actorUids = useMemo(() => Array.from(new Set(
+    feedItems.filter((item) => item.type !== "crew_milestone").map((item) => item.actorUid),
+  )), [feedItems]);
   usePublicProfiles(actorUids);
 
   const pullToRefresh = async () => {

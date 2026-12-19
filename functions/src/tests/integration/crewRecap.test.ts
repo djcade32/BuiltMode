@@ -255,13 +255,18 @@ describe("crew milestones", () => {
       fullWeeks: 10, targetsMet: 33,
       earned: [{ type: "full_weeks", threshold: 10, weekId: WEEK, earnedAtMs: now.toMillis() }],
     });
+    const posts = await db.collection("feedItems").get();
+    expect(posts.docs.map((post) => post.data())).toEqual([expect.objectContaining({
+      type: "crew_milestone", crewMilestoneType: "full_weeks", actorUid: CREW, actorDisplayName: "The Iron Crew",
+      milestone: { id: `full_weeks_10_${WEEK}`, threshold: 10, achievedAt: now.toMillis() },
+    })]);
     await processDueCrewRecaps(now);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
       recipientUid: "dante", body: "Last week, all 3 members met their target. Milestone earned: 10 Full Weeks.",
     }));
   });
 
-  test("catch up on past recaps for a crew that has none saved, without announcing old ones", async () => {
+  test("catch up on past recaps for a crew that has none saved, without announcing or posting old ones", async () => {
     const pastWeeks = ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"];
     for (const weekId of pastWeeks) await savePastRecap(weekId, at(`${weekId}T12:00:00Z`));
     const streakEarned = { type: "crew_streak", threshold: 4, weekId: "2026-11-23", earnedAtMs: at("2026-11-23T12:00:00Z").toMillis() };
@@ -276,6 +281,7 @@ describe("crew milestones", () => {
     const crew = (await db.doc(`crews/${CREW}`).get()).data();
     expect(crew?.milestones).toEqual({ fullWeeks: 6, targetsMet: 18, earned: [streakEarned] });
     expect(crew?.streak).toEqual({ currentWeeks: 6, bestWeeks: 6, lastWeekId: WEEK });
+    expect((await db.collection("feedItems").get()).size).toBe(0);
 
     await processDueCrewRecaps(at("2026-12-14T13:00:00Z"));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "Last week, all 3 members met their target." }));

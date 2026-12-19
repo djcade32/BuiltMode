@@ -164,7 +164,7 @@ export default function Feed() {
     isFetchingNextPage,
     dataUpdatedAt,
     isFetching,
-  } = useUserFeedInfinite(uid, 15, activeCrew?.memberUids);
+  } = useUserFeedInfinite(uid, 15, activeCrew ? [activeCrew.crewId, ...activeCrew.memberUids] : undefined);
 
   useRefreshFeedWhenStale({ dataUpdatedAt, isFetching, refetch });
 
@@ -182,7 +182,9 @@ export default function Feed() {
   }, [data]);
 
   const feedActorUids = useMemo(() => {
-    return Array.from(new Set(feedItems.map((item) => item.actorUid).filter(Boolean)));
+    // A crew milestone's author is the crew, which has no personal profile.
+    const personalItems = feedItems.filter((item) => item.type !== "crew_milestone");
+    return Array.from(new Set(personalItems.map((item) => item.actorUid).filter(Boolean)));
   }, [feedItems]);
 
   usePublicProfiles(feedActorUids);
