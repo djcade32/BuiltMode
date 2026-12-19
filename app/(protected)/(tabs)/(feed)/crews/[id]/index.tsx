@@ -227,6 +227,14 @@ export default function CrewDetailsScreen() {
             subtitle="Your crew's consistency over time"
             onPress={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/progress`)}
           />
+          <CrewLinkRow
+            icon="medal"
+            title="Milestones"
+            subtitle={details.milestones.earned.length > 0
+              ? `${details.milestones.earned.length} earned`
+              : "Earned together, week by week"}
+            onPress={() => router.push(`/(protected)/(tabs)/(feed)/crews/${crewId}/milestones`)}
+          />
         </View>
 
         {details.pendingInviteCount > 0 && (

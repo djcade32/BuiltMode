@@ -43,7 +43,7 @@ import {
   readPendingInvites,
   writeCrewDeletion,
 } from "../services/crewMembership.js";
-import { summarizeRecap } from "../services/crewRecap.js";
+import { getCrewHistory, summarizeRecap } from "../services/crewRecap.js";
 import { sendInboxNotification, sendPushNotificationToUser } from "../services/notificationService.js";
 import { subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
@@ -556,6 +556,7 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     })));
   }
 
+  const { streak, milestones } = await getCrewHistory(crew);
   return {
     crewId,
     name: crew.name,
@@ -566,9 +567,10 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     summary: {
       membersCounted: counted.length,
       membersMetTarget: counted.filter((member) => member.metTarget).length,
-      streakWeeks: crew.streak?.currentWeeks ?? 0,
-      bestStreakWeeks: crew.streak?.bestWeeks ?? 0,
+      streakWeeks: streak?.currentWeeks ?? 0,
+      bestStreakWeeks: streak?.bestWeeks ?? 0,
     },
+    milestones: milestones ?? { fullWeeks: 0, targetsMet: 0, earned: [] },
     pendingInviteCount: openInvites.length,
     pendingInvites,
     lastWeekRecap: await getLastWeekRecap(crew, now),

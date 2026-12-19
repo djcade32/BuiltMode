@@ -1,5 +1,6 @@
 import dayjs from "@/lib/dayjs";
 import { getRangeStartWeekId, ProgressRange } from "@/lib/utils/progress";
+import { isCrewWeekCounted, isFullCrewWeek } from "@builtmode/shared";
 import type { CrewProgress, CrewProgressWeek, CrewWeekStatus } from "@builtmode/shared";
 
 /** More weeks than this are grouped by month, so bars and cells stay wide enough to read. */
@@ -26,7 +27,7 @@ export type CrewProgressView = {
   /** Percent of counted weekly targets met, or null when no week counted. */
   targetsMetPercent: number | null;
   /** Weeks when every counted member met their target. These are the weeks that build the crew streak. */
-  fullCrewWeeks: number;
+  fullWeeks: number;
   countedWeeks: number;
   bars: CrewChartBar[];
   /** How many grid columns fit on screen. Any more are reached by swiping. */
@@ -124,13 +125,13 @@ export function getCrewProgressView(progress: CrewProgress, range: ProgressRange
   const periods = unit === "week" ? weeks.map(toWeekPeriod) : getMonthPeriods(weeks);
 
   const { met, counted } = sumTargets(weeks);
-  // A week with nobody counted pauses the crew streak, so it's left out here too.
-  const countedWeeks = weeks.filter((week) => week.summary.membersCounted > 0);
+  // A week with too few counted members pauses the crew streak, so it's left out here too.
+  const countedWeeks = weeks.filter((week) => isCrewWeekCounted(week.summary));
 
   return {
     unit,
     targetsMetPercent: counted === 0 ? null : Math.round((met / counted) * 100),
-    fullCrewWeeks: countedWeeks.filter((week) => week.summary.membersMetTarget === week.summary.membersCounted).length,
+    fullWeeks: countedWeeks.filter((week) => isFullCrewWeek(week.summary)).length,
     countedWeeks: countedWeeks.length,
     bars: periods.map((period) => getBar(period, unit)),
     visibleColumns: getVisibleColumns(range, periods.length),

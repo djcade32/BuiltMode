@@ -12,7 +12,7 @@ export type CrewRole = "owner" | "member";
 
 /**
  * Consecutive finished weeks in which every counted member met their target.
- * Weeks where nobody was counted (everyone on a deload or practice week) pause it.
+ * Weeks with fewer than two counted members (the rest on a deload or practice week) pause it.
  */
 export type CrewStreak = {
   currentWeeks: number;
@@ -20,6 +20,45 @@ export type CrewStreak = {
   /** The last finished week that changed or paused the streak. */
   lastWeekId: string;
 };
+
+/** The numbers each crew milestone is awarded at. */
+export const CREW_MILESTONE_THRESHOLDS = {
+  crew_streak: [4, 12, 26, 52],
+  full_weeks: [10, 25, 50, 100],
+  targets_met: [25, 50, 100, 250, 500, 1000],
+} as const;
+
+export type CrewMilestoneType = keyof typeof CREW_MILESTONE_THRESHOLDS;
+
+export type CrewMilestone = {
+  type: CrewMilestoneType;
+  threshold: number;
+  /** The finished week that earned it. */
+  weekId: string;
+  earnedAtMs: number;
+};
+
+/** The crew's lifetime totals and everything it has earned. The streak itself lives in `CrewStreak`. */
+export type CrewMilestones = {
+  /** Every full week, even with gaps between them. */
+  fullWeeks: number;
+  /** Every weekly target a member has met. People who leave still count. */
+  targetsMet: number;
+  /** Oldest first. */
+  earned: CrewMilestone[];
+};
+
+/** A milestone's name, such as "10 Full Weeks". The app and notifications share it. */
+export function getCrewMilestoneTitle({ type, threshold }: Pick<CrewMilestone, "type" | "threshold">): string {
+  switch (type) {
+    case "crew_streak":
+      return `${threshold}-Week Crew Streak`;
+    case "full_weeks":
+      return `${threshold} Full Weeks`;
+    case "targets_met":
+      return `${threshold} Targets Met`;
+  }
+}
 
 export type CrewMember = {
   role: CrewRole;
@@ -41,6 +80,8 @@ export type Crew = {
   memberCount: number;
   /** Missing until the crew's first weekly recap. */
   streak?: CrewStreak;
+  /** Missing until the first weekly recap after crew milestones were released. */
+  milestones?: CrewMilestones;
   createdAt: firestoreTimestamp;
   updatedAt: firestoreTimestamp;
 };
@@ -115,6 +156,7 @@ export type CrewDetails = {
     streakWeeks: number;
     bestStreakWeeks: number;
   };
+  milestones: CrewMilestones;
   pendingInviteCount: number;
   /** Names are for the owner only; everyone else gets null and sees the count. */
   pendingInvites: PendingCrewInvite[] | null;
@@ -150,6 +192,13 @@ export type CrewRecapSummary = {
   membersCounted: number;
   membersMetTarget: number;
 };
+
+/** One person can't carry a crew, so a week needs two counted members to affect the streak or full weeks. */
+export const isCrewWeekCounted = (summary: CrewRecapSummary) => summary.membersCounted >= 2;
+
+/** A week when every counted member met their target. */
+export const isFullCrewWeek = (summary: CrewRecapSummary) =>
+  isCrewWeekCounted(summary) && summary.membersMetTarget === summary.membersCounted;
 
 /** Last week's recap as the crew screen shows it. */
 export type CrewWeeklyRecap = {

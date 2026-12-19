@@ -19,6 +19,7 @@ const FeedLayout = () => {
         <Stack.Screen name="crews/[id]/invite" />
         <Stack.Screen name="crews/[id]/leaderboard" />
         <Stack.Screen name="crews/[id]/progress" />
+        <Stack.Screen name="crews/[id]/milestones" />
       </Stack>
     </GestureHandlerRootView>
   );
