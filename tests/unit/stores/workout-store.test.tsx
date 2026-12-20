@@ -607,3 +607,20 @@ describe("ending a workout timer", () => {
     expect(cancelDurationTimerNotification).toHaveBeenCalledWith("rest-note");
   });
 });
+
+it("keeps the crew workout tag from start to finish, and adds none to other workouts", async () => {
+  const crewWorkout = { crewId: "iron-crew", weekId: "2026-12-14", pickId: "pick-1" };
+  const session = { name: "Leg Day", sessionId: "s1", uid: "u1", workoutType: "strength" as const, exercises: makeExercises() };
+  const request = () => (createCompleteWorkout as jest.Mock).mock.lastCall[0];
+
+  (createCompleteWorkout as jest.Mock).mockResolvedValue(makeCompleteWorkoutResponse());
+
+  useWorkoutStore.getState().startWorkout({ ...session, crewWorkout });
+  useWorkoutStore.getState().updateWorkout({ sessionId: "s1", uid: "u1", exercises: session.exercises });
+  await useWorkoutStore.getState().logWorkout(60);
+  expect(request().crewWorkout).toEqual(crewWorkout);
+
+  useWorkoutStore.getState().startWorkout(session);
+  await useWorkoutStore.getState().logWorkout(60);
+  expect(request()).not.toHaveProperty("crewWorkout");
+});

@@ -3,8 +3,12 @@ import {
   CREW_DESCRIPTION_MAX_LENGTH,
   CREW_MAX_MEMBERS,
   CREW_NAME_MAX_LENGTH,
+  PLEDGE_MAX_EXERCISES,
+  PLEDGE_WEEKS,
 } from "../types/crew.js";
 import { REPORT_POST_REASONS } from "../types/social.js";
+import { EXERCISE_ID_PATTERN } from "../utils/exerciseRecords.js";
+import { getSharedPledgeUnits } from "../utils/pledges.js";
 
 // Firestore document IDs: no slashes, and never "." or "..".
 const uidSchema = z.string().min(1).max(128).regex(/^[^/]+$/).refine((uid) => uid !== "." && uid !== "..");
@@ -49,12 +53,43 @@ export const respondToCrewInviteRequestSchema = z.object({
 
 export const leaveCrewRequestSchema = z.object({
   crewId: crewIdSchema,
-  newOwnerUid: uidSchema.optional(),
+  // The Firebase client sends a missing value as null, so accept both.
+  newOwnerUid: uidSchema.nullish().transform((uid) => uid ?? undefined),
 }).strict();
 
 export const removeCrewMemberRequestSchema = z.object({
   crewId: crewIdSchema,
   memberUid: uidSchema,
+}).strict();
+
+export const nudgeCrewMemberRequestSchema = z.object({
+  crewId: crewIdSchema,
+  memberUid: uidSchema,
+}).strict();
+
+export const setCrewWorkoutRequestSchema = z.object({
+  crewId: crewIdSchema,
+  templateId: z.string().min(1).max(128).regex(/^[^/]+$/),
+}).strict();
+
+export const makePledgeRequestSchema = z.object({
+  crewId: crewIdSchema,
+  exercises: z.array(z.object({
+    exerciseId: z.string().max(200).regex(EXERCISE_ID_PATTERN),
+    name: z.string().trim().min(1).max(100),
+    metricType: z.enum(["weight_reps", "weight_distance", "reps_only", "duration", "distance", "calories", "time", "other"]),
+  }).strict()).min(1).max(PLEDGE_MAX_EXERCISES),
+  minimum: z.object({
+    amount: z.number().positive().max(100000),
+    unit: z.enum(["reps", "min", "mi", "km", "m", "yd"]),
+  }).strict().nullable(),
+  timesPerWeek: z.number().int().min(1).max(7),
+  weeks: z.number().refine((weeks) => PLEDGE_WEEKS.includes(weeks)),
+}).strict().refine(({ exercises, minimum }) =>
+  !minimum || getSharedPledgeUnits(exercises).includes(minimum.unit), "These exercises can't use that minimum.");
+
+export const getWorkoutPledgesRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128).regex(/^[^/]+$/),
 }).strict();
 
 export const transferCrewOwnershipRequestSchema = z.object({
@@ -85,6 +120,10 @@ export type CancelCrewInviteRequest = z.input<typeof cancelCrewInviteRequestSche
 export type RespondToCrewInviteRequest = z.input<typeof respondToCrewInviteRequestSchema>;
 export type LeaveCrewRequest = z.input<typeof leaveCrewRequestSchema>;
 export type RemoveCrewMemberRequest = z.input<typeof removeCrewMemberRequestSchema>;
+export type NudgeCrewMemberRequest = z.input<typeof nudgeCrewMemberRequestSchema>;
+export type SetCrewWorkoutRequest = z.input<typeof setCrewWorkoutRequestSchema>;
+export type MakePledgeRequest = z.input<typeof makePledgeRequestSchema>;
+export type GetWorkoutPledgesRequest = z.input<typeof getWorkoutPledgesRequestSchema>;
 export type TransferCrewOwnershipRequest = z.input<typeof transferCrewOwnershipRequestSchema>;
 export type GetCrewInviteOptionsRequest = z.input<typeof getCrewInviteOptionsRequestSchema>;
 export type GetSharedCrewsRequest = z.input<typeof getSharedCrewsRequestSchema>;

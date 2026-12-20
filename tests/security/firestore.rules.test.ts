@@ -370,6 +370,21 @@ test("crews are readable by members and pending invitees only, and never writabl
   await assertFails(dbFor("alice").doc("crews/crew1").delete());
 });
 
+test.each(["crew_milestone", "crew_pledge"])("%s posts and their respects are readable by current members only", async (type) => {
+  await seed({
+    "crews/crew1": { crewId: "crew1", ownerUid: "alice", memberUids: ["alice"], memberCount: 1 },
+    "feedItems/crewPost": { actorUid: "crew1", type, respectCount: 0 },
+    "feedItems/orphanPost": { actorUid: "deletedCrew", type, respectCount: 0 },
+  });
+  await assertSucceeds(dbFor("alice").doc("feedItems/crewPost").get());
+  await assertSucceeds(dbFor("alice").doc("feedItems/crewPost/respects/alice").get());
+  // Bob is Alice's friend, but isn't in the crew.
+  await assertFails(dbFor("bob").doc("feedItems/crewPost").get());
+  await assertFails(dbFor("bob").doc("feedItems/crewPost/respects/bob").get());
+  await assertFails(dbFor("alice").doc("feedItems/orphanPost").get());
+  await assertFails(dbFor("alice").doc("feedItems/crewPost").update({ respectCount: 9 }));
+});
+
 test("crew invitations are readable only by the invitee and never writable by clients", async () => {
   await seed({
     "crewInvites/crew1_charlie": { crewId: "crew1", inviteeUid: "charlie", inviterUid: "alice", status: "pending" },

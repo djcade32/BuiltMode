@@ -4,10 +4,14 @@ import {
   crewIdRequestSchema,
   getCrewInviteOptionsRequestSchema,
   getSharedCrewsRequestSchema,
+  getWorkoutPledgesRequestSchema,
   inviteToCrewRequestSchema,
   leaveCrewRequestSchema,
+  makePledgeRequestSchema,
+  nudgeCrewMemberRequestSchema,
   removeCrewMemberRequestSchema,
   respondToCrewInviteRequestSchema,
+  setCrewWorkoutRequestSchema,
   transferCrewOwnershipRequestSchema,
   updateCrewRequestSchema,
 } from "@builtmode/shared/schemas/crew";
@@ -23,11 +27,23 @@ import {
   CrewInviteOptions,
   CrewMember,
   CrewMemberDetails,
+  CrewNudge,
+  CrewPledgeDoc,
+  CrewProgress,
+  CrewRecapDoc,
+  CrewRecapMemberWeek,
+  CrewWeeklyRecap,
+  CrewWeekStatus,
+  CrewWorkoutDoc,
   PendingCrewInvite,
   SharedCrew,
+  WorkoutPledge,
 } from "@builtmode/shared/types/crew";
+import { getPledgeSentence } from "@builtmode/shared";
+import { randomUUID } from "crypto";
 import { DocumentReference, Timestamp, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { getTemplate } from "../firestore/template.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { assertAccountActive, isAccountDeleting } from "../services/accountDeletionGuard.js";
 import {
@@ -36,7 +52,12 @@ import {
   readPendingInvites,
   writeCrewDeletion,
 } from "../services/crewMembership.js";
+import { getActivePledges, getCrewPledges, getWorkoutPledges as findWorkoutPledges, pledgeRef } from "../services/crewPledges.js";
+import { getCrewHistory, summarizeRecap } from "../services/crewRecap.js";
+import { copyExercisesForCrew, crewWorkoutRef, getCrewWorkout } from "../services/crewWorkout.js";
 import { sendInboxNotification, sendPushNotificationToUser } from "../services/notificationService.js";
+import type { Workout } from "../types/workout.js";
+import { addWeeks, subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -432,24 +453,30 @@ async function getProfile(uid: string): Promise<ProfileFields> {
   };
 }
 
+const nudgeRef = (nudgerUid: string, memberUid: string, weekId: string) =>
+  db.doc(`crewNudges/${nudgerUid}_${memberUid}_${weekId}`);
+
+/** A member can be nudged during an official, non-deload week until they meet their target. */
+function isNudgeableWeek(week: FirebaseFirestore.DocumentData | undefined): boolean {
+  return !!week?.isOfficialWeek && !week.isDeloadWeek && !week.metTargetThisWeek;
+}
+
 /** One member's row on Crew Details: their own current week, in their own home time zone. */
-async function getMemberDetails(uid: string, member: CrewMember, now: Date): Promise<CrewMemberDetails> {
-  const [profile, userSnapshot] = await Promise.all([getProfile(uid), db.doc(`users/${uid}`).get()]);
+async function getMemberDetails(uid: string, member: CrewMember, now: Date, viewerUid: string): Promise<CrewMemberDetails> {
+  const [profile, userSnapshot, statsSnapshot] = await Promise.all([
+    getProfile(uid),
+    db.doc(`users/${uid}`).get(),
+    db.doc(`userStats/${uid}`).get(),
+  ]);
   const user = userSnapshot.data();
+  const stats = statsSnapshot.data();
 
   let week: FirebaseFirestore.DocumentData | undefined;
-  let workoutsThisWeek = 0;
+  let nudgedByMe = false;
   if (typeof user?.homeTimezone === "string") {
     const weekId = handleGetWeekId(now, user.homeTimezone);
     week = (await db.doc(`userWeekAggregates/${uid}_${weekId}`).get()).data();
-    if (week?.weekStartAt && week?.weekEndAt) {
-      const count = await db.collection("workouts")
-        .where("uid", "==", uid)
-        .where("completedAt", ">=", week.weekStartAt)
-        .where("completedAt", "<", week.weekEndAt)
-        .count().get();
-      workoutsThisWeek = count.data().count;
-    }
+    if (uid !== viewerUid) nudgedByMe = (await nudgeRef(viewerUid, uid, weekId).get()).exists;
   }
 
   return {
@@ -462,7 +489,54 @@ async function getMemberDetails(uid: string, member: CrewMember, now: Date): Pro
     metTarget: week?.metTargetThisWeek ?? false,
     isDeloadWeek: week?.isDeloadWeek ?? false,
     isPracticeWeek: !week?.isOfficialWeek,
-    workoutsThisWeek,
+    // The score stays null until the first official workout, so an official week without one counts as 0.
+    modeScore: stats?.modeScore ?? (week?.isOfficialWeek ? 0 : null),
+    streakWeeks: stats?.currentWeekStreak ?? 0,
+    canNudge: uid !== viewerUid && !nudgedByMe && isNudgeableWeek(week),
+    nudgedByMe,
+  };
+}
+
+/** Rule: the owner first, then alphabetical. Never sorted by progress. */
+function sortOwnerFirst(members: { uid: string; displayName: string }[], ownerUid: string): void {
+  members.sort((a, b) =>
+    Number(b.uid === ownerUid) - Number(a.uid === ownerUid) || a.displayName.localeCompare(b.displayName));
+}
+
+/** The crew, if the caller is in it. Anyone else gets the same error as for a crew that doesn't exist. */
+async function getCrewForMember(uid: string, crewId: string): Promise<Crew> {
+  const crew = (await crewRef(crewId).get()).data() as Crew | undefined;
+  if (!crew) throw new HttpsError("not-found", CREW_UNAVAILABLE_MESSAGE);
+  assertMember(crew, uid);
+  return crew;
+}
+
+const RECAP_SHOWN_DAYS = 7;
+
+/** Last week's recap for the crew screen, or null when none was built in the past 7 days. */
+async function getLastWeekRecap(crew: Crew, now: Date): Promise<CrewWeeklyRecap | null> {
+  const snapshot = await crewRef(crew.crewId).collection("recaps").orderBy("weekId", "desc").limit(2).get();
+  const [latest, previous] = snapshot.docs.map((doc) => doc.data() as CrewRecapDoc);
+  if (!latest || now.getTime() - latest.builtAt.toMillis() > RECAP_SHOWN_DAYS * DAY_MS) return null;
+
+  // Only people still in the crew are shown, so someone who left or unfriended isn't.
+  const isCurrentMember = (member: { uid: string }) => crew.memberUids.includes(member.uid);
+  const memberWeeks = latest.members.filter(isCurrentMember);
+  if (memberWeeks.length === 0) return null;
+  const members = await Promise.all(memberWeeks.map(async (member) =>
+    ({ ...member, displayName: (await getProfile(member.uid)).displayName })));
+  sortOwnerFirst(members, crew.ownerUid);
+
+  const crewWorkout = await getCrewWorkout(crew, latest.weekId);
+  const finished = crewWorkout?.completions.filter(({ uid }) => memberWeeks.some((member) => member.uid === uid));
+
+  const isWeekBefore = previous?.weekId === subtractWeeks(latest.weekId, 1);
+  return {
+    weekId: latest.weekId,
+    members,
+    summary: summarizeRecap(memberWeeks),
+    previousSummary: isWeekBefore ? summarizeRecap(previous.members.filter(isCurrentMember)) : null,
+    crewWorkout: crewWorkout && { name: crewWorkout.name, finishedCount: finished?.length ?? 0 },
   };
 }
 
@@ -470,17 +544,12 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
   const uid = requireUid(callerUid);
   const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
   await assertAccountActive(uid);
-
-  const crew = (await crewRef(crewId).get()).data() as Crew | undefined;
-  if (!crew) throw new HttpsError("not-found", CREW_UNAVAILABLE_MESSAGE);
-  assertMember(crew, uid);
+  const crew = await getCrewForMember(uid, crewId);
 
   const now = new Date();
   const members = await Promise.all(crew.memberUids.map((memberUid) =>
-    getMemberDetails(memberUid, crew.members[memberUid], now)));
-  // Rule: the owner first, then alphabetical. Never sorted by progress.
-  members.sort((a, b) =>
-    Number(b.uid === crew.ownerUid) - Number(a.uid === crew.ownerUid) || a.displayName.localeCompare(b.displayName));
+    getMemberDetails(memberUid, crew.members[memberUid], now, uid)));
+  sortOwnerFirst(members, crew.ownerUid);
 
   // Practice and deload weeks don't count toward "members met target".
   const counted = members.filter((member) => !member.isPracticeWeek && !member.isDeloadWeek);
@@ -503,6 +572,12 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     })));
   }
 
+  const homeTimezone = (await db.doc(`users/${uid}`).get()).get("homeTimezone");
+  const crewWorkout = typeof homeTimezone === "string"
+    ? await getCrewWorkout(crew, handleGetWeekId(now, homeTimezone))
+    : null;
+
+  const { streak, milestones } = await getCrewHistory(crew);
   return {
     crewId,
     name: crew.name,
@@ -513,12 +588,46 @@ export async function handleGetCrewDetails(callerUid: string | undefined, input:
     summary: {
       membersCounted: counted.length,
       membersMetTarget: counted.filter((member) => member.metTarget).length,
-      activeDays: members.reduce((total, member) => total + member.activeDays, 0),
-      workouts: members.reduce((total, member) => total + member.workoutsThisWeek, 0),
+      streakWeeks: streak?.currentWeeks ?? 0,
+      bestStreakWeeks: streak?.bestWeeks ?? 0,
     },
+    milestones: milestones ?? { fullWeeks: 0, targetsMet: 0, earned: [] },
     pendingInviteCount: openInvites.length,
     pendingInvites,
+    crewWorkout,
+    pledges: await getCrewPledges(crew, now),
+    lastWeekRecap: await getLastWeekRecap(crew, now),
   };
+}
+
+function getWeekStatus(week: CrewRecapMemberWeek): CrewWeekStatus {
+  if (week.isPracticeWeek) return "practice";
+  if (week.isDeloadWeek) return "deload";
+  return week.metTarget ? "met" : "missed";
+}
+
+/** The crew's finished weeks for the progress screen, from its saved recaps. */
+export async function handleGetCrewProgress(callerUid: string | undefined, input: unknown): Promise<CrewProgress> {
+  const uid = requireUid(callerUid);
+  const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
+  await assertAccountActive(uid);
+  const crew = await getCrewForMember(uid, crewId);
+
+  const members = await Promise.all(crew.memberUids.map(async (memberUid) =>
+    ({ uid: memberUid, displayName: (await getProfile(memberUid)).displayName })));
+  sortOwnerFirst(members, crew.ownerUid);
+
+  const recaps = await crewRef(crewId).collection("recaps").orderBy("weekId").get();
+  const weeks = recaps.docs.map((doc) => {
+    const recap = doc.data() as CrewRecapDoc;
+    const currentMembers = recap.members.filter((member) => crew.memberUids.includes(member.uid));
+    return {
+      weekId: recap.weekId,
+      summary: summarizeRecap(recap.members),
+      statuses: Object.fromEntries(currentMembers.map((member) => [member.uid, getWeekStatus(member)])),
+    };
+  });
+  return { name: crew.name, members, weeks };
 }
 
 /** Reads many documents in groups, because one getAll call has a size limit. */
@@ -618,6 +727,177 @@ export async function handleGetSharedCrews(callerUid: string | undefined, input:
 
 // ---------- Callable functions ----------
 
+// ---------- Nudges ----------
+
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven"];
+
+/** "You're one training day away from meeting your weekly target." */
+export function getNudgeBody(nudgerName: string, daysRemaining: number): string {
+  const count = NUMBER_WORDS[daysRemaining] ?? String(daysRemaining);
+  const days = daysRemaining === 1 ? "training day" : "training days";
+  return `${nudgerName} sent you a nudge. You're ${count} ${days} away from meeting your weekly target.`;
+}
+
+/**
+ * Nudges a crewmate who hasn't met their target yet. Each person can nudge each
+ * member once per the member's week, however many crews they share.
+ */
+export async function handleNudgeCrewMember(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, memberUid } = parseInput(nudgeCrewMemberRequestSchema, input, "Choose a member to nudge.");
+  if (memberUid === uid) throw new HttpsError("invalid-argument", "You can't nudge yourself.");
+  await assertAccountActive(uid);
+
+  const daysRemaining = await db.runTransaction(async (tx) => {
+    const crew = await getCrew(tx, crewId);
+    assertMember(crew, uid);
+    if (!crew.memberUids.includes(memberUid)) throw new HttpsError("failed-precondition", "They're no longer in this crew.");
+    const member = (await tx.get(db.doc(`users/${memberUid}`))).data();
+    if (await isAccountDeleting(memberUid, tx) || typeof member?.homeTimezone !== "string") {
+      throw new HttpsError("failed-precondition", "They can't be nudged right now.");
+    }
+    const weekId = handleGetWeekId(new Date(), member.homeTimezone);
+    const week = (await tx.get(db.doc(`userWeekAggregates/${memberUid}_${weekId}`))).data();
+    if (!isNudgeableWeek(week)) throw new HttpsError("failed-precondition", "They can't be nudged right now.");
+    const ref = nudgeRef(uid, memberUid, weekId);
+    if ((await tx.get(ref)).exists) throw new HttpsError("already-exists", "You already nudged them this week.");
+
+    const nudge: CrewNudge = { nudgerUid: uid, memberUid, weekId, crewId, createdAt: Timestamp.now() };
+    tx.set(ref, nudge);
+    return Math.max(1, (week?.weeklyTargetDays ?? 0) - (week?.activeDaysThisWeek ?? 0));
+  });
+
+  const nudgerName = (await getProfile(uid)).displayName.trim().split(/\s+/)[0];
+  await sendPushNotificationToUser({
+    recipientUid: memberUid,
+    title: "Your crew is checking in.",
+    body: getNudgeBody(nudgerName, daysRemaining),
+    type: "crew_nudge",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  });
+}
+
+// ---------- Crew workout ----------
+
+/**
+ * The owner picks one of their templates as the crew's workout for the week. They can
+ * change it until someone finishes it. Only the week's first pick notifies the crew.
+ */
+export async function handleSetCrewWorkout(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, templateId } = parseInput(setCrewWorkoutRequestSchema, input, "Choose a template.");
+  await assertAccountActive(uid);
+
+  const { crew, name, isFirstPick } = await db.runTransaction(async (tx) => {
+    const crew = await getCrew(tx, crewId);
+    assertOwner(crew, uid);
+    const template = await getTemplate(tx, templateId);
+    if (!template || template.uid !== uid) throw new HttpsError("not-found", "This template is no longer available.");
+    if (!template.exercises?.length) throw new HttpsError("failed-precondition", "Add an exercise to this template first.");
+    const homeTimezone = (await tx.get(db.doc(`users/${uid}`))).get("homeTimezone");
+    if (typeof homeTimezone !== "string") throw new HttpsError("failed-precondition", "Set your home time zone first.");
+
+    const weekId = handleGetWeekId(new Date(), homeTimezone);
+    const ref = crewWorkoutRef(crewId, weekId);
+    const current = (await tx.get(ref)).data() as CrewWorkoutDoc | undefined;
+    if (current && Object.keys(current.completions).length > 0) {
+      throw new HttpsError("failed-precondition", "Someone already finished this week's workout, so it can't be changed.");
+    }
+
+    const crewWorkout: CrewWorkoutDoc = {
+      crewId,
+      weekId,
+      pickId: randomUUID(),
+      pickedByUid: uid,
+      name: template.name?.trim() || "Crew Workout",
+      workoutType: template.workoutType ?? "other",
+      exercises: copyExercisesForCrew(template.exercises),
+      completions: {},
+      pickedAt: Timestamp.now(),
+    };
+    tx.set(ref, crewWorkout);
+    return { crew, name: crewWorkout.name, isFirstPick: !current };
+  });
+
+  if (!isFirstPick) return;
+  const otherUids = crew.memberUids.filter((memberUid) => memberUid !== uid);
+  await Promise.all(otherUids.map((memberUid) => sendPushNotificationToUser({
+    recipientUid: memberUid,
+    title: crew.name,
+    body: `This week's crew workout: ${name}.`,
+    type: "crew_workout",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  })));
+}
+
+// ---------- Pledges ----------
+
+/** A member makes the crew a promise. It starts next Monday, and they can have one active pledge per crew. */
+export async function handleMakePledge(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId, ...terms } = parseInput(makePledgeRequestSchema, input, "Check your pledge and try again.");
+
+  const crew = await db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const crew = await getCrew(tx, crewId);
+    assertMember(crew, uid);
+    if (!(await tx.get(getActivePledges(uid).where("crewId", "==", crewId))).empty) {
+      throw new HttpsError("already-exists", "You already have a pledge with this crew.");
+    }
+
+    const user = await tx.get(db.doc(`users/${uid}`));
+    const homeTimezone = user.get("homeTimezone");
+    if (typeof homeTimezone !== "string") throw new HttpsError("failed-precondition", "Set your home time zone first.");
+    // A target change that's waiting also starts next Monday, so it's the one that applies.
+    const weeklyTarget = user.get("pendingWeeklyTargetDays") ?? user.get("weeklyTargetDays");
+    if (terms.timesPerWeek > weeklyTarget) {
+      throw new HttpsError("failed-precondition", `Your weekly target is ${weeklyTarget} days, so pledge up to ${weeklyTarget} times a week.`);
+    }
+
+    const pledge: CrewPledgeDoc = {
+      ...terms,
+      pledgeId: randomUUID(),
+      crewId,
+      uid,
+      startWeekId: addWeeks(handleGetWeekId(new Date(), homeTimezone), 1),
+      days: {},
+      closedThroughWeekId: null,
+      deloadWeekIds: [],
+      createdAt: Timestamp.now(),
+      finishedAt: null,
+    };
+    tx.set(pledgeRef(pledge.pledgeId), pledge);
+    return crew;
+  });
+
+  const { displayName } = await getProfile(uid);
+  await Promise.all(crew.memberUids.filter((memberUid) => memberUid !== uid).map((memberUid) => sendInboxNotification({
+    recipientUid: memberUid,
+    title: crew.name,
+    body: `${displayName} made a pledge: ${getPledgeSentence(terms)}.`,
+    type: "crew_pledge",
+    data: { crewId, fromUid: uid, targetUid: memberUid },
+  })));
+}
+
+/** Cancels the caller's pledge before it starts, or ends it early. Either way it's simply removed. */
+export async function handleEndPledge(callerUid: string | undefined, input: unknown): Promise<void> {
+  const uid = requireUid(callerUid);
+  const { crewId } = parseInput(crewIdRequestSchema, input, "Choose a crew.");
+  await assertAccountActive(uid);
+  const active = await getActivePledges(uid).where("crewId", "==", crewId).get();
+  await Promise.all(active.docs.map((pledge) => pledge.ref.delete()));
+}
+
+/** The pledges one of the caller's own workouts counted toward. */
+export async function handleGetWorkoutPledges(callerUid: string | undefined, input: unknown): Promise<WorkoutPledge[]> {
+  const uid = requireUid(callerUid);
+  const { sessionId } = parseInput(getWorkoutPledgesRequestSchema, input, "Choose a workout.");
+  const workout = (await db.doc(`workouts/${sessionId}`).get()).data() as Workout | undefined;
+  if (workout?.uid !== uid) throw new HttpsError("not-found", "Workout not found.");
+  return findWorkoutPledges(workout);
+}
+
 export const createCrew = onCall((request) => handleCreateCrew(request.auth?.uid, request.data));
 export const updateCrew = onCall((request) => handleUpdateCrew(request.auth?.uid, request.data));
 export const deleteCrew = onCall((request) => handleDeleteCrew(request.auth?.uid, request.data));
@@ -628,5 +908,11 @@ export const leaveCrew = onCall((request) => handleLeaveCrew(request.auth?.uid, 
 export const removeCrewMember = onCall((request) => handleRemoveCrewMember(request.auth?.uid, request.data));
 export const transferCrewOwnership = onCall((request) => handleTransferCrewOwnership(request.auth?.uid, request.data));
 export const getCrewDetails = onCall((request) => handleGetCrewDetails(request.auth?.uid, request.data));
+export const getCrewProgress = onCall((request) => handleGetCrewProgress(request.auth?.uid, request.data));
 export const getCrewInviteOptions = onCall((request) => handleGetCrewInviteOptions(request.auth?.uid, request.data));
+export const nudgeCrewMember = onCall((request) => handleNudgeCrewMember(request.auth?.uid, request.data));
+export const setCrewWorkout = onCall((request) => handleSetCrewWorkout(request.auth?.uid, request.data));
+export const makePledge = onCall((request) => handleMakePledge(request.auth?.uid, request.data));
+export const endPledge = onCall((request) => handleEndPledge(request.auth?.uid, request.data));
+export const getWorkoutPledges = onCall((request) => handleGetWorkoutPledges(request.auth?.uid, request.data));
 export const getSharedCrews = onCall((request) => handleGetSharedCrews(request.auth?.uid, request.data));

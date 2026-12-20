@@ -1,4 +1,4 @@
-import { Exercise, WorkoutTimezoneFields, WorkoutType } from "@builtmode/shared/types/workout";
+import { CrewWorkoutLink, Exercise, WorkoutTimezoneFields, WorkoutType } from "@builtmode/shared/types/workout";
 import { Timestamp } from "firebase-admin/firestore";
 
 export type WorkoutStatus = "completed" | "voided";
@@ -20,6 +20,8 @@ export type Workout = {
   /** Unique exercise IDs, for exercise history queries. Missing on workouts saved before PR tracking. */
   exerciseIds?: string[];
   duration: number;
+  /** Set when the workout was started from a crew's weekly workout. */
+  crewWorkout?: CrewWorkoutLink;
 
   lockedAt: Timestamp;
   status: WorkoutStatus;

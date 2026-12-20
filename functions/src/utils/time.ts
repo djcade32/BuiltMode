@@ -17,6 +17,8 @@ export const formatDateKeyUtc = (date: Date): string => {
   return date.toISOString().slice(0, 10);
 };
 
+export const addWeeks = (weekId: string, weeks: number): string => subtractWeeks(weekId, -weeks);
+
 export const subtractWeeks = (weekId: string, weeks: number): string => {
   const [year, month, day] = weekId.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));

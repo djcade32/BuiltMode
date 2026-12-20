@@ -24,6 +24,7 @@ import { handleCreateUserProfile } from "../../functions/user.js";
 import { db } from "../../lib/firebaseAdmin.js";
 import { removeUserFromAllCrews } from "../../services/crewMembership.js";
 import { expireDueCrewInvites } from "../../scheduled/expireCrewInvites.js";
+import { handleGetWeekId } from "../../utils/weekId.js";
 import { clearAuth, clearFirestore } from "../utils/clearEmulators.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -212,6 +213,23 @@ describe("crew functions", () => {
       expect((await getInvite(crewId, dante))?.status).toBe("cancelled");
     });
 
+    // The app's Firebase client sends a missing newOwnerUid as null.
+    it("lets a member leave when the app sends newOwnerUid as null", async () => {
+      const crewId = await createFullCrew();
+      await handleLeaveCrew(dante, { crewId, newOwnerUid: null });
+      expect((await getCrew(crewId))?.memberUids).toEqual([norman, marcus]);
+    });
+
+    it("lets the last member leave, and still asks an owner with members to choose, when newOwnerUid is null", async () => {
+      const crewId = await createFullCrew();
+      await expect(handleLeaveCrew(norman, { crewId, newOwnerUid: null }))
+        .rejects.toMatchObject({ code: "invalid-argument" });
+
+      const { crewId: soloCrewId } = await handleCreateCrew(norman, { name: "Solo", inviteeUids: [dante] });
+      await handleLeaveCrew(norman, { crewId: soloCrewId, newOwnerUid: null });
+      expect(await getCrew(soloCrewId)).toBeUndefined();
+    });
+
     it("lets the owner remove a member but not themselves", async () => {
       const crewId = await createFullCrew();
       await handleRemoveCrewMember(norman, { crewId, memberUid: dante });
@@ -298,6 +316,19 @@ describe("crew functions", () => {
       expect(forMember.pendingInvites).toBeNull();
 
       await expect(handleGetCrewDetails(james, { crewId })).rejects.toMatchObject({ code: "not-found" });
+    });
+
+    it("returns each member's Mode Score, and null for members still in their practice week", async () => {
+      const crewId = await createFullCrew();
+      await db.doc(`userStats/${norman}`).update({ modeScore: 78, currentWeekStreak: 6 });
+      // Dante's first official week has started, with no workouts yet.
+      const weekId = handleGetWeekId(new Date(), "America/New_York");
+      await db.doc(`userWeekAggregates/${dante}_${weekId}`).set({ uid: dante, weekId, isOfficialWeek: true });
+
+      const { members } = await handleGetCrewDetails(norman, { crewId });
+      expect(members.map(({ displayName, modeScore, streakWeeks }) => [displayName, modeScore, streakWeeks])).toEqual([
+        ["Norman", 78, 6], ["Dante", 0, 0], ["Marcus", null, 0],
+      ]);
     });
 
     it("tells the app which friends aren't friends with each other", async () => {

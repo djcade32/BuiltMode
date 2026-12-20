@@ -417,7 +417,10 @@ function handleNotificationNavigation(data?: NotificationData): void {
   }
 
   // The crew still exists and the user is in it, so open its details.
-  if ((type === "crew_invite_accepted" || type === "crew_ownership_transferred") && crewId) {
+  const opensCrew = type === "crew_invite_accepted" || type === "crew_ownership_transferred"
+    || type === "crew_weekly_recap" || type === "crew_nudge"
+    || type === "crew_workout" || type === "crew_pledge";
+  if (opensCrew && crewId) {
     router.push({ pathname: "/(protected)/(tabs)/(feed)/crews/[id]", params: { id: crewId } }, KEEP_TAB_ROOT);
     return;
   }

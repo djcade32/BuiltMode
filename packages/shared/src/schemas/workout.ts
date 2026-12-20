@@ -106,6 +106,12 @@ export const workoutExercisesSchema = z.array(exerciseSchema).superRefine((exerc
   }
 });
 
+export const crewWorkoutLinkSchema = z.object({
+  crewId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),
+  weekId: workoutLocalDateSchema,
+  pickId: z.string().min(1).max(128),
+});
+
 export const activeWorkoutDraftSchema = z.object({
   sessionId: z.string().min(1),
   uid: z.string().min(1),
@@ -116,6 +122,7 @@ export const activeWorkoutDraftSchema = z.object({
   startedAtMs: z.number().int().nonnegative(),
   status: z.enum(["active", "finishing"]),
   lastEditedAtMs: z.number().int().nonnegative(),
+  crewWorkout: crewWorkoutLinkSchema.optional(),
 });
 
 export const completeWorkoutRequestSchema = z.object({
@@ -125,6 +132,7 @@ export const completeWorkoutRequestSchema = z.object({
   exercises: workoutExercisesSchema,
   name: z.string().trim().max(100).optional(),
   duration: z.number().int().nonnegative(),
+  crewWorkout: crewWorkoutLinkSchema.optional(),
 });
 
 export const completeWorkoutResponseSchema = z

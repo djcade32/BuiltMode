@@ -20,7 +20,8 @@ const RecentFriendActivityWidget = ({ isRefreshing }: { isRefreshing?: boolean }
 
   const feedItems = useMemo(() => {
     const allData = data?.pages.flatMap((page) => page.items) ?? [];
-    return allData.filter((item) => item.actorUid !== uid).slice(0, 3);
+    // Each row describes a workout, so milestones stay in the Feed.
+    return allData.filter((item) => item.type === "workout_completed" && item.actorUid !== uid).slice(0, 3);
   }, [data, uid]);
 
   const navigateToFriendProfile = (uid: string) =>
@@ -40,7 +41,8 @@ const RecentFriendActivityWidget = ({ isRefreshing }: { isRefreshing?: boolean }
     if (feedItems.length < 3 && !isLoading && hasNextPage) {
       fetchNextPage();
     }
-  }, [feedItems.length, isLoading, hasNextPage, fetchNextPage]);
+    // Runs after every page, since one without any friends' workouts doesn't change the count.
+  }, [feedItems, isLoading, hasNextPage, fetchNextPage]);
 
   useEffect(() => {
     if (isRefreshing) {

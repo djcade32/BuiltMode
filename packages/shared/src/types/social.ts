@@ -1,3 +1,4 @@
+import type { CrewMilestoneType } from "./crew.js";
 import { firestoreTimestamp } from "./firestore.js";
 
 export type FriendRequest = {
@@ -26,11 +27,17 @@ export type FeedItemType =
   | "week_streak_milestone"
   | "activity_days_milestone"
   | "mode_score_milestone"
+  | "crew_milestone"
+  | "crew_pledge"
   | "deload_declared";
+
+/** Crew posts are written by the crew itself, and only its members can see them. */
+export const isCrewPost = (type: FeedItemType) => type === "crew_milestone" || type === "crew_pledge";
 
 export type FeedItem = {
   feedItemId: string;
 
+  /** Who posted it. On a crew post this is the crew's ID, because the crew itself is the author. */
   actorUid: string;
   actorUsername: string;
   actorDisplayName: string;
@@ -38,6 +45,10 @@ export type FeedItem = {
 
   type: FeedItemType;
   milestone?: { id: string; threshold: number; achievedAt: number };
+  /** Only on crew milestones. */
+  crewMilestoneType?: CrewMilestoneType;
+  /** Only on kept pledges: the member who kept it and what they promised. */
+  pledge?: { uid: string; displayName: string; sentence: string; weeksKept: number };
 
   visibility: "friends";
 

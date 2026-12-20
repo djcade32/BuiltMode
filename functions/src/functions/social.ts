@@ -1,4 +1,4 @@
-import { FeedItem, Friend, FriendRequest, SearchUserResult } from "@builtmode/shared/types/social";
+import { FeedItem, Friend, FriendRequest, isCrewPost, SearchUserResult } from "@builtmode/shared/types/social";
 import { Exercise } from "@builtmode/shared/types/workout";
 import { HttpsError } from "firebase-functions/v2/https";
 import { isBlockedBetween } from "./blocking.js";
@@ -432,6 +432,11 @@ export async function handleRespectFeedPost(uid: string, feedItemId: string) {
     if (!post.exists) throw new HttpsError("not-found", "This post is unavailable.");
     if (await isBlockedBetween(tx, uid, post.get("actorUid"))) {
       throw new HttpsError("permission-denied", "This post is unavailable.");
+    }
+    if (isCrewPost(post.get("type"))) {
+      // The crew is the author, and its posts are for current members only.
+      const crew = await tx.get(db.doc(`crews/${post.get("actorUid")}`));
+      if (!crew.get("memberUids")?.includes(uid)) throw new HttpsError("permission-denied", "This post is unavailable.");
     }
     const feedItemAlreadyRespected = await userHasRespectedFeedItem(tx, uid, feedItemId);
     console.log("feedItemAlreadyRespected: ", feedItemAlreadyRespected);

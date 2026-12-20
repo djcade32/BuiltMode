@@ -1,6 +1,5 @@
 import CrewFeedChips from "@/components/crews/CrewFeedChips";
-import MilestoneFeedItem from "@/components/feed/feedItems/MilestoneFeedItem";
-import WorkoutCompleteFeedItem from "@/components/feed/feedItems/WorkoutCompleteFeedItem";
+import FeedItemView from "@/components/feed/FeedItemView";
 import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useMyCrews } from "@/hooks/crews/useMyCrews";
@@ -13,7 +12,7 @@ import { usePublicProfiles } from "@/hooks/user/usePublicProfile";
 import { subscribeToPendingFriendRequestCount } from "@/services/social-service";
 import { useCrewFeedStore } from "@/stores/crew-feed-store";
 import { useUserStore } from "@/stores/user-store";
-import { FeedItem } from "@builtmode/shared";
+import { FeedItem, isCrewPost } from "@builtmode/shared";
 import { FontAwesome5 } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
@@ -165,7 +164,7 @@ export default function Feed() {
     isFetchingNextPage,
     dataUpdatedAt,
     isFetching,
-  } = useUserFeedInfinite(uid, 15, activeCrew?.memberUids);
+  } = useUserFeedInfinite(uid, 15, activeCrew ? [activeCrew.crewId, ...activeCrew.memberUids] : undefined);
 
   useRefreshFeedWhenStale({ dataUpdatedAt, isFetching, refetch });
 
@@ -183,25 +182,12 @@ export default function Feed() {
   }, [data]);
 
   const feedActorUids = useMemo(() => {
-    return Array.from(new Set(feedItems.map((item) => item.actorUid).filter(Boolean)));
+    // A crew post's author is the crew, which has no personal profile.
+    const personalItems = feedItems.filter((item) => !isCrewPost(item.type));
+    return Array.from(new Set(personalItems.map((item) => item.actorUid).filter(Boolean)));
   }, [feedItems]);
 
   usePublicProfiles(feedActorUids);
-
-  const renderFeedItem = (item: FeedItem) => {
-    switch (item.type) {
-      case "workout_completed":
-        return <WorkoutCompleteFeedItem feedItem={item} />;
-
-      case "mode_score_milestone":
-      case "activity_days_milestone":
-      case "week_streak_milestone":
-        return <MilestoneFeedItem feedItem={item} />;
-
-      default:
-        return null;
-    }
-  };
 
   const animatePullDistance = useCallback(
     (toValue: number) => {
@@ -364,7 +350,7 @@ export default function Feed() {
                 ref={listRef}
                 data={feedItems}
                 keyExtractor={(item) => item.feedItemId}
-                renderItem={({ item }) => renderFeedItem(item)}
+                renderItem={({ item }) => <FeedItemView item={item} />}
                 contentContainerStyle={[
                   styles.feedList,
                   { paddingTop: styles.feedList.paddingVertical + chipsHeight },

@@ -146,6 +146,9 @@ export async function deleteAccountData(uid: string): Promise<void> {
   // invitations sent to this user. Invitations they sent belong to the crew and stay.
   await removeUserFromAllCrews(uid);
   await deleteMatching(db.collection("crewInvites").where("inviteeUid", "==", uid));
+  await deleteMatching(db.collection("crewRecapDeliveries").where("uid", "==", uid));
+  await deleteMatching(db.collection("crewNudges").where("nudgerUid", "==", uid));
+  await deleteMatching(db.collection("crewNudges").where("memberUid", "==", uid));
   await deleteMatching(db.collectionGroup("friends").where("uid", "==", uid));
   await deleteMatching(db.collectionGroup("blockedUsers").where("uid", "==", uid));
   for (const field of ["fromUid", "toUid"]) {

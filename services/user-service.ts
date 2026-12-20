@@ -244,6 +244,12 @@ export const setWeeklyPlanReminder = async (enabled: boolean): Promise<boolean> 
   return (await updateWeeklyPlanReminder({ enabled })).data.enabled;
 };
 
+/** Saves the weekly crew recap choice for the account and returns the saved value. */
+export const setCrewRecap = async (enabled: boolean): Promise<boolean> => {
+  const updateCrewRecap = httpsCallable<{ enabled: boolean }, { enabled: boolean }>(functions, "updateCrewRecap");
+  return (await updateCrewRecap({ enabled })).data.enabled;
+};
+
 export const changeUserAvatarUrl = async (params: {
   uid: string;
   avatarUrl: string | null;

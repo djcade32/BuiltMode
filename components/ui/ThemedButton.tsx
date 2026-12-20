@@ -12,8 +12,9 @@ import {
 
 type props = TouchableOpacityProps & {
   title: string;
-  preIcon?: { familyIcon: any; name: string; size?: number };
-  postIcon?: { familyIcon: any; name: string; size?: number };
+  /** `color` defaults to the dark text color used on the gold button. */
+  preIcon?: { familyIcon: any; name: string; size?: number; color?: string };
+  postIcon?: { familyIcon: any; name: string; size?: number; color?: string };
   fontSize?: number;
   textStyle?: StyleProp<TextStyle>;
   isLoading?: boolean;
@@ -31,17 +32,12 @@ const ThemedButton = ({
   isLoading,
   ...rest
 }: props) => {
-  const renderIcon = (familyIcon: any, name: string, size: number = 16) => {
-    return React.createElement(familyIcon, {
-      name: name,
-      size: size,
-      color: Colors.background.primary,
-    });
+  const renderIcon = (familyIcon: any, name: string, size: number = 16, color: string = Colors.background.primary) => {
+    return React.createElement(familyIcon, { name, size, color });
   };
 
-  const preIconComponent = preIcon && renderIcon(preIcon.familyIcon, preIcon.name, preIcon.size);
-  const postIconComponent =
-    postIcon && renderIcon(postIcon.familyIcon, postIcon.name, postIcon.size);
+  const preIconComponent = preIcon && renderIcon(preIcon.familyIcon, preIcon.name, preIcon.size, preIcon.color);
+  const postIconComponent = postIcon && renderIcon(postIcon.familyIcon, postIcon.name, postIcon.size, postIcon.color);
 
   return (
     <TouchableOpacity

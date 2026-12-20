@@ -1,4 +1,5 @@
 import PendingMilestoneNotification from "@/components/system/PendingMilestoneNotification";
+import AppIconBadgeSync from "@/components/system/AppIconBadgeSync";
 import AppleHealthSync from "@/components/system/AppleHealthSync";
 import ActiveWorkoutKeepAwake from "@/components/system/ActiveWorkoutKeepAwake";
 import AppReviewPrompt from "@/components/system/AppReviewPrompt";
@@ -103,6 +104,7 @@ const AcceptedApp = () => {
       <PendingMilestoneNotification />
       <HomeTimezoneSync />
       <AppleHealthSync uid={user!.uid} />
+      <AppIconBadgeSync uid={user!.uid} />
       <AppReviewPrompt uid={user!.uid} />
       <CalorieAccessPrompt uid={user!.uid} />
       {pathname !== "/workoutComplete" ? <PendingWorkoutPublisher /> : null}

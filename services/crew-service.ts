@@ -5,11 +5,15 @@ import type {
   CrewIdRequest,
   GetCrewInviteOptionsRequest,
   GetSharedCrewsRequest,
+  GetWorkoutPledgesRequest,
   InviteToCrewRequest,
   LeaveCrewRequest,
+  MakePledgeRequest,
+  NudgeCrewMemberRequest,
   RemoveCrewMemberRequest,
   ReportCrewRequest,
   RespondToCrewInviteRequest,
+  SetCrewWorkoutRequest,
   TransferCrewOwnershipRequest,
   UpdateCrewRequest,
 } from "@/packages/shared/src/schemas/crew";
@@ -19,8 +23,10 @@ import type {
   CrewDetails,
   CrewInvite,
   CrewInviteOptions,
+  CrewProgress,
   ReportCrewResponse,
   SharedCrew,
+  WorkoutPledge,
 } from "@builtmode/shared";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -95,17 +101,39 @@ export const cancelCrewInvite = (request: CancelCrewInviteRequest) =>
 export const respondToCrewInvite = (request: RespondToCrewInviteRequest) =>
   callCrewFunction<RespondToCrewInviteRequest, { status: "joined" | "declined" }>("respondToCrewInvite", request);
 
-export const leaveCrew = (request: LeaveCrewRequest) =>
-  callCrewFunction<LeaveCrewRequest, boolean>("leaveCrew", request);
+/** Leaves a crew. Owners leaving a crew with other members name who takes over. */
+export const leaveCrew = ({ crewId, newOwnerUid }: LeaveCrewRequest) =>
+  callCrewFunction<LeaveCrewRequest, boolean>("leaveCrew", newOwnerUid ? { crewId, newOwnerUid } : { crewId });
 
 export const removeCrewMember = (request: RemoveCrewMemberRequest) =>
   callCrewFunction<RemoveCrewMemberRequest, boolean>("removeCrewMember", request);
+
+export const nudgeCrewMember = (request: NudgeCrewMemberRequest) =>
+  callCrewFunction<NudgeCrewMemberRequest, void>("nudgeCrewMember", request);
+
+/** Makes one of the owner's templates the crew's workout for the week. */
+export const setCrewWorkout = (request: SetCrewWorkoutRequest) =>
+  callCrewFunction<SetCrewWorkoutRequest, void>("setCrewWorkout", request);
+
+/** Makes the crew a promise, starting next Monday. */
+export const makePledge = (request: MakePledgeRequest) =>
+  callCrewFunction<MakePledgeRequest, void>("makePledge", request);
+
+/** Cancels the user's pledge to the crew, or ends it early. */
+export const endPledge = (request: CrewIdRequest) => callCrewFunction<CrewIdRequest, void>("endPledge", request);
+
+/** The user's pledges that a workout counted toward. */
+export const getWorkoutPledges = ({ params }: { params: GetWorkoutPledgesRequest }) =>
+  callCrewFunction<GetWorkoutPledgesRequest, WorkoutPledge[]>("getWorkoutPledges", params);
 
 export const transferCrewOwnership = (request: TransferCrewOwnershipRequest) =>
   callCrewFunction<TransferCrewOwnershipRequest, boolean>("transferCrewOwnership", request);
 
 export const getCrewDetails = ({ params }: { params: { crewId: string } }) =>
   callCrewFunction<CrewIdRequest, CrewDetails>("getCrewDetails", { crewId: params.crewId });
+
+export const getCrewProgress = ({ params }: { params: { crewId: string } }) =>
+  callCrewFunction<CrewIdRequest, CrewProgress>("getCrewProgress", { crewId: params.crewId });
 
 export const getCrewInviteOptions = ({ params }: { params: GetCrewInviteOptionsRequest }) =>
   callCrewFunction<GetCrewInviteOptionsRequest, CrewInviteOptions>("getCrewInviteOptions", params);

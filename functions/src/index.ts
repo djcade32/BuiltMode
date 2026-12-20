@@ -38,6 +38,7 @@ import {
   handleFetchingUserHomeTimezone,
   handleStartDeloadWeek,
   handleUpdateBirthday,
+  handleUpdateCrewRecap,
   handleUpdateMetrics,
   handleUpdateWeeklyPlanReminder,
 } from "./functions/user.js";
@@ -370,6 +371,9 @@ export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions }
 export const updateWeeklyPlanReminder = onCall((request) =>
   handleUpdateWeeklyPlanReminder(request.auth?.uid, request.data));
 
+export const updateCrewRecap = onCall((request) =>
+  handleUpdateCrewRecap(request.auth?.uid, request.data));
+
 export const updateHomeTimezone = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
   const parsed = updateHomeTimezoneRequestSchema.safeParse(request.data);
@@ -391,17 +395,28 @@ export {
   cancelCrewInvite,
   createCrew,
   deleteCrew,
+  endPledge,
   getCrewDetails,
   getCrewInviteOptions,
+  getCrewProgress,
   getSharedCrews,
+  getWorkoutPledges,
   inviteToCrew,
   leaveCrew,
+  makePledge,
+  nudgeCrewMember,
   removeCrewMember,
   respondToCrewInvite,
+  setCrewWorkout,
   transferCrewOwnership,
   updateCrew,
 } from "./functions/crew.js";
 export { expireCrewInvites } from "./scheduled/expireCrewInvites.js";
+export { processCrewRecaps } from "./scheduled/processCrewRecaps.js";
+export { closePledgeWeek } from "./triggers/closePledgeWeek.js";
+export { recordPledgeDay } from "./triggers/recordPledgeDay.js";
+export { recordCrewWorkout } from "./triggers/recordCrewWorkout.js";
+export { buildCrewRecaps } from "./triggers/buildCrewRecaps.js";
 
 export { acceptTerms } from "./functions/legal.js";
 
@@ -419,6 +434,8 @@ export const deleteCustomExercise = onCall(async (request: CallableRequest<unkno
 
 export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";
 export { deliverMilestonePost } from "./triggers/deliverMilestonePost.js";
+export { deliverCrewMilestonePost } from "./triggers/deliverCrewMilestonePost.js";
+export { removeCrewPosts } from "./triggers/removeCrewPosts.js";
 
 export { notifyMilestoneAchieved } from "./triggers/notifyMilestoneAchieved.js";
 

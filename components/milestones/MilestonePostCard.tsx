@@ -1,34 +1,41 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { FontAwesome6 } from "@expo/vector-icons";
+import type { CrewMilestoneType } from "@builtmode/shared";
+import { getCrewInitials } from "@/components/crews/CrewListRow";
+import { Milestone } from "@/packages/shared/src/schemas/milestone";
 import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
 import { Colors, Typography } from "@/constants/theme";
 import { getMilestoneDetails } from "./milestoneDetails";
 
 type Props = {
+  /** The crew earned it, so its name and initials take the place of a person's profile. */
+  isCrew?: boolean;
   uid: string;
   displayName: string;
-  username: string;
+  username?: string;
   avatarUrl: string | null;
   timeLabel: string;
   threshold: number;
-  milestoneType?: "week_streak_milestone" | "activity_days_milestone" | "mode_score_milestone";
+  milestoneType?: Milestone["type"] | CrewMilestoneType;
+  /** For a post that isn't a milestone, the copy to show in place of `milestoneType`'s. */
+  details?: ReturnType<typeof getMilestoneDetails>;
+  eyebrow?: string;
   respectCount?: number;
   isRespected?: boolean;
   respectDisabled?: boolean;
   respectLabel?: string;
   onProfilePress?: () => void;
   onRespectPress?: () => void;
-  onRespectCountPress?: () => void;
 };
 
 /** Shared presentation for the published post and its non-interactive preview. */
 export default function MilestonePostCard({
-  uid, displayName, username, avatarUrl, timeLabel, threshold, milestoneType = "week_streak_milestone",
+  isCrew = false, uid, displayName, username, avatarUrl, timeLabel, threshold, milestoneType = "week_streak_milestone",
   respectCount = 0, isRespected = false, respectDisabled = false,
-  respectLabel = "Give respect", onProfilePress, onRespectPress, onRespectCountPress,
+  respectLabel = "Give respect", onProfilePress, onRespectPress,
+  details = getMilestoneDetails(milestoneType, threshold), eyebrow = isCrew ? "CREW MILESTONE" : "MILESTONE",
 }: Props) {
-  const details = getMilestoneDetails(milestoneType, threshold);
   return (
     <View style={styles.card}>
       <View style={styles.content}>
@@ -36,19 +43,25 @@ export default function MilestonePostCard({
           onPress={onProfilePress}
           disabled={!onProfilePress}
           accessibilityRole={onProfilePress ? "button" : undefined}
-          accessibilityLabel={onProfilePress ? `View ${displayName}'s profile` : undefined}
+          accessibilityLabel={onProfilePress ? (isCrew ? `View ${displayName}` : `View ${displayName}'s profile`) : undefined}
           style={styles.header}
         >
-          <Avatar uid={uid} avatarUrl={avatarUrl} displayName={displayName} username={username} size={44} />
+          {isCrew ? (
+            <View style={styles.crewInitials}>
+              <ThemedText style={styles.crewInitialsText}>{getCrewInitials(displayName)}</ThemedText>
+            </View>
+          ) : (
+            <Avatar uid={uid} avatarUrl={avatarUrl} displayName={displayName} username={username} size={44} />
+          )}
           <View style={styles.identity}>
             <ThemedText style={styles.name} numberOfLines={1}>{displayName}</ThemedText>
-            <ThemedText style={styles.muted} numberOfLines={1}>@{username} · {timeLabel}</ThemedText>
+            <ThemedText style={styles.muted} numberOfLines={1}>{isCrew ? "Private crew" : `@${username}`} · {timeLabel}</ThemedText>
           </View>
         </Pressable>
         <View style={styles.plaque} accessible accessibilityLabel={`${details.title}. ${details.description}`}>
           <View style={styles.eyebrowRow}>
             <View style={styles.eyebrowLine} />
-            <ThemedText style={styles.eyebrow}>MILESTONE</ThemedText>
+            <ThemedText style={styles.eyebrow}>{eyebrow}</ThemedText>
             <View style={styles.eyebrowLine} />
           </View>
           <View style={styles.medallion}>
@@ -67,17 +80,10 @@ export default function MilestonePostCard({
           disabled={!onRespectPress || respectDisabled}
           hitSlop={10}
           onPress={onRespectPress}
+          style={styles.respect}
         >
           <FontAwesome6 name="hand-fist" size={22} color={isRespected ? Colors.accent.primary : Colors.icon} />
-        </Pressable>
-        <Pressable
-          accessibilityRole={onRespectCountPress ? "button" : undefined}
-          accessibilityLabel={onRespectCountPress ? `View ${respectCount} respects` : undefined}
-          disabled={!onRespectCountPress}
-          hitSlop={10}
-          onPress={onRespectCountPress}
-        >
-          <ThemedText style={styles.muted}>{respectCount}</ThemedText>
+          {respectCount > 0 && <ThemedText style={styles.muted}>{respectCount}</ThemedText>}
         </Pressable>
       </View>
     </View>
@@ -94,6 +100,15 @@ const styles = StyleSheet.create({
   },
   content: { padding: 20, gap: 12 },
   header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  crewInitials: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "rgba(211, 174, 75, 0.14)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  crewInitialsText: { color: Colors.accent.primary, fontSize: 15, fontFamily: Typography.family.primary.bold },
   identity: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontFamily: Typography.family.primary.bold },
   muted: { color: Colors.icon, fontSize: 12, lineHeight: 18 },
@@ -145,7 +160,6 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.cardBorder,
     padding: 16,
     flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
   },
+  respect: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

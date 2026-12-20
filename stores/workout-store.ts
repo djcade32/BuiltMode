@@ -17,7 +17,7 @@ import {
 import { cancelDurationTimerNotification } from "@/services/notification-service";
 import { saveAsTemplate } from "@/services/template-service";
 import { createCompleteWorkout } from "@/services/workout-service";
-import type { ActiveWorkoutDraft } from "@builtmode/shared/types/workout";
+import type { ActiveWorkoutDraft, CrewWorkoutLink } from "@builtmode/shared/types/workout";
 import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -63,6 +63,8 @@ export interface WorkoutState {
     exercises: Exercise[];
     workoutType: WorkoutType;
     notes?: string;
+    /** Set when this is a crew's weekly workout. */
+    crewWorkout?: CrewWorkoutLink;
   } | null;
   activeWorkoutDraft: ActiveWorkoutDraft | null;
   workoutProgress: Record<string, { sets: ExerciseSet[]; completed: boolean }> | null;
@@ -85,6 +87,7 @@ export interface WorkoutState {
     exercises: Exercise[];
     workoutType: WorkoutType;
     notes?: string;
+    crewWorkout?: CrewWorkoutLink;
   }) => void;
   updateWorkout: (payload: { sessionId: string; uid: string; exercises: Exercise[]; notes?: string }) => void;
   updateWorkoutProgress: (payload: { exerciseId: string; sets: ExerciseSet[]; completed?: boolean }) => void;
@@ -96,6 +99,7 @@ export interface WorkoutState {
       exercises: Exercise[];
       workoutType: WorkoutType;
       notes?: string;
+      crewWorkout?: CrewWorkoutLink;
     } | null,
   ) => void;
   setCurrentExerciseIndex: (value: number) => void;
@@ -304,7 +308,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
       },
 
-      startWorkout: ({ name, sessionId, uid, exercises, workoutType, notes }) => {
+      startWorkout: ({ name, sessionId, uid, exercises, workoutType, notes, crewWorkout }) => {
         // Existing drafts may finish; no new session may start under a required policy.
         if (isAppUpdateRequired()) return;
         const activeWorkout: ActiveWorkoutDraft = {
@@ -317,6 +321,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           lastEditedAtMs: Date.now(),
           workoutType,
           notes,
+          crewWorkout,
         };
 
         get().stopWorkoutTimer();
@@ -340,9 +345,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         });
       },
 
-      setInitialWorkout: (
-        payload: { name: string; exercises: Exercise[]; workoutType: WorkoutType; notes?: string } | null,
-      ) =>
+      setInitialWorkout: (payload) =>
         set({
           initialWorkout: payload
             ? {
@@ -350,6 +353,7 @@ export const useWorkoutStore = create<WorkoutState>()(
                 workoutType: payload.workoutType,
                 exercises: payload.exercises.map(normalizeExerciseUnits),
                 notes: payload.notes,
+                crewWorkout: payload.crewWorkout,
               }
             : null,
         }),
@@ -522,7 +526,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           throw new Error("There is no active workout to complete.");
         }
 
-        const { sessionId, name, notes, exercises, workoutType } = activeWorkoutDraft;
+        const { sessionId, name, notes, exercises, workoutType, crewWorkout } = activeWorkoutDraft;
         const completedAtMs = Date.now();
 
         try {
@@ -533,6 +537,8 @@ export const useWorkoutStore = create<WorkoutState>()(
             exercises: exercises.map(normalizeExerciseUnits),
             notes: notes ?? "",
             workoutType,
+            // Left out otherwise, because the Firebase client sends undefined as null.
+            ...(crewWorkout && { crewWorkout }),
           };
 
           const response = await createCompleteWorkout(request);
