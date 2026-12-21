@@ -4,6 +4,7 @@ import {
   FounderMetricsInput,
   getLastFinishedWeekId,
   isExcludedUser,
+  MetricsPledge,
   MetricsUser,
   MetricsWeek,
 } from "../../services/founderMetrics.js";
@@ -42,6 +43,10 @@ const emptyInput = (): FounderMetricsInput => ({
   friendships: [],
   feedPosts: [],
   respects: [],
+  crewMembers: [],
+  crewWorkoutCompletions: [],
+  nudges: [],
+  pledges: [],
 });
 
 describe("computeFounderMetrics", () => {
@@ -144,8 +149,8 @@ describe("computeFounderMetrics", () => {
       ...emptyInput(),
       users: [user("a"), user("b"), user("c")],
       friendships: [
-        { uid: "a", friendUid: "b" },
-        { uid: "b", friendUid: "a" },
+        { uid: "a", friendUid: "b", since: null },
+        { uid: "b", friendUid: "a", since: null },
       ],
       feedPosts: [
         { actorUid: "a", weekId: "2026-12-14" },
@@ -194,6 +199,143 @@ describe("computeFounderMetrics", () => {
       inconsistent: ["onOff"],
       inactive: ["gone"],
     });
+  });
+});
+
+describe("computeFounderMetrics accountability and crews", () => {
+  const WEEK = "2026-12-14";
+  const workout = (uid: string, weekId: string, completedAt = "2026-12-15T17:00:00Z") => ({
+    uid,
+    weekId,
+    completedAt: new Date(completedAt),
+  });
+  const member = (crewId: string, uid: string, joinedAt = "2026-12-02T17:00:00Z") => ({
+    crewId,
+    uid,
+    joinedAt: new Date(joinedAt),
+  });
+  const pledge = (uid: string, overrides: Partial<MetricsPledge> = {}): MetricsPledge => ({
+    uid,
+    startWeekId: "2026-12-07",
+    weeks: 4,
+    timesPerWeek: 3,
+    daysByWeek: {},
+    closedThroughWeekId: WEEK,
+    deloadWeekIds: [],
+    ...overrides,
+  });
+
+  it("compares the north star for users in each group by that week", () => {
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("a"), user("b"), user("c"), user("d")],
+      weeks: [metWeek("a", WEEK, 1), metWeek("b", WEEK, 1), week("c", WEEK), week("d", WEEK)],
+      friendships: [
+        { uid: "a", friendUid: "b", since: new Date("2026-12-01T17:00:00Z") },
+        { uid: "b", friendUid: "a", since: new Date("2026-12-01T17:00:00Z") },
+        // Became friends the week after, so they don't count yet.
+        { uid: "c", friendUid: "d", since: new Date("2026-12-22T17:00:00Z") },
+        { uid: "d", friendUid: "c", since: new Date("2026-12-22T17:00:00Z") },
+      ],
+      crewMembers: [member("crew1", "a"), member("crew1", "c"), member("crew2", "d", "2026-12-22T17:00:00Z")],
+      pledges: [pledge("a", { weeks: 2 }), pledge("b", { startWeekId: "2026-11-23", weeks: 2 })],
+    };
+
+    const { accountability } = computeFounderMetrics(input, WEEK);
+
+    expect(accountability.withFriend).toEqual({ count: 2, total: 2, percent: 100 });
+    expect(accountability.withoutFriend).toEqual({ count: 0, total: 2, percent: 0 });
+    expect(accountability.inCrew).toEqual({ count: 1, total: 2, percent: 50 });
+    expect(accountability.notInCrew).toEqual({ count: 1, total: 2, percent: 50 });
+    // b's pledge ended the week before.
+    expect(accountability.withPledge).toEqual({ count: 1, total: 1, percent: 100 });
+    expect(accountability.withoutPledge).toEqual({ count: 1, total: 3, percent: 33.3 });
+  });
+
+  it("counts crews, active crews and this week's Crew Workouts", () => {
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("a"), user("b"), user("c"), user("d"), user("e")],
+      workouts: [workout("a", WEEK), workout("b", WEEK), workout("d", WEEK), workout("e", WEEK)],
+      crewMembers: [
+        member("crew1", "a"),
+        member("crew1", "b"),
+        member("crew1", "c"),
+        member("crew2", "d"),
+        // Joined the week after, so crew2 had one member who worked out.
+        member("crew2", "e", "2026-12-22T17:00:00Z"),
+      ],
+      crewWorkoutCompletions: [
+        { crewId: "crew1", weekId: WEEK, uid: "a" },
+        { crewId: "crew1", weekId: "2026-12-07", uid: "b" },
+      ],
+    };
+
+    expect(computeFounderMetrics(input, WEEK).crews).toEqual({
+      usersInCrew: { count: 4, total: 5, percent: 80 },
+      crews: 2,
+      activeCrews: 1,
+      crewWorkoutsFinished: 1,
+    });
+  });
+
+  it("counts nudges followed by a workout within 48 hours", () => {
+    const sentAt = new Date("2026-12-15T12:00:00Z");
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("a"), user("b"), user("c")],
+      workouts: [workout("b", WEEK, "2026-12-16T10:00:00Z"), workout("c", WEEK, "2026-12-18T10:00:00Z")],
+      nudges: [
+        { nudgerUid: "a", memberUid: "b", weekId: WEEK, createdAt: sentAt },
+        { nudgerUid: "a", memberUid: "c", weekId: WEEK, createdAt: sentAt },
+        { nudgerUid: "a", memberUid: "b", weekId: "2026-12-07", createdAt: new Date("2026-12-08T12:00:00Z") },
+      ],
+    };
+
+    expect(computeFounderMetrics(input, WEEK).nudges).toEqual({
+      sent: 2,
+      followedByWorkoutWithin48Hours: { count: 1, total: 2, percent: 50 },
+    });
+  });
+
+  it("counts kept pledge weeks, leaving out open weeks and missed deload weeks", () => {
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("a"), user("b"), user("c"), user("d")],
+      pledges: [
+        pledge("a", { daysByWeek: { [WEEK]: 3 } }),
+        pledge("b", { daysByWeek: { [WEEK]: 1 } }),
+        pledge("c", { deloadWeekIds: [WEEK] }),
+        pledge("d", { closedThroughWeekId: "2026-12-07" }),
+      ],
+    };
+
+    expect(computeFounderMetrics(input, WEEK).pledges).toEqual({
+      usersWithActivePledge: 4,
+      weeksKept: { count: 1, total: 2, percent: 50 },
+    });
+  });
+
+  it("finds returning users and lowered weekly targets", () => {
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("returning"), user("steady"), user("brandNew")],
+      workouts: [
+        workout("returning", "2026-11-23", "2026-11-25T19:00:00Z"),
+        workout("returning", WEEK),
+        workout("steady", "2026-12-07", "2026-12-08T17:00:00Z"),
+        workout("steady", WEEK),
+        workout("brandNew", WEEK),
+      ],
+      weeks: [
+        week("steady", "2026-12-07", { weeklyTargetDays: 4 }),
+        week("steady", WEEK, { weeklyTargetDays: 3 }),
+        week("returning", "2026-12-07", { weeklyTargetDays: 3 }),
+        week("returning", WEEK, { weeklyTargetDays: 5 }),
+      ],
+    };
+
+    expect(computeFounderMetrics(input, WEEK).habits).toEqual({ returningUsers: 1, loweredWeeklyTarget: 1 });
   });
 });
 

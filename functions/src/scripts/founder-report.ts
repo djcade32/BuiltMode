@@ -68,6 +68,21 @@ const runFounderReport = async () => {
   console.log("Median hours to first workout:", latest.activation.medianHoursToFirstWorkout ?? "-");
   console.log("First official week, 3+ days:", formatRate(latest.firstOfficialWeek.logged3PlusDays));
   console.log("Have a friend:", formatRate(latest.social.usersWithFriend));
+
+  const { accountability, crews, nudges, pledges, habits } = latest;
+  console.log("\nMet weekly target, by group:");
+  console.log("  With a friend:", formatRate(accountability.withFriend), "| Without:", formatRate(accountability.withoutFriend));
+  console.log("  In a Crew:", formatRate(accountability.inCrew), "| Not in a Crew:", formatRate(accountability.notInCrew));
+  console.log("  With a Pledge:", formatRate(accountability.withPledge), "| Without:", formatRate(accountability.withoutPledge));
+  console.log("\nCrews:");
+  console.log("  Users in a Crew:", formatRate(crews.usersInCrew));
+  console.log("  Crews:", crews.crews, "| Active (2+ members worked out):", crews.activeCrews);
+  console.log("  Crew Workouts finished:", crews.crewWorkoutsFinished);
+  console.log("  Nudges sent:", nudges.sent, "| Followed by a workout within 48h:", formatRate(nudges.followedByWorkoutWithin48Hours));
+  console.log("  Users with an active Pledge:", pledges.usersWithActivePledge, "| Pledge weeks kept:", formatRate(pledges.weeksKept));
+  console.log("\nHabits:");
+  console.log("  Returning after 2+ empty weeks:", habits.returningUsers);
+  console.log("  Lowered their weekly target:", habits.loweredWeeklyTarget);
   console.log("\nInterview groups (last 4 official weeks):");
   console.log("  Highly active:", latest.interviewGroups.highlyActive.join(", ") || "-");
   console.log("  Inconsistent:", latest.interviewGroups.inconsistent.join(", ") || "-");

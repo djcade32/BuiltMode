@@ -44,9 +44,25 @@ export type MetricsWeek = {
 };
 
 export type MetricsWorkout = { uid: string; weekId: string; completedAt: Date };
-export type MetricsFriendship = { uid: string; friendUid: string };
+/** `since` is null on older friend docs saved without a date: those count as friends all along. */
+export type MetricsFriendship = { uid: string; friendUid: string; since: Date | null };
 export type MetricsFeedPost = { actorUid: string; weekId: string };
 export type MetricsRespect = { uid: string; createdAt: Date };
+/** Current crew members only: people who left a crew are not saved anywhere. */
+export type MetricsCrewMember = { crewId: string; uid: string; joinedAt: Date };
+export type MetricsCrewWorkoutCompletion = { crewId: string; weekId: string; uid: string };
+export type MetricsNudge = { nudgerUid: string; memberUid: string; weekId: string; createdAt: Date };
+/** Pledges ended early are deleted, so only running and finished pledges are here. */
+export type MetricsPledge = {
+  uid: string;
+  startWeekId: string;
+  weeks: number;
+  timesPerWeek: number;
+  /** How many days counted in each of the member's weeks. */
+  daysByWeek: Record<string, number>;
+  closedThroughWeekId: string | null;
+  deloadWeekIds: string[];
+};
 
 export type FounderMetricsInput = {
   users: MetricsUser[];
@@ -55,6 +71,10 @@ export type FounderMetricsInput = {
   friendships: MetricsFriendship[];
   feedPosts: MetricsFeedPost[];
   respects: MetricsRespect[];
+  crewMembers: MetricsCrewMember[];
+  crewWorkoutCompletions: MetricsCrewWorkoutCompletion[];
+  nudges: MetricsNudge[];
+  pledges: MetricsPledge[];
 };
 
 /** A count out of a total, with the percentage rounded to one decimal. Null when there is nobody to measure. */
@@ -81,6 +101,32 @@ export type FounderMetrics = {
     feedPosts: number;
     respectsGiven: number;
     usersGivingRespect: Rate;
+  };
+  /**
+   * The north star split by group, to see whether accountability features go with meeting targets.
+   * A user is in a group only if they were in it by that week. Small groups are a hint, not proof.
+   */
+  accountability: {
+    withFriend: Rate;
+    withoutFriend: Rate;
+    inCrew: Rate;
+    notInCrew: Rate;
+    withPledge: Rate;
+    withoutPledge: Rate;
+  };
+  crews: {
+    usersInCrew: Rate;
+    crews: number;
+    /** Crews where at least two members logged a workout this week. */
+    activeCrews: number;
+    crewWorkoutsFinished: number;
+  };
+  nudges: { sent: number; followedByWorkoutWithin48Hours: Rate };
+  pledges: { usersWithActivePledge: number; weeksKept: Rate };
+  habits: {
+    /** Worked out this week after two or more weeks without a workout. */
+    returningUsers: number;
+    loweredWeeklyTarget: number;
   };
   /** Usernames grouped by how often they met their target over the last four official weeks. */
   interviewGroups: { highlyActive: string[]; inconsistent: string[]; inactive: string[] };
@@ -160,12 +206,15 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
   let metTargetThisWeek = 0;
   let onThreePlusWeekStreak = 0;
   const streakLengths: number[] = [];
+  // Who counts toward the north star this week, and whether they met their target.
+  const measuredUsers: { uid: string; met: boolean }[] = [];
   for (const user of officialUsers) {
     const week = weekFor(user.uid, weekId);
     if (week?.isDeloadWeek) {
       deloadUsers += 1;
       continue;
     }
+    measuredUsers.push({ uid: user.uid, met: week?.metTargetThisWeek ?? false });
     if (week?.metTargetThisWeek) metTargetThisWeek += 1;
     const streakWeeks = week?.streakWeeks ?? 0;
     if (streakWeeks >= 3) onThreePlusWeekStreak += 1;
@@ -195,6 +244,73 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
     return timezone !== undefined && handleGetWeekId(respect.createdAt, timezone) === weekId;
   });
   const feedPosts = input.feedPosts.filter((post) => post.weekId === weekId && userIds.has(post.actorUid)).length;
+
+  // A date's week in this user's home timezone.
+  const userWeekOf = (uid: string, date: Date) => handleGetWeekId(date, timezoneByUser.get(uid)!);
+
+  // Accountability groups, as they stood by the end of this week.
+  const usersWithFriendByNow = new Set(
+    friendships.filter(({ uid, since }) => !since || userWeekOf(uid, since) <= weekId).map(({ uid }) => uid),
+  );
+  const crewMembers = input.crewMembers.filter(
+    (member) => userIds.has(member.uid) && userWeekOf(member.uid, member.joinedAt) <= weekId,
+  );
+  const usersInCrew = new Set(crewMembers.map((member) => member.uid));
+  const activePledges = input.pledges.filter(
+    (pledge) => userIds.has(pledge.uid) && pledge.startWeekId <= weekId && weekId < addWeeks(pledge.startWeekId, pledge.weeks),
+  );
+  const usersWithPledge = new Set(activePledges.map((pledge) => pledge.uid));
+
+  const adherenceWhere = (inGroup: (uid: string) => boolean) => {
+    const group = measuredUsers.filter(({ uid }) => inGroup(uid));
+    return toRate(group.filter(({ met }) => met).length, group.length);
+  };
+
+  // Crews
+  const membersByCrew = new Map<string, string[]>();
+  for (const member of crewMembers) {
+    membersByCrew.set(member.crewId, [...(membersByCrew.get(member.crewId) ?? []), member.uid]);
+  }
+  const activeCrews = [...membersByCrew.values()].filter(
+    (memberUids) => memberUids.filter((uid) => workedOutIn(uid, weekId)).length >= 2,
+  ).length;
+  const crewWorkoutsFinished = input.crewWorkoutCompletions.filter(
+    (completion) => completion.weekId === weekId && userIds.has(completion.uid),
+  ).length;
+
+  // Nudges. The 48 hours may run into next week, so this looks at every workout.
+  const nudges = input.nudges.filter((nudge) => nudge.weekId === weekId && userIds.has(nudge.memberUid));
+  const followedNudges = nudges.filter((nudge) => {
+    const sentAt = nudge.createdAt.getTime();
+    return input.workouts.some((workout) => {
+      const completedAt = workout.completedAt.getTime();
+      return workout.uid === nudge.memberUid && completedAt > sentAt && completedAt <= sentAt + 48 * 3_600_000;
+    });
+  });
+
+  // Pledges. A closed week counts unless it was a deload week the member didn't keep, as in the app.
+  let pledgeWeeksKept = 0;
+  let pledgeWeeksCounted = 0;
+  for (const pledge of activePledges) {
+    if (!pledge.closedThroughWeekId || weekId > pledge.closedThroughWeekId) continue;
+    const kept = (pledge.daysByWeek[weekId] ?? 0) >= pledge.timesPerWeek;
+    if (pledge.deloadWeekIds.includes(weekId) && !kept) continue;
+    pledgeWeeksCounted += 1;
+    if (kept) pledgeWeeksKept += 1;
+  }
+
+  // Habits
+  const oneWeekAgo = subtractWeeks(weekId, 1);
+  const twoWeeksAgo = subtractWeeks(weekId, 2);
+  const returningUsers = users.filter((user) => {
+    const workedOutBefore = [...(workoutWeeksByUser.get(user.uid) ?? [])].some((id) => id < twoWeeksAgo);
+    return workedOutIn(user.uid, weekId) && !workedOutIn(user.uid, oneWeekAgo) && !workedOutIn(user.uid, twoWeeksAgo) && workedOutBefore;
+  }).length;
+  const loweredWeeklyTarget = users.filter((user) => {
+    const thisWeek = weekFor(user.uid, weekId)?.weeklyTargetDays ?? 0;
+    const lastWeek = weekFor(user.uid, oneWeekAgo)?.weeklyTargetDays ?? 0;
+    return thisWeek > 0 && lastWeek > 0 && thisWeek < lastWeek;
+  }).length;
 
   // Interview groups
   const interviewGroups: FounderMetrics["interviewGroups"] = { highlyActive: [], inconsistent: [], inactive: [] };
@@ -250,6 +366,23 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
       respectsGiven: thisWeeksRespects.length,
       usersGivingRespect: toRate(new Set(thisWeeksRespects.map((respect) => respect.uid)).size, users.length),
     },
+    accountability: {
+      withFriend: adherenceWhere((uid) => usersWithFriendByNow.has(uid)),
+      withoutFriend: adherenceWhere((uid) => !usersWithFriendByNow.has(uid)),
+      inCrew: adherenceWhere((uid) => usersInCrew.has(uid)),
+      notInCrew: adherenceWhere((uid) => !usersInCrew.has(uid)),
+      withPledge: adherenceWhere((uid) => usersWithPledge.has(uid)),
+      withoutPledge: adherenceWhere((uid) => !usersWithPledge.has(uid)),
+    },
+    crews: {
+      usersInCrew: toRate(usersInCrew.size, users.length),
+      crews: membersByCrew.size,
+      activeCrews,
+      crewWorkoutsFinished,
+    },
+    nudges: { sent: nudges.length, followedByWorkoutWithin48Hours: toRate(followedNudges.length, nudges.length) },
+    pledges: { usersWithActivePledge: usersWithPledge.size, weeksKept: toRate(pledgeWeeksKept, pledgeWeeksCounted) },
+    habits: { returningUsers, loweredWeeklyTarget },
     interviewGroups,
   };
 }
@@ -261,14 +394,18 @@ const toDate = (value: unknown): Date | null => (value instanceof Timestamp ? va
  * of a few dozen users; revisit it once BuiltMode reaches about 1,000 users.
  */
 export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMetricsInput> {
-  const [usersSnap, weeksSnap, workoutsSnap, friendsSnap, feedSnap, respectsSnap] = await Promise.all([
-    db.collection("users").get(),
-    db.collection("userWeekAggregates").get(),
-    db.collection("workouts").get(),
-    db.collectionGroup("friends").get(),
-    db.collection("feedItems").get(),
-    db.collectionGroup("respects").get(),
-  ]);
+  const [usersSnap, weeksSnap, workoutsSnap, friendsSnap, feedSnap, respectsSnap, crewsSnap, nudgesSnap, pledgesSnap] =
+    await Promise.all([
+      db.collection("users").get(),
+      db.collection("userWeekAggregates").get(),
+      db.collection("workouts").get(),
+      db.collectionGroup("friends").get(),
+      db.collection("feedItems").get(),
+      db.collectionGroup("respects").get(),
+      db.collection("crews").get(),
+      db.collection("crewNudges").get(),
+      db.collection("crewPledges").get(),
+    ]);
 
   const users: MetricsUser[] = [];
   for (const doc of usersSnap.docs) {
@@ -314,7 +451,7 @@ export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMet
   // users/{uid}/friends/{friendUid}: the doc exists only while the two are friends.
   const friendships: MetricsFriendship[] = friendsSnap.docs
     .filter((doc) => doc.ref.parent.parent?.parent.id === "users")
-    .map((doc) => ({ uid: doc.ref.parent.parent!.id, friendUid: doc.id }));
+    .map((doc) => ({ uid: doc.ref.parent.parent!.id, friendUid: doc.id, since: toDate(doc.get("createdAt")) }));
 
   // Crew posts are written by the crew, not a member, so they are left out.
   const feedPosts: MetricsFeedPost[] = feedSnap.docs
@@ -330,7 +467,49 @@ export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMet
     respects.push({ uid: doc.id, createdAt });
   }
 
-  return { users, weeks, workouts, friendships, feedPosts, respects };
+  const crewMembers: MetricsCrewMember[] = [];
+  for (const doc of crewsSnap.docs) {
+    const members: Record<string, { joinedAt?: unknown }> = doc.get("members") ?? {};
+    for (const [uid, member] of Object.entries(members)) {
+      const joinedAt = toDate(member.joinedAt);
+      if (joinedAt) crewMembers.push({ crewId: doc.id, uid, joinedAt });
+    }
+  }
+
+  // crews/{crewId}/workouts/{weekId}, read crew by crew: a collection group query on "workouts"
+  // would also read every saved workout.
+  const crewWorkoutSnaps = await Promise.all(crewsSnap.docs.map((doc) => doc.ref.collection("workouts").get()));
+  const crewWorkoutCompletions: MetricsCrewWorkoutCompletion[] = crewWorkoutSnaps.flatMap((snap) =>
+    snap.docs.flatMap((doc) => {
+      const completions: Record<string, unknown> = doc.get("completions") ?? {};
+      return Object.keys(completions).map((uid) => ({ crewId: doc.get("crewId") ?? "", weekId: doc.id, uid }));
+    }),
+  );
+
+  const nudges: MetricsNudge[] = [];
+  for (const doc of nudgesSnap.docs) {
+    const data = doc.data();
+    const createdAt = toDate(data.createdAt);
+    if (createdAt && data.memberUid && data.weekId) {
+      nudges.push({ nudgerUid: data.nudgerUid, memberUid: data.memberUid, weekId: data.weekId, createdAt });
+    }
+  }
+
+  const pledges: MetricsPledge[] = pledgesSnap.docs.map((doc) => {
+    const data = doc.data();
+    const days: Record<string, string[]> = data.days ?? {};
+    return {
+      uid: data.uid,
+      startWeekId: data.startWeekId,
+      weeks: data.weeks ?? 0,
+      timesPerWeek: data.timesPerWeek ?? 0,
+      daysByWeek: Object.fromEntries(Object.entries(days).map(([id, dayKeys]) => [id, dayKeys.length])),
+      closedThroughWeekId: data.closedThroughWeekId ?? null,
+      deloadWeekIds: data.deloadWeekIds ?? [],
+    };
+  });
+
+  return { users, weeks, workouts, friendships, feedPosts, respects, crewMembers, crewWorkoutCompletions, nudges, pledges };
 }
 
 /** Saves one week's report, replacing any earlier report for that week. */
