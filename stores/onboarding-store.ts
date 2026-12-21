@@ -12,6 +12,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { useAuthStore } from "./auth-store";
 import { mmkvStorage } from "./mmkv-storage-wrapper";
+import { usePendingAppLinkStore } from "./pending-app-link-store";
 
 type OnboardingStore = {
   username: string | undefined;
@@ -39,6 +40,15 @@ type OnboardingStore = {
   setHomeTimezone: (homeTimezone: string) => void;
   createUserProfile: () => Promise<CreateUserProfileResponse | undefined>;
   resetState: () => void;
+};
+
+// The friend invite link this person opened before finishing onboarding, if any.
+// The link stays pending so Find Friends can still show the invite afterwards.
+const getPendingInviterUid = (accountUid: string) => {
+  const pending = usePendingAppLinkStore.getState().pending;
+  if (pending?.destination.type !== "friend-invitation") return undefined;
+  if (pending.ownerUid && pending.ownerUid !== accountUid) return undefined;
+  return pending.destination.uid;
 };
 
 const getInitialValues = () => ({
@@ -139,6 +149,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
           }
 
           if (!accountUid || useAuthStore.getState().user?.uid !== accountUid) return;
+          const invitedByUid = getPendingInviterUid(accountUid);
           const user: CreateUserProfileRequest = {
             username,
             ...(convertedUrl && { avatarUrl: convertedUrl }),
@@ -149,6 +160,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
             weeklyTargetDays: weeklyStandard,
             homeTimezone,
             automaticallyShareMilestones: milestoneSharingUid === accountUid && automaticallyShareMilestones,
+            ...(invitedByUid && { invitedByUid }),
           };
 
           const response = await createUserProfile(user);

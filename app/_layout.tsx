@@ -6,7 +6,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,6 +24,7 @@ import {
 import { ThemedText } from "@/components/themed-text";
 import { configureTimerAudio, watchTimerAudio } from "@/services/timer-audio";
 import { ensureTimerNotificationChannel } from "@/services/notification-service";
+import { initAnalytics, trackScreen } from "@/lib/analytics";
 import "@/lib/intl-polyfills";
 import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
@@ -156,6 +157,16 @@ export default function RootLayout() {
     void ensureTimerNotificationChannel().catch((error) => console.warn("Unable to create timer notification channel", error));
     return watchTimerAudio();
   }, []);
+
+  // Route patterns like "(protected)/invite/[uid]" keep real IDs out of analytics.
+  const segments = useSegments();
+  const screenName = segments.join("/") || "index";
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+  useEffect(() => {
+    trackScreen(screenName);
+  }, [screenName]);
 
   if (!fontsLoaded) {
     return null;

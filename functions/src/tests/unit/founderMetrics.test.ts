@@ -253,6 +253,29 @@ describe("computeFounderMetrics accountability and crews", () => {
     expect(accountability.withoutPledge).toEqual({ count: 1, total: 3, percent: 33.3 });
   });
 
+  it("counts invited signups and compares the north star for invited users", () => {
+    const signedUpThisWeek = { createdAt: new Date("2026-12-16T17:00:00Z"), officialStartWeekId: "2026-12-21" };
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [
+        user("invitedMet", { invitedByUid: "friend" }),
+        user("invitedMissed", { invitedByUid: "friend" }),
+        user("notInvited"),
+        // New this week, so still in their practice week and not in the north star yet.
+        user("newInvited", { ...signedUpThisWeek, invitedByUid: "friend" }),
+        user("newNotInvited", signedUpThisWeek),
+      ],
+      weeks: [metWeek("invitedMet", WEEK, 1), week("invitedMissed", WEEK), metWeek("notInvited", WEEK, 1)],
+    };
+
+    const { accountability, referrals } = computeFounderMetrics(input, WEEK);
+
+    expect(referrals.invitedUsers).toEqual({ count: 3, total: 5, percent: 60 });
+    expect(referrals.newUsersInvited).toEqual({ count: 1, total: 2, percent: 50 });
+    expect(accountability.invited).toEqual({ count: 1, total: 2, percent: 50 });
+    expect(accountability.notInvited).toEqual({ count: 1, total: 1, percent: 100 });
+  });
+
   it("counts crews, active crews and this week's Crew Workouts", () => {
     const input: FounderMetricsInput = {
       ...emptyInput(),

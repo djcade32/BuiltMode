@@ -1,4 +1,10 @@
 {
+  "react-native": {
+    "analytics_auto_collection_enabled": true,
+    "google_analytics_adid_collection_enabled": false,
+    "google_analytics_automatic_screen_reporting_enabled": false,
+    "crashlytics_debug_enabled": false
+  },
   "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
   "storage": {
     "rules": "storage.rules"

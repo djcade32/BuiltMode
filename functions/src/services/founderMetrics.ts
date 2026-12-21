@@ -36,6 +36,8 @@ export type MetricsUser = {
   homeTimezone: string;
   officialStartWeekId: string;
   weeklyTargetDays: number;
+  /** Set when they signed up from a friend's invite link opened after installing the app. */
+  invitedByUid?: string;
 };
 
 export type MetricsWeek = {
@@ -130,7 +132,14 @@ export type FounderMetrics = {
     notInCrew: Rate;
     withPledge: Rate;
     withoutPledge: Rate;
+    invited: Rate;
+    notInvited: Rate;
   };
+  /**
+   * Signups from a friend's invite link. This undercounts: an invite only counts
+   * when the link is opened after the app is installed.
+   */
+  referrals: { invitedUsers: Rate; newUsersInvited: Rate };
   crews: {
     usersInCrew: Rate;
     crews: number;
@@ -287,6 +296,8 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
     (pledge) => userIds.has(pledge.uid) && pledge.startWeekId <= weekId && weekId < addWeeks(pledge.startWeekId, pledge.weeks),
   );
   const usersWithPledge = new Set(activePledges.map((pledge) => pledge.uid));
+  const invitedUids = new Set(users.filter((user) => user.invitedByUid).map((user) => user.uid));
+  const newUsers = users.filter((user) => getSignupWeekId(user) === weekId);
 
   const adherenceWhere = (inGroup: (uid: string) => boolean) => {
     const group = measuredUsers.filter(({ uid }) => inGroup(uid));
@@ -364,7 +375,7 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
     weekId,
     growth: {
       totalUsers: users.length,
-      newUsers: users.filter((user) => getSignupWeekId(user) === weekId).length,
+      newUsers: newUsers.length,
     },
     activation: {
       completedFirstWorkout: toRate(hoursToFirstWorkout.length, users.length),
@@ -400,6 +411,12 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
       notInCrew: adherenceWhere((uid) => !usersInCrew.has(uid)),
       withPledge: adherenceWhere((uid) => usersWithPledge.has(uid)),
       withoutPledge: adherenceWhere((uid) => !usersWithPledge.has(uid)),
+      invited: adherenceWhere((uid) => invitedUids.has(uid)),
+      notInvited: adherenceWhere((uid) => !invitedUids.has(uid)),
+    },
+    referrals: {
+      invitedUsers: toRate(invitedUids.size, users.length),
+      newUsersInvited: toRate(newUsers.filter((user) => invitedUids.has(user.uid)).length, newUsers.length),
     },
     crews: {
       usersInCrew: toRate(usersInCrew.size, users.length),
@@ -484,6 +501,7 @@ export async function loadFounderMetricsInput(db: Firestore, auth: Auth): Promis
       homeTimezone: data.homeTimezone,
       officialStartWeekId: data.officialStartWeekId,
       weeklyTargetDays: data.weeklyTargetDays ?? 0,
+      ...(data.invitedByUid && { invitedByUid: data.invitedByUid }),
     });
   }
 

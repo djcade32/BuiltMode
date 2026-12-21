@@ -73,10 +73,11 @@ const runFounderReport = async () => {
   console.log("First official week, 3+ days:", formatRate(latest.firstOfficialWeek.logged3PlusDays));
   console.log("Have a friend:", formatRate(latest.social.usersWithFriend));
 
-  const { accountability, crews, nudges, pledges, habits, onboarding, recentActivity } = latest;
+  const { accountability, crews, nudges, pledges, habits, onboarding, recentActivity, referrals } = latest;
   console.log("\nOnboarding:");
   console.log("  Started signup this week:", onboarding.startedSignup, "| Finished onboarding:", formatRate(onboarding.finishedOnboarding));
   console.log("  Never finished onboarding (all time):", onboarding.neverFinishedTotal);
+  console.log("  Came from an invite link (undercounted):", formatRate(referrals.invitedUsers), "| New this week:", formatRate(referrals.newUsersInvited));
   if (recentActivity) {
     console.log("\nLast 7 days:");
     console.log("  Opened the app:", formatRate(recentActivity.openedApp));
@@ -86,6 +87,7 @@ const runFounderReport = async () => {
   console.log("  With a friend:", formatRate(accountability.withFriend), "| Without:", formatRate(accountability.withoutFriend));
   console.log("  In a Crew:", formatRate(accountability.inCrew), "| Not in a Crew:", formatRate(accountability.notInCrew));
   console.log("  With a Pledge:", formatRate(accountability.withPledge), "| Without:", formatRate(accountability.withoutPledge));
+  console.log("  Invited:", formatRate(accountability.invited), "| Not invited:", formatRate(accountability.notInvited));
   console.log("\nCrews:");
   console.log("  Users in a Crew:", formatRate(crews.usersInCrew));
   console.log("  Crews:", crews.crews, "| Active (2+ members worked out):", crews.activeCrews);
