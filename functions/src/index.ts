@@ -365,6 +365,7 @@ export { ensureCurrentWeekAggregates } from "./scheduled/ensureCurrentWeekAggreg
 export { processDeloadWeeks } from "./scheduled/processDeloadWeeks.js";
 export { finalizeExpiredWeeks } from "./scheduled/finalizeExpiredWeeks.js";
 export { sendWeeklyPlanReminders } from "./scheduled/sendWeeklyPlanReminders.js";
+export { buildFounderMetrics } from "./scheduled/buildFounderMetrics.js";
 
 export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions } from "./functions/deleteAccount.js";
 
