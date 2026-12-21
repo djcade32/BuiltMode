@@ -1,6 +1,6 @@
 import { logger } from "firebase-functions";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { db } from "../lib/firebaseAdmin.js";
+import { auth, db } from "../lib/firebaseAdmin.js";
 import {
   computeFounderMetrics,
   getLastFinishedWeekId,
@@ -16,8 +16,9 @@ import {
 export const buildFounderMetrics = onSchedule(
   { schedule: "0 12 * * 1", timeZone: "America/New_York", region: "us-central1", retryCount: 3, memory: "512MiB" },
   async () => {
-    const weekId = getLastFinishedWeekId(new Date());
-    const metrics = computeFounderMetrics(await loadFounderMetricsInput(db), weekId);
+    const now = new Date();
+    const weekId = getLastFinishedWeekId(now);
+    const metrics = computeFounderMetrics(await loadFounderMetricsInput(db, auth), weekId, now);
     await saveFounderMetrics(db, metrics);
 
     logger.info("buildFounderMetrics saved", {

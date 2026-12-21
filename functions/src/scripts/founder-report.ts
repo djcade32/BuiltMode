@@ -1,4 +1,5 @@
 import { applicationDefault, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import {
   computeFounderMetrics,
@@ -27,6 +28,7 @@ if (!projectId) {
 initializeApp({ credential: applicationDefault(), projectId });
 
 const db = getFirestore();
+const auth = getAuth();
 
 const formatRate = (rate: Rate) => (rate.percent === null ? "-" : `${rate.percent}% (${rate.count}/${rate.total})`);
 
@@ -43,18 +45,20 @@ const toSummaryRow = (metrics: FounderMetrics) => ({
 });
 
 const runFounderReport = async () => {
-  const input = await loadFounderMetricsInput(db);
+  const input = await loadFounderMetricsInput(db, auth);
+  const now = new Date();
   if (input.users.length === 0) {
     console.log("No users found.");
     return;
   }
 
   const firstWeekId = input.users.map(getSignupWeekId).sort()[0];
-  const lastWeekId = getLastFinishedWeekId(new Date());
+  const lastWeekId = getLastFinishedWeekId(now);
 
   const reports: FounderMetrics[] = [];
   for (let weekId = firstWeekId; weekId <= lastWeekId; weekId = addWeeks(weekId, 1)) {
-    const metrics = computeFounderMetrics(input, weekId);
+    // Only the newest week gets recent app activity: Firebase keeps just each account's latest.
+    const metrics = computeFounderMetrics(input, weekId, weekId === lastWeekId ? now : undefined);
     await saveFounderMetrics(db, metrics);
     reports.push(metrics);
   }
@@ -69,7 +73,15 @@ const runFounderReport = async () => {
   console.log("First official week, 3+ days:", formatRate(latest.firstOfficialWeek.logged3PlusDays));
   console.log("Have a friend:", formatRate(latest.social.usersWithFriend));
 
-  const { accountability, crews, nudges, pledges, habits } = latest;
+  const { accountability, crews, nudges, pledges, habits, onboarding, recentActivity } = latest;
+  console.log("\nOnboarding:");
+  console.log("  Started signup this week:", onboarding.startedSignup, "| Finished onboarding:", formatRate(onboarding.finishedOnboarding));
+  console.log("  Never finished onboarding (all time):", onboarding.neverFinishedTotal);
+  if (recentActivity) {
+    console.log("\nLast 7 days:");
+    console.log("  Opened the app:", formatRate(recentActivity.openedApp));
+    console.log("  Opened the app but didn't work out:", recentActivity.openedWithoutWorkout);
+  }
   console.log("\nMet weekly target, by group:");
   console.log("  With a friend:", formatRate(accountability.withFriend), "| Without:", formatRate(accountability.withoutFriend));
   console.log("  In a Crew:", formatRate(accountability.inCrew), "| Not in a Crew:", formatRate(accountability.notInCrew));

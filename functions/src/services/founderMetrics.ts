@@ -1,4 +1,5 @@
 import { FeedItemType, isCrewPost } from "@builtmode/shared/types/social";
+import { Auth } from "firebase-admin/auth";
 import { FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
 import { addWeeks, subtractWeeks } from "../utils/time.js";
 import { handleGetWeekId } from "../utils/weekId.js";
@@ -19,6 +20,10 @@ export const FOUNDER_METRICS_COLLECTION = "founderMetrics";
 const EXCLUDED_USERNAMES = ["djcade32", "test.problem", "testuser99", "test.account", "j.doe", "john.doe"];
 
 export const isExcludedUser = (username: string) => EXCLUDED_USERNAMES.includes(username.toLowerCase());
+
+// Accounts that never finished onboarding have no home timezone, and the Monday job runs on Eastern time.
+const REPORT_TIMEZONE = "America/New_York";
+const DAY_MS = 24 * 3_600_000;
 
 const RETENTION_WEEKS = [1, 2, 4, 8] as const;
 const INTERVIEW_LOOKBACK_WEEKS = 4;
@@ -64,7 +69,19 @@ export type MetricsPledge = {
   deloadWeekIds: string[];
 };
 
+/**
+ * A Firebase Auth sign-in account. The profile in users/{uid} is only saved on the last onboarding
+ * screen, so an account without one belongs to someone who quit onboarding.
+ */
+export type MetricsAuthAccount = {
+  uid: string;
+  createdAt: Date;
+  /** Roughly the last time the app was open: Firebase refreshes the sign-in token about once an hour while it is. */
+  lastActiveAt: Date | null;
+};
+
 export type FounderMetricsInput = {
+  authAccounts: MetricsAuthAccount[];
   users: MetricsUser[];
   weeks: MetricsWeek[];
   workouts: MetricsWorkout[];
@@ -130,6 +147,13 @@ export type FounderMetrics = {
   };
   /** Usernames grouped by how often they met their target over the last four official weeks. */
   interviewGroups: { highlyActive: string[]; inconsistent: string[]; inactive: string[] };
+  /** Sign-in accounts made this week (Eastern time), and how many of them have finished onboarding since. */
+  onboarding: { startedSignup: number; finishedOnboarding: Rate; neverFinishedTotal: number };
+  /**
+   * The 7 days before the report ran. Firebase keeps only each account's latest activity, so this is
+   * only filled in for the newest week and is null when past weeks are filled in.
+   */
+  recentActivity: { measuredAt: string; openedApp: Rate; openedWithoutWorkout: number } | null;
 };
 
 const toRate = (count: number, total: number): Rate => ({
@@ -153,8 +177,11 @@ const median = (values: number[]) => {
 
 export const getSignupWeekId = (user: MetricsUser) => handleGetWeekId(user.createdAt, user.homeTimezone);
 
-/** Works out every metric for one finished week. Data from later weeks is ignored. */
-export function computeFounderMetrics(input: FounderMetricsInput, weekId: string): FounderMetrics {
+/**
+ * Works out every metric for one finished week. Data from later weeks is ignored, except that
+ * `recentActivity` is filled in from `now` when it is given.
+ */
+export function computeFounderMetrics(input: FounderMetricsInput, weekId: string, now?: Date): FounderMetrics {
   const users = input.users.filter((user) => getSignupWeekId(user) <= weekId);
   const userIds = new Set(users.map((user) => user.uid));
   // Users past their practice week. Inactive users stay in, so they count against the rates.
@@ -384,6 +411,36 @@ export function computeFounderMetrics(input: FounderMetricsInput, weekId: string
     pledges: { usersWithActivePledge: usersWithPledge.size, weeksKept: toRate(pledgeWeeksKept, pledgeWeeksCounted) },
     habits: { returningUsers, loweredWeeklyTarget },
     interviewGroups,
+    onboarding: computeOnboarding(input, weekId),
+    recentActivity: now ? computeRecentActivity(input, users, now) : null,
+  };
+}
+
+function computeOnboarding(input: FounderMetricsInput, weekId: string): FounderMetrics["onboarding"] {
+  // Any profile counts, even one saved after this week: it shows they finished eventually.
+  const profileIds = new Set(input.users.map((user) => user.uid));
+  const accountsSoFar = input.authAccounts.filter((account) => handleGetWeekId(account.createdAt, REPORT_TIMEZONE) <= weekId);
+  const startedThisWeek = accountsSoFar.filter((account) => handleGetWeekId(account.createdAt, REPORT_TIMEZONE) === weekId);
+
+  return {
+    startedSignup: startedThisWeek.length,
+    finishedOnboarding: toRate(startedThisWeek.filter((account) => profileIds.has(account.uid)).length, startedThisWeek.length),
+    neverFinishedTotal: accountsSoFar.filter((account) => !profileIds.has(account.uid)).length,
+  };
+}
+
+function computeRecentActivity(input: FounderMetricsInput, users: MetricsUser[], now: Date): FounderMetrics["recentActivity"] {
+  const since = now.getTime() - 7 * DAY_MS;
+  const isRecent = (date: Date | null) => date !== null && date.getTime() > since && date.getTime() <= now.getTime();
+
+  const lastActiveByUser = new Map(input.authAccounts.map((account) => [account.uid, account.lastActiveAt]));
+  const opened = users.filter((user) => isRecent(lastActiveByUser.get(user.uid) ?? null));
+  const workedOut = new Set(input.workouts.filter((workout) => isRecent(workout.completedAt)).map((workout) => workout.uid));
+
+  return {
+    measuredAt: now.toISOString(),
+    openedApp: toRate(opened.length, users.length),
+    openedWithoutWorkout: opened.filter((user) => !workedOut.has(user.uid)).length,
   };
 }
 
@@ -393,7 +450,7 @@ const toDate = (value: unknown): Date | null => (value instanceof Timestamp ? va
  * Reads everything the report needs. This reads whole collections, which is cheap for a beta
  * of a few dozen users; revisit it once BuiltMode reaches about 1,000 users.
  */
-export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMetricsInput> {
+export async function loadFounderMetricsInput(db: Firestore, auth: Auth): Promise<FounderMetricsInput> {
   const [usersSnap, weeksSnap, workoutsSnap, friendsSnap, feedSnap, respectsSnap, crewsSnap, nudgesSnap, pledgesSnap] =
     await Promise.all([
       db.collection("users").get(),
@@ -408,6 +465,7 @@ export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMet
     ]);
 
   const users: MetricsUser[] = [];
+  const excludedUids = new Set<string>();
   for (const doc of usersSnap.docs) {
     const data = doc.data();
     const createdAt = toDate(data.createdAt);
@@ -415,7 +473,10 @@ export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMet
     if (!createdAt || !data.homeTimezone || !data.officialStartWeekId) continue;
     const username: string = data.username ?? doc.id;
     // Leaving them out here also drops their friendships, posts and respects, which only count known users.
-    if (isExcludedUser(username)) continue;
+    if (isExcludedUser(username)) {
+      excludedUids.add(doc.id);
+      continue;
+    }
     users.push({
       uid: doc.id,
       username,
@@ -509,7 +570,41 @@ export async function loadFounderMetricsInput(db: Firestore): Promise<FounderMet
     };
   });
 
-  return { users, weeks, workouts, friendships, feedPosts, respects, crewMembers, crewWorkoutCompletions, nudges, pledges };
+  const authAccounts = (await listAuthAccounts(auth)).filter((account) => !excludedUids.has(account.uid));
+
+  return {
+    authAccounts,
+    users,
+    weeks,
+    workouts,
+    friendships,
+    feedPosts,
+    respects,
+    crewMembers,
+    crewWorkoutCompletions,
+    nudges,
+    pledges,
+  };
+}
+
+async function listAuthAccounts(auth: Auth): Promise<MetricsAuthAccount[]> {
+  const accounts: MetricsAuthAccount[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    for (const record of page.users) {
+      const { creationTime, lastRefreshTime, lastSignInTime } = record.metadata;
+      // Whichever is later: signing in again also counts as opening the app.
+      const activityTimes = [lastRefreshTime, lastSignInTime].filter((time): time is string => !!time).map((time) => new Date(time).getTime());
+      accounts.push({
+        uid: record.uid,
+        createdAt: new Date(creationTime),
+        lastActiveAt: activityTimes.length > 0 ? new Date(Math.max(...activityTimes)) : null,
+      });
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return accounts;
 }
 
 /** Saves one week's report, replacing any earlier report for that week. */
@@ -521,4 +616,4 @@ export async function saveFounderMetrics(db: Firestore, metrics: FounderMetrics)
 }
 
 /** The BuiltMode week that most recently ended, using Eastern time for the Monday reset. */
-export const getLastFinishedWeekId = (now: Date) => subtractWeeks(handleGetWeekId(now, "America/New_York"), 1);
+export const getLastFinishedWeekId = (now: Date) => subtractWeeks(handleGetWeekId(now, REPORT_TIMEZONE), 1);

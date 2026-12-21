@@ -37,6 +37,7 @@ const metWeek = (uid: string, weekId: string, streakWeeks: number) =>
   week(uid, weekId, { activeDaysThisWeek: 3, metTargetThisWeek: true, streakWeeks });
 
 const emptyInput = (): FounderMetricsInput => ({
+  authAccounts: [],
   users: [],
   weeks: [],
   workouts: [],
@@ -336,6 +337,58 @@ describe("computeFounderMetrics accountability and crews", () => {
     };
 
     expect(computeFounderMetrics(input, WEEK).habits).toEqual({ returningUsers: 1, loweredWeeklyTarget: 1 });
+  });
+});
+
+describe("computeFounderMetrics onboarding and recent activity", () => {
+  const account = (uid: string, createdAt: string, lastActiveAt: string | null = null) => ({
+    uid,
+    createdAt: new Date(createdAt),
+    lastActiveAt: lastActiveAt ? new Date(lastActiveAt) : null,
+  });
+
+  it("counts sign-in accounts that finished onboarding and ones that never did", () => {
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("finished")],
+      authAccounts: [
+        account("finished", "2026-12-15T17:00:00Z"),
+        account("quitThisWeek", "2026-12-16T17:00:00Z"),
+        account("quitEarlier", "2026-12-08T17:00:00Z"),
+        // Made after the week, so it doesn't count yet.
+        account("later", "2026-12-22T17:00:00Z"),
+      ],
+    };
+
+    expect(computeFounderMetrics(input, "2026-12-14").onboarding).toEqual({
+      startedSignup: 2,
+      finishedOnboarding: { count: 1, total: 2, percent: 50 },
+      neverFinishedTotal: 2,
+    });
+  });
+
+  it("counts users who opened the app in the 7 days before the report, with and without a workout", () => {
+    const now = new Date("2026-12-21T17:00:00Z");
+    const input: FounderMetricsInput = {
+      ...emptyInput(),
+      users: [user("trained"), user("browsed"), user("away")],
+      authAccounts: [
+        account("trained", "2026-11-25T17:00:00Z", "2026-12-20T17:00:00Z"),
+        account("browsed", "2026-11-25T17:00:00Z", "2026-12-18T17:00:00Z"),
+        account("away", "2026-11-25T17:00:00Z", "2026-12-10T17:00:00Z"),
+      ],
+      workouts: [{ uid: "trained", weekId: "2026-12-14", completedAt: new Date("2026-12-19T17:00:00Z") }],
+    };
+
+    expect(computeFounderMetrics(input, "2026-12-14", now).recentActivity).toEqual({
+      measuredAt: "2026-12-21T17:00:00.000Z",
+      openedApp: { count: 2, total: 3, percent: 66.7 },
+      openedWithoutWorkout: 1,
+    });
+  });
+
+  it("leaves recent activity out when no report time is given", () => {
+    expect(computeFounderMetrics(emptyInput(), "2026-12-14").recentActivity).toBeNull();
   });
 });
 
