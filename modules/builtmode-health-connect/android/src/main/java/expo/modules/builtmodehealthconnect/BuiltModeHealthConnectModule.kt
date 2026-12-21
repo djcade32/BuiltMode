@@ -31,8 +31,10 @@ class CompletedHealthWorkout : Record {
 }
 
 class BuiltModeHealthConnectModule : Module() {
-  // Active calories are only read for display. No distance or heart-rate permissions.
+  // Active calories are only read for display, and workouts only to avoid saving duplicates.
+  // No distance or heart-rate permissions.
   private val writeExercise = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+  private val readExercise = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
   private val readCalories = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
   private lateinit var permissionLauncher: AppContextActivityResultLauncher<HashSet<String>, Set<String>>
 
@@ -56,15 +58,15 @@ class BuiltModeHealthConnectModule : Module() {
 
     AsyncFunction("requestWorkoutAuthorization") Coroutine { ->
       if (!isAvailable()) return@Coroutine "unavailable"
-      val requested = hashSetOf(writeExercise, readCalories)
+      val requested = hashSetOf(writeExercise, readExercise, readCalories)
       if (grantedPermissions().containsAll(requested)) return@Coroutine "authorized"
       permissionLauncher.launch(requested)
-      // Calories are optional, so only workout access decides whether the account is connected.
+      // Reading is optional, so only saving workouts decides whether the account is connected.
       // Android stops showing the dialog after repeated denials, so "denied" sends people to Health Connect.
       if (writeExercise in grantedPermissions()) "authorized" else "denied"
     }
 
-    AsyncFunction("getActiveCalories") Coroutine { startedAtMs: Double, completedAtMs: Double ->
+    AsyncFunction("getActiveCalories") Coroutine { startedAtMs: Double, completedAtMs: Double, preferredSource: String? ->
       if (!startedAtMs.isFinite() || !completedAtMs.isFinite() ||
         startedAtMs <= 0 || completedAtMs <= startedAtMs ||
         !isAvailable() || readCalories !in grantedPermissions()
@@ -74,7 +76,32 @@ class BuiltModeHealthConnectModule : Module() {
       activeCalories(
         Instant.ofEpochMilli(startedAtMs.toLong()),
         Instant.ofEpochMilli(completedAtMs.toLong()),
+        preferredSource,
       )
+    }
+
+    AsyncFunction("getOtherAppWorkouts") Coroutine { startedAtMs: Double, completedAtMs: Double ->
+      if (!startedAtMs.isFinite() || !completedAtMs.isFinite() ||
+        startedAtMs <= 0 || completedAtMs <= startedAtMs ||
+        !isAvailable() || readExercise !in grantedPermissions()
+      ) {
+        return@Coroutine emptyList<Map<String, Any>>()
+      }
+      otherAppWorkouts(
+        Instant.ofEpochMilli(startedAtMs.toLong()),
+        Instant.ofEpochMilli(completedAtMs.toLong()),
+      )
+    }
+
+    AsyncFunction("deleteWorkout") Coroutine { syncIdentifier: String ->
+      if (syncIdentifier.isNotEmpty()) {
+        HealthConnectClient.getOrCreate(context).deleteRecords(
+          recordType = ExerciseSessionRecord::class,
+          recordIdsList = emptyList(),
+          clientRecordIdsList = listOf(syncIdentifier),
+        )
+      }
+      Unit
     }
 
     AsyncFunction("saveWorkout") Coroutine { input: CompletedHealthWorkout ->
@@ -123,7 +150,23 @@ class BuiltModeHealthConnectModule : Module() {
   private suspend fun grantedPermissions(): Set<String> =
     HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
 
-  private suspend fun activeCalories(start: Instant, end: Instant): Double? {
+  private suspend fun otherAppWorkouts(start: Instant, end: Instant): List<Map<String, Any>> =
+    HealthConnectClient.getOrCreate(context).readRecords(
+      ReadRecordsRequest(
+        recordType = ExerciseSessionRecord::class,
+        timeRangeFilter = TimeRangeFilter.between(start, end),
+      ),
+    ).records
+      .filter { it.metadata.dataOrigin.packageName != context.packageName }
+      .map {
+        mapOf(
+          "startedAtMs" to it.startTime.toEpochMilli().toDouble(),
+          "completedAtMs" to it.endTime.toEpochMilli().toDouble(),
+          "source" to it.metadata.dataOrigin.packageName,
+        )
+      }
+
+  private suspend fun activeCalories(start: Instant, end: Instant, preferredSource: String?): Map<String, Any?>? {
     val records = HealthConnectClient.getOrCreate(context).readRecords(
       ReadRecordsRequest(
         recordType = ActiveCaloriesBurnedRecord::class,
@@ -133,13 +176,26 @@ class BuiltModeHealthConnectModule : Module() {
     ).records
 
     // Phone estimates are ignored: a phone resting on a bench records almost nothing.
-    // Sources can measure the same effort, so use the highest total instead of adding them.
-    return records
+    val caloriesBySource = records
       .filter { it.metadata.device?.type != Device.TYPE_PHONE }
       .groupBy { it.metadata.dataOrigin.packageName }
-      .values
-      .maxOfOrNull { source -> source.sumOf { caloriesDuring(it, start, end) } }
+      .mapValues { (_, sourceRecords) -> sourceRecords.sumOf { caloriesDuring(it, start, end) } }
+    // Sources can measure the same effort, so pick one instead of adding them:
+    // the app that logged the matching workout, otherwise the highest total.
+    val chosen = preferredSource?.takeIf { (caloriesBySource[it] ?: 0.0) > 0 }
+      ?: caloriesBySource.maxByOrNull { it.value }?.key
+      ?: return null
+    return mapOf("calories" to caloriesBySource[chosen], "source" to chosen, "sourceName" to appName(chosen))
   }
+
+  // Android may hide other apps from BuiltMode, so the name is left out when it cannot be read.
+  private fun appName(packageName: String): String? =
+    try {
+      val packageManager = context.packageManager
+      packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (error: Exception) {
+      null
+    }
 
   // Counts only the part of the record that falls inside the workout.
   private fun caloriesDuring(record: ActiveCaloriesBurnedRecord, start: Instant, end: Instant): Double {

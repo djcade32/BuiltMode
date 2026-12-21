@@ -309,8 +309,12 @@ const WorkoutComplete = () => {
             {calories ? (
               <View style={styles.caloriesRow}>
                 <MaterialCommunityIcons name="fire" size={20} color={Colors.gray} />
-                <ThemedText style={styles.calories}>{calories} CAL</ThemedText>
+                {/* Watches estimate calories, so they are shown as approximate. */}
+                <ThemedText style={styles.calories}>~{calories.calories} ACTIVE CAL</ThemedText>
               </View>
+            ) : null}
+            {calories?.sourceName ? (
+              <ThemedText style={styles.caloriesSource}>From {calories.sourceName}</ThemedText>
             ) : null}
           </View>
         </View>
@@ -695,6 +699,11 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.secondary.semibold,
     fontSize: 20,
     lineHeight: 28,
+  },
+  caloriesSource: {
+    fontSize: 12,
+    color: Colors.text.secondary,
+    textAlign: "center",
   },
   modeScoreContainer: {
     backgroundColor: Colors.background.secondary,

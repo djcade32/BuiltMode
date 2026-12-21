@@ -53,13 +53,36 @@ public class BuiltModeHealthKitModule: Module {
       try await self.healthStore.save(workout)
     }
 
-    AsyncFunction("getActiveCalories") { (startedAtMs: Double, completedAtMs: Double) async throws -> Double? in
+    AsyncFunction("getActiveCalories") { (startedAtMs: Double, completedAtMs: Double, preferredSource: String?) async throws -> [String: Any]? in
       guard startedAtMs.isFinite, completedAtMs.isFinite,
             startedAtMs > 0, completedAtMs > startedAtMs else { return nil }
       return try await self.activeCalories(
         from: Date(timeIntervalSince1970: startedAtMs / 1000),
+        to: Date(timeIntervalSince1970: completedAtMs / 1000),
+        preferredSource: preferredSource
+      )
+    }
+
+    AsyncFunction("getOtherAppWorkouts") { (startedAtMs: Double, completedAtMs: Double) async throws -> [[String: Any]] in
+      guard startedAtMs.isFinite, completedAtMs.isFinite,
+            startedAtMs > 0, completedAtMs > startedAtMs else { return [] }
+      return try await self.otherAppWorkouts(
+        from: Date(timeIntervalSince1970: startedAtMs / 1000),
         to: Date(timeIntervalSince1970: completedAtMs / 1000)
       )
+    }
+
+    AsyncFunction("deleteWorkout") { (syncIdentifier: String) async throws in
+      guard !syncIdentifier.isEmpty else { return }
+      let savedByBuiltMode = NSCompoundPredicate(andPredicateWithSubpredicates: [
+        HKQuery.predicateForObjects(from: HKSource.default()),
+        HKQuery.predicateForObjects(
+          withMetadataKey: HKMetadataKeySyncIdentifier,
+          operatorType: .equalTo,
+          value: syncIdentifier
+        ),
+      ])
+      _ = try await self.healthStore.deleteObjects(of: HKObjectType.workoutType(), predicate: savedByBuiltMode)
     }
 
     Function("isAvailable") {
@@ -75,10 +98,11 @@ public class BuiltModeHealthKitModule: Module {
         return "unavailable"
       }
 
-      // Active calories are only read for display. No distance or heart-rate permissions.
+      // Active calories are only read for display, and workouts only to avoid saving duplicates.
+      // No distance or heart-rate permissions.
       try await self.healthStore.requestAuthorization(
         toShare: [HKObjectType.workoutType()],
-        read: [self.activeEnergyType]
+        read: [self.activeEnergyType, HKObjectType.workoutType()]
       )
 
       // Completing the permission sheet does not mean the user granted access.
@@ -86,8 +110,23 @@ public class BuiltModeHealthKitModule: Module {
     }
   }
 
+  // Apple Health returns only BuiltMode's own workouts when read access is denied.
+  private func otherAppWorkouts(from start: Date, to end: Date) async throws -> [[String: Any]] {
+    let timeRange = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+    let query = HKSampleQueryDescriptor(predicates: [.workout(timeRange)], sortDescriptors: [])
+    return try await query.result(for: healthStore)
+      .filter { $0.sourceRevision.source != HKSource.default() }
+      .map {
+        [
+          "startedAtMs": $0.startDate.timeIntervalSince1970 * 1000,
+          "completedAtMs": $0.endDate.timeIntervalSince1970 * 1000,
+          "source": $0.sourceRevision.source.bundleIdentifier,
+        ]
+      }
+  }
+
   // Apple Health returns no samples when read access is denied, so nil can mean either case.
-  private func activeCalories(from start: Date, to end: Date) async throws -> Double? {
+  private func activeCalories(from start: Date, to end: Date, preferredSource: String?) async throws -> [String: Any]? {
     let timeRange = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
     let query = HKSampleQueryDescriptor(
       predicates: [.quantitySample(type: activeEnergyType, predicate: timeRange)],
@@ -96,16 +135,33 @@ public class BuiltModeHealthKitModule: Module {
     let samples = try await query.result(for: healthStore)
 
     var caloriesBySource: [String: Double] = [:]
+    var namesBySource: [String: String] = [:]
     for sample in samples where !isPhoneEstimate(sample) {
       let calories = sample.quantity.doubleValue(for: .kilocalorie())
       let sampleDuration = sample.endDate.timeIntervalSince(sample.startDate)
       let overlap = min(sample.endDate, end).timeIntervalSince(max(sample.startDate, start))
       // Count only the part of the sample that falls inside the workout.
       let share = sampleDuration > 0 ? max(0, overlap) / sampleDuration : 1
-      caloriesBySource[sample.sourceRevision.source.bundleIdentifier, default: 0] += calories * share
+      let source = sample.sourceRevision.source.bundleIdentifier
+      caloriesBySource[source, default: 0] += calories * share
+      namesBySource[source] = sourceName(of: sample)
     }
-    // Sources can measure the same effort, so use the highest total instead of adding them.
-    return caloriesBySource.values.max()
+    // Sources can measure the same effort, so pick one instead of adding them:
+    // the app that logged the matching workout, otherwise the highest total.
+    let chosen: String?
+    if let preferredSource, (caloriesBySource[preferredSource] ?? 0) > 0 {
+      chosen = preferredSource
+    } else {
+      chosen = caloriesBySource.max { $0.value < $1.value }?.key
+    }
+    guard let chosen, let calories = caloriesBySource[chosen] else { return nil }
+    return ["calories": calories, "source": chosen, "sourceName": namesBySource[chosen] as Any]
+  }
+
+  // An Apple Watch's own name often includes its owner's name, so it is shown only as "Apple Watch".
+  private func sourceName(of sample: HKQuantitySample) -> String {
+    if sample.sourceRevision.productType?.hasPrefix("Watch") == true { return "Apple Watch" }
+    return sample.sourceRevision.source.name
   }
 
   // An iPhone resting on a bench records almost nothing. Other apps on the iPhone
