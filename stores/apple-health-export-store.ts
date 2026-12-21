@@ -7,7 +7,8 @@ export type AppleHealthExportJob = {
   uid: string;
   sessionId: string;
   workout: AppleHealthWorkoutInput;
-  status: "pending" | "saving" | "saved" | "failed" | "blocked";
+  // "skipped" is final: another app, such as a watch, already logged this workout.
+  status: "pending" | "saving" | "saved" | "skipped" | "failed" | "blocked";
   message?: string;
 };
 export const appleHealthExportKey = (uid: string, sessionId: string) => JSON.stringify([uid, sessionId]);

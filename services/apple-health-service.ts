@@ -1,5 +1,5 @@
 import { getBuiltModeHealthConnectModule } from "@/modules/builtmode-health-connect";
-import type { AppleHealthWorkoutInput } from "@/modules/builtmode-healthkit";
+import type { AppleHealthWorkoutInput, HealthWorkoutTimes } from "@/modules/builtmode-healthkit";
 import {
   AppleHealthWorkoutAuthorizationStatus,
   BuiltModeHealthKitModule,
@@ -84,28 +84,39 @@ export function queueCompletedWorkoutForAppleHealth(
   });
 }
 
+export type WorkoutCalories = {
+  calories: number;
+  // Where the calories came from, such as "Apple Watch". Null when the device does not say.
+  sourceName: string | null;
+};
+
 /**
- * Reads the active calories a wearable recorded during a workout logged on this device.
+ * Reads the active calories a wearable recorded during a workout.
  * Returns null when there is nothing to show. Calories are never stored or uploaded.
  */
 export async function getWorkoutCalories({
-  params: { uid, sessionId },
+  params: { uid, sessionId, savedTimes },
 }: {
-  params: { uid: string; sessionId: string };
-}): Promise<number | null> {
+  // savedTimes is used when this phone has no record of the workout, such as after a reinstall.
+  params: { uid: string; sessionId: string; savedTimes?: HealthWorkoutTimes };
+}): Promise<WorkoutCalories | null> {
   if (getAuth().currentUser?.uid !== uid || useAppleHealthPreferencesStore.getState().enabledByUid[uid] !== true)
     return null;
-  // The export job is the only place that keeps the workout's exact start and finish times.
-  const workout = useAppleHealthExportStore.getState().jobs[appleHealthExportKey(uid, sessionId)]?.workout;
-  if (!workout) return null;
+  // The export job keeps the exact start and finish times. Saved times leave out pauses, so they are close but not exact.
+  const times = useAppleHealthExportStore.getState().jobs[appleHealthExportKey(uid, sessionId)]?.workout ?? savedTimes;
+  if (!times) return null;
 
   try {
     const healthModule = getHealthModule();
     // Older app builds do not have getActiveCalories.
     if (!healthModule?.isAvailable() || typeof healthModule.getActiveCalories !== "function") return null;
-    const calories = await healthModule.getActiveCalories(workout.startedAtMs, workout.completedAtMs);
+    // Prefer the calories from the watch or app that logged this same workout.
+    const others = (await healthModule.getOtherAppWorkouts?.(times.startedAtMs, times.completedAtMs)) ?? [];
+    const preferredSource = others.find((other) => isSameWorkout(times, other))?.source ?? null;
+    const result = await healthModule.getActiveCalories(times.startedAtMs, times.completedAtMs, preferredSource);
 
-    return Math.round(calories ?? 0) || null;
+    const calories = Math.round(result?.calories ?? 0);
+    return calories ? { calories, sourceName: result?.sourceName ?? null } : null;
   } catch (error) {
     console.warn("Unable to read workout calories:", error);
     return null;
@@ -124,6 +135,69 @@ export function retryAppleHealthExport(uid: string, sessionId: string): void {
 export function retryPendingAppleHealthExports(uid: string): void {
   for (const job of Object.values(useAppleHealthExportStore.getState().jobs)) {
     if (job.uid === uid) retryAppleHealthExport(uid, job.sessionId);
+  }
+}
+
+/**
+ * True when both workouts spend at least half of their time overlapping.
+ * Checking both keeps a short warm-up run, or a watch left running for hours, from counting as a match.
+ */
+export function isSameWorkout(a: HealthWorkoutTimes, b: HealthWorkoutTimes): boolean {
+  const overlapMs = Math.min(a.completedAtMs, b.completedAtMs) - Math.max(a.startedAtMs, b.startedAtMs);
+  const longerMs = Math.max(a.completedAtMs - a.startedAtMs, b.completedAtMs - b.startedAtMs);
+  return overlapMs > 0 && overlapMs >= longerMs / 2;
+}
+
+/** Checks whether a watch or another app already logged this workout. If the check fails, BuiltMode saves as usual. */
+async function wasLoggedByAnotherApp(
+  healthModule: BuiltModeHealthKitModule,
+  workout: AppleHealthWorkoutInput,
+): Promise<boolean> {
+  // Older app builds do not have getOtherAppWorkouts.
+  if (typeof healthModule.getOtherAppWorkouts !== "function") return false;
+  try {
+    const others = await healthModule.getOtherAppWorkouts(workout.startedAtMs, workout.completedAtMs);
+    return others.some((other) => isSameWorkout(workout, other));
+  } catch (error) {
+    console.warn("Unable to check for duplicate workouts:", error);
+    return false;
+  }
+}
+
+const getSkippedMessage = () => `Already in ${getHealthAppName()} from your watch or another app.`;
+
+const LATE_DUPLICATE_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * Watches often save after BuiltMode does: an Apple Watch workout is saved once it is stopped,
+ * and Garmin syncs later. This removes BuiltMode's copy when a matching workout has since appeared.
+ */
+export async function removeLateDuplicateWorkouts(uid: string): Promise<void> {
+  const recentlySaved = Object.entries(useAppleHealthExportStore.getState().jobs).filter(
+    ([, job]) =>
+      job.uid === uid &&
+      job.status === "saved" &&
+      Date.now() - job.workout.completedAtMs < LATE_DUPLICATE_WINDOW_MS,
+  );
+  if (!recentlySaved.length) return;
+  const healthModule = getHealthModule();
+  if (!healthModule?.isAvailable()) return;
+
+  for (const [key, job] of recentlySaved) {
+    if (!(await wasLoggedByAnotherApp(healthModule, job.workout))) continue;
+    // The account or preference may have changed while waiting.
+    if (
+      getAuth().currentUser?.uid !== uid ||
+      useAppleHealthPreferencesStore.getState().enabledByUid[uid] !== true
+    )
+      return;
+    try {
+      await healthModule.deleteWorkout(job.workout.syncIdentifier);
+      useAppleHealthExportStore.getState().update(key, { status: "skipped", message: getSkippedMessage() });
+    } catch (error) {
+      // The job stays "saved", so the next time the app opens tries again.
+      console.warn("Unable to remove duplicate workout:", error);
+    }
   }
 }
 
@@ -157,6 +231,7 @@ async function processPendingExports(uid: string): Promise<void> {
         continue;
       }
       const permission = await healthKit.getWorkoutAuthorizationStatus();
+      const alreadyLogged = await wasLoggedByAnotherApp(healthKit, job.workout);
       // Recheck after awaiting native work: the account or preference may have changed.
       if (
         getAuth().currentUser?.uid !== uid ||
@@ -178,6 +253,14 @@ async function processPendingExports(uid: string): Promise<void> {
         durationSeconds > (completedAtMs - startedAtMs) / 1000 + 1
       ) {
         update("failed", "The workout dates or duration could not be exported.");
+        continue;
+      }
+      if (alreadyLogged) {
+        // A save interrupted by the app closing may have already written BuiltMode's copy.
+        await healthKit
+          .deleteWorkout(job.workout.syncIdentifier)
+          .catch((error) => console.warn("Unable to remove duplicate workout:", error));
+        update("skipped", getSkippedMessage());
         continue;
       }
       await healthKit.saveWorkout(job.workout);
