@@ -56,7 +56,13 @@ const WorkoutHistoryDetails = () => {
   });
 
   // Calories are private to the person who did the workout.
-  const calories = useWorkoutCalories(data && data.uid === user?.uid ? data.uid : undefined, sessionId);
+  const isOwnWorkout = !!data && data.uid === user?.uid;
+  const completedAtMs = data?.completedAt?.toMillis?.();
+  const calories = useWorkoutCalories(
+    isOwnWorkout ? data.uid : undefined,
+    sessionId,
+    completedAtMs && data?.duration ? { startedAtMs: completedAtMs - data.duration * 1000, completedAtMs } : undefined,
+  );
 
   const feedItemId = useMemo(() => {
     if (!sessionId || !data) return null;
@@ -257,7 +263,7 @@ const WorkoutHistoryDetails = () => {
                 <View style={styles.separator} />
                 <View style={styles.moreInfoItem}>
                   <MaterialCommunityIcons name="fire" size={14} color={Colors.gray} />
-                  <ThemedText style={styles.workoutMoreInfoText}>{calories} cal</ThemedText>
+                  <ThemedText style={styles.workoutMoreInfoText}>~{calories.calories} active cal</ThemedText>
                 </View>
               </>
             ) : null}

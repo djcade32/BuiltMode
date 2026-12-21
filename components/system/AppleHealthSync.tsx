@@ -1,4 +1,8 @@
-import { processAppleHealthExports, retryPendingAppleHealthExports } from "@/services/apple-health-service";
+import {
+  processAppleHealthExports,
+  removeLateDuplicateWorkouts,
+  retryPendingAppleHealthExports,
+} from "@/services/apple-health-service";
 import { isHealthExportPlatform } from "@/services/health-platform";
 import { useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
@@ -17,7 +21,9 @@ export default function AppleHealthSync({ uid }: { uid: string }) {
   }, [uid]);
 
   useEffect(() => {
-    if (isHealthExportPlatform() && uid && active && optedIn) retryPendingAppleHealthExports(uid);
+    if (!isHealthExportPlatform() || !uid || !active || !optedIn) return;
+    retryPendingAppleHealthExports(uid);
+    void removeLateDuplicateWorkouts(uid);
   }, [uid, active, optedIn]);
 
   useEffect(() => {

@@ -17,13 +17,13 @@ import { Alert, AppState } from "react-native";
 const PROMPT_DELAY_MS = 2000;
 
 /**
- * Asks once for calorie access from accounts that connected their health app
- * before BuiltMode could read calories. New connections already ask for it.
+ * Asks once for read access from accounts that connected their health app before
+ * BuiltMode could read calories and workouts. New connections already ask for both.
  */
-export default function CalorieAccessPrompt({ uid }: { uid: string }) {
+export default function HealthAccessPrompt({ uid }: { uid: string }) {
   const pathname = usePathname();
   const needsPrompt = useAppleHealthPreferencesStore(
-    (state) => state.enabledByUid[uid] === true && state.calorieAccessAskedByUid[uid] !== true,
+    (state) => state.enabledByUid[uid] === true && state.readAccessAskedByUid[uid] !== true,
   );
   const draft = useWorkoutStore((state) => state.activeWorkoutDraft);
   const pendingLink = usePendingAppLinkStore((state) => state.pending);
@@ -46,7 +46,7 @@ export default function CalorieAccessPrompt({ uid }: { uid: string }) {
     let cancelled = false;
     const timer = setTimeout(async () => {
       const status = await getAppleHealthWorkoutAuthorizationStatus().catch(() => null);
-      // Without workout access the connection is off, and reconnecting will ask for calories too.
+      // Without workout access the connection is off, and reconnecting will ask for read access too.
       if (cancelled || status !== "authorized") return;
       shown.current = true;
       showPrompt(uid);
@@ -62,7 +62,7 @@ export default function CalorieAccessPrompt({ uid }: { uid: string }) {
 
 function showPrompt(uid: string) {
   const appName = getHealthAppName();
-  const markAsked = () => useAppleHealthPreferencesStore.getState().markCalorieAccessAsked(uid);
+  const markAsked = () => useAppleHealthPreferencesStore.getState().markReadAccessAsked(uid);
 
   const requestAccess = async () => {
     if (useAuthStore.getState().user?.uid !== uid) return;
@@ -78,8 +78,8 @@ function showPrompt(uid: string) {
   };
 
   Alert.alert(
-    "See calories on your workouts",
-    `If you wear a watch or tracker, BuiltMode can show the active calories recorded during your workouts. Allow access to active calories in ${appName}.`,
+    "Track with a watch too?",
+    `BuiltMode can skip saving a workout your watch already logged, so it isn’t counted twice, and show the active calories it recorded. Allow access to workouts and active calories in ${appName}.`,
     [
       { text: "Not now", style: "cancel", onPress: markAsked },
       { text: "Continue", onPress: requestAccess },

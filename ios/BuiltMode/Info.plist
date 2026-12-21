@@ -72,7 +72,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>BuiltMode reads the active calories recorded during workouts you complete and shows them to you. For example, if your Apple Watch records 320 calories during a strength workout, BuiltMode shows 320 calories on that workout.</string>
+	<string>BuiltMode reads the active calories recorded during workouts you complete and shows them to you. For example, if your Apple Watch records 320 calories during a strength workout, BuiltMode shows 320 calories on that workout. BuiltMode also reads workouts saved by other apps so it does not save the same workout twice.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.</string>
 	<key>NSLocalNetworkUsageDescription</key>
