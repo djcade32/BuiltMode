@@ -2,6 +2,7 @@ import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
 import RestTimerSheet from "@/components/workout/RestTimerSheet";
+import { reportError, trackEvent } from "@/lib/analytics";
 import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -326,6 +327,8 @@ const ActiveWorkout = () => {
       }
     } catch (error) {
       if (isRunning) start();
+      reportError(error, "completeWorkout");
+      trackEvent("workout_save_failed");
       Alert.alert(
         "Unable to complete workout",
         error instanceof Error ? error.message : "Your workout is still available. Please try again.",

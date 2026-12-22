@@ -12,3 +12,6 @@ node_modules/
 firestore-debug.log
 firebase-debug.log
 emulator-data/
+
+# Production numbers for the founder dashboard. Never commit.
+founder-dashboard.json

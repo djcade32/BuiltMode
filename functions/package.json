@@ -17,7 +17,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "backfill:public-profiles": "tsx src/scripts/backfill-public-profiles.ts",
-    "backfill:exercise-stats": "tsx src/scripts/backfill-exercise-stats.ts"
+    "backfill:exercise-stats": "tsx src/scripts/backfill-exercise-stats.ts",
+    "report:founder": "tsx src/scripts/founder-report.ts"
   },
   "engines": {
     "node": "22"

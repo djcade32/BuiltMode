@@ -39,7 +39,8 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.RECORD_AUDIO",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "com.google.android.gms.permission.AD_ID"
       ],
       "googleServicesFile": "./google-services.json",
       "package": "com.djcade32.BuiltMode",
@@ -148,7 +149,9 @@
             }
           }
         }
-      ]
+      ],
+      ["@react-native-firebase/analytics", { "ios": { "withoutAdIdSupport": true } }],
+      "@react-native-firebase/crashlytics"
     ],
     "experiments": {
       "typedRoutes": true,

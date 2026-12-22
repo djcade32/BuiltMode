@@ -17,6 +17,8 @@ export type UserDoc = {
   /** Calendar date like "1995-06-14". Private to the user, and missing if they skipped it. */
   birthday?: string;
   metrics?: Metrics | null;
+  /** The user whose invite link brought this person to BuiltMode. Missing if they came another way. */
+  invitedByUid?: string;
 
   // Time & eligibility
   homeTimezone: string;

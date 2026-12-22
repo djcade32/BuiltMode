@@ -48,7 +48,7 @@ export async function handleCreateUserProfile(
   uid: string,
   user: CreateUserProfileRequest,
 ): Promise<CreateUserProfileResponse> {
-  const { homeTimezone, username, displayName, avatarUrl, weeklyTargetDays, goal, metrics, birthday } = user;
+  const { homeTimezone, username, displayName, avatarUrl, weeklyTargetDays, goal, metrics, birthday, invitedByUid } = user;
 
   const usernameLower = username.trim().toLowerCase();
   const now = Timestamp.now();
@@ -79,6 +79,10 @@ export async function handleCreateUserProfile(
       throw new HttpsError("already-exists", "Username is already taken.");
     }
 
+    // Only keep a referral from a real user. A bad invite should never block signup.
+    const inviterExists =
+      invitedByUid !== undefined && invitedByUid !== uid && (await getUserByUid(tx, invitedByUid)).exists;
+
     const userDoc: UserDoc = {
       uid,
       username: username.trim(),
@@ -87,6 +91,7 @@ export async function handleCreateUserProfile(
       goal,
       // Firestore rejects undefined fields, so leave it out when skipped.
       ...(birthday && { birthday }),
+      ...(inviterExists && { invitedByUid }),
       metrics: metrics ?? null,
       avatarUrl: avatarUrl ?? "",
       homeTimezone,

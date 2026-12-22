@@ -96,6 +96,8 @@ export const createUserProfileRequestSchema = z.object({
   avatarUrl: avatarUrlSchema,
   homeTimezone: homeTimezoneSchema,
   weeklyTargetDays: weeklyTargetDaysSchema,
+  // The friend whose invite link brought this user to BuiltMode, if any.
+  invitedByUid: z.string().min(1).max(128).optional(),
 });
 
 export const createUserProfileResponseSchema = z.object({
