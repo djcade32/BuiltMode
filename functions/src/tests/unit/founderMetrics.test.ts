@@ -7,6 +7,7 @@ import {
   MetricsPledge,
   MetricsUser,
   MetricsWeek,
+  toDashboardRow,
 } from "../../services/founderMetrics.js";
 
 const TIMEZONE = "America/New_York";
@@ -434,5 +435,30 @@ describe("getLastFinishedWeekId", () => {
 
   it("returns the week before that just before the reset", () => {
     expect(getLastFinishedWeekId(new Date("2026-12-21T08:00:00Z"))).toBe("2026-12-07");
+  });
+});
+
+describe("toDashboardRow", () => {
+  const input = (): FounderMetricsInput => ({
+    ...emptyInput(),
+    users: [user("met"), user("missed")],
+    weeks: [metWeek("met", "2026-12-14", 3), week("missed", "2026-12-14")],
+  });
+
+  it("flattens rates into percent, count and total columns", () => {
+    const row = toDashboardRow(computeFounderMetrics(input(), "2026-12-14"));
+
+    expect(row.week).toBe("2026-12-14");
+    expect(row.totalUsers).toBe(2);
+    expect(row).toMatchObject({ metTargetPct: 50, metTargetCount: 1, metTargetTotal: 2 });
+    // Without a run time there is no recent activity, so those columns are empty.
+    expect(row).toMatchObject({ openedAppPct: null, openedAppCount: null, openedWithoutWorkout: null });
+  });
+
+  it("leaves usernames out", () => {
+    const row = toDashboardRow(computeFounderMetrics(input(), "2026-12-14"));
+
+    expect(JSON.stringify(row)).not.toContain('"met"');
+    expect(Object.values(row).every((value) => value === null || typeof value !== "object")).toBe(true);
   });
 });

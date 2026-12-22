@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { applicationDefault, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
@@ -9,6 +11,7 @@ import {
   loadFounderMetricsInput,
   Rate,
   saveFounderMetrics,
+  toDashboardRow,
 } from "../services/founderMetrics.js";
 import { addWeeks } from "../utils/time.js";
 
@@ -17,6 +20,8 @@ import { addWeeks } from "../utils/time.js";
  * then prints a summary. Safe to run again: each week's report is replaced.
  *
  * FIREBASE_PROJECT_ID=<project> npm run report:founder
+ *
+ * Add `-- --dashboard` to also write every week to founder-dashboard.json for the founder dashboard.
  */
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
@@ -64,6 +69,21 @@ const runFounderReport = async () => {
   }
 
   console.table(reports.map(toSummaryRow));
+
+  if (process.argv.includes("--dashboard")) {
+    const path = resolve("founder-dashboard.json");
+    const dashboard = {
+      rows: reports.map(toDashboardRow),
+      // Shown beside the numbers on the dashboard, so readers can see when and how they were made.
+      meta: [
+        { label: "Generated", value: now.toISOString() },
+        { label: "Made by", value: "functions/src/scripts/founder-report.ts (npm run report:founder -- --dashboard)" },
+        { label: "Project", value: projectId },
+      ],
+    };
+    writeFileSync(path, JSON.stringify(dashboard, null, 2));
+    console.log(`Wrote the founder dashboard file to ${path}`);
+  }
 
   const latest = reports[reports.length - 1];
   if (!latest) return;

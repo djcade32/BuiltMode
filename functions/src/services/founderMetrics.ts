@@ -173,6 +173,72 @@ const toRate = (count: number, total: number): Rate => ({
 
 const roundToOneDecimal = (value: number) => Math.round(value * 10) / 10;
 
+/** One week of the founder dashboard: flat columns of numbers, with no usernames. */
+export type DashboardRow = Record<string, string | number | null>;
+
+/** Turns a Rate into three columns, like metTargetPct, metTargetCount and metTargetTotal. */
+const rateColumns = (name: string, rate: Rate | undefined): DashboardRow => ({
+  [`${name}Pct`]: rate?.percent ?? null,
+  [`${name}Count`]: rate?.count ?? null,
+  [`${name}Total`]: rate?.total ?? null,
+});
+
+/** Flattens one week's report for the founder dashboard. Interview usernames are left out on purpose. */
+export function toDashboardRow(metrics: FounderMetrics): DashboardRow {
+  const { accountability, retention } = metrics;
+  return {
+    week: metrics.weekId,
+    totalUsers: metrics.growth.totalUsers,
+    newUsers: metrics.growth.newUsers,
+    ...rateColumns("metTarget", metrics.adherence.metTarget),
+    deloadUsers: metrics.adherence.deloadUsers,
+    ...rateColumns("streak3", metrics.streaks.onThreePlusWeekStreak),
+    averageStreakWeeks: metrics.streaks.averageStreakWeeks,
+    ...rateColumns("activeUsers", metrics.engagement.activeUsers),
+    workouts: metrics.engagement.workouts,
+    workoutsPerActiveUser: metrics.engagement.workoutsPerActiveUser,
+    ...rateColumns("firstWorkout", metrics.activation.completedFirstWorkout),
+    medianHoursToFirstWorkout: metrics.activation.medianHoursToFirstWorkout,
+    ...rateColumns("firstWeek3Days", metrics.firstOfficialWeek.logged3PlusDays),
+    ...rateColumns("firstWeekMetTarget", metrics.firstOfficialWeek.metTarget),
+    ...rateColumns("retentionWeek1", retention.week1),
+    ...rateColumns("retentionWeek2", retention.week2),
+    ...rateColumns("retentionWeek4", retention.week4),
+    ...rateColumns("retentionWeek8", retention.week8),
+    ...rateColumns("usersWithFriend", metrics.social.usersWithFriend),
+    friendships: metrics.social.friendships,
+    feedPosts: metrics.social.feedPosts,
+    respectsGiven: metrics.social.respectsGiven,
+    ...rateColumns("usersGivingRespect", metrics.social.usersGivingRespect),
+    ...rateColumns("withFriend", accountability.withFriend),
+    ...rateColumns("withoutFriend", accountability.withoutFriend),
+    ...rateColumns("inCrew", accountability.inCrew),
+    ...rateColumns("notInCrew", accountability.notInCrew),
+    ...rateColumns("withPledge", accountability.withPledge),
+    ...rateColumns("withoutPledge", accountability.withoutPledge),
+    ...rateColumns("invited", accountability.invited),
+    ...rateColumns("notInvited", accountability.notInvited),
+    ...rateColumns("usersInCrew", metrics.crews.usersInCrew),
+    crews: metrics.crews.crews,
+    activeCrews: metrics.crews.activeCrews,
+    crewWorkoutsFinished: metrics.crews.crewWorkoutsFinished,
+    nudgesSent: metrics.nudges.sent,
+    ...rateColumns("nudgesFollowed", metrics.nudges.followedByWorkoutWithin48Hours),
+    usersWithActivePledge: metrics.pledges.usersWithActivePledge,
+    ...rateColumns("pledgeWeeksKept", metrics.pledges.weeksKept),
+    returningUsers: metrics.habits.returningUsers,
+    loweredWeeklyTarget: metrics.habits.loweredWeeklyTarget,
+    startedSignup: metrics.onboarding.startedSignup,
+    ...rateColumns("finishedOnboarding", metrics.onboarding.finishedOnboarding),
+    neverFinishedOnboarding: metrics.onboarding.neverFinishedTotal,
+    ...rateColumns("invitedUsers", metrics.referrals.invitedUsers),
+    ...rateColumns("newUsersInvited", metrics.referrals.newUsersInvited),
+    // Only the newest week has these, since Firebase keeps just each account's latest activity.
+    ...rateColumns("openedApp", metrics.recentActivity?.openedApp),
+    openedWithoutWorkout: metrics.recentActivity?.openedWithoutWorkout ?? null,
+  };
+}
+
 const average = (values: number[]) =>
   values.length === 0 ? null : roundToOneDecimal(values.reduce((sum, value) => sum + value, 0) / values.length);
 
