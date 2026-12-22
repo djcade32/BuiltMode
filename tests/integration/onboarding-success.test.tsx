@@ -105,7 +105,7 @@ describe("ModeScore onboarding completion", () => {
     });
   });
 
-  test("successful onboarding completion sets user and routes to tabs", async () => {
+  test("successful onboarding completion sets user and routes to the invite screen", async () => {
     const createdUser = {
       uid: "user-123",
       username: "norman",
@@ -138,7 +138,7 @@ describe("ModeScore onboarding completion", () => {
     });
     expect(mockCheckForUserProfile).toHaveBeenCalledWith("user-123", "server");
 
-    expect(mockReplace).toHaveBeenCalledWith("/(protected)/(tabs)");
+    expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/inviteFriends");
     expect(mockSignout).not.toHaveBeenCalled();
   });
 });

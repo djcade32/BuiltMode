@@ -29,6 +29,7 @@ const OnboardingLayout = () => {
       <Stack.Screen name="appleHealth" />
       <Stack.Screen name="milestoneSharing" />
       <Stack.Screen name="modeScore" />
+      <Stack.Screen name="inviteFriends" />
     </Stack>
   );
 };
