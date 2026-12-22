@@ -123,6 +123,8 @@ export const activeWorkoutDraftSchema = z.object({
   status: z.enum(["active", "finishing"]),
   lastEditedAtMs: z.number().int().nonnegative(),
   crewWorkout: crewWorkoutLinkSchema.optional(),
+  finishedAtMs: z.number().int().nonnegative().optional(),
+  finishedDurationSec: z.number().int().nonnegative().optional(),
 });
 
 export const completeWorkoutRequestSchema = z.object({
@@ -133,6 +135,7 @@ export const completeWorkoutRequestSchema = z.object({
   name: z.string().trim().max(100).optional(),
   duration: z.number().int().nonnegative(),
   crewWorkout: crewWorkoutLinkSchema.optional(),
+  finishedAtMs: z.number().int().nonnegative().optional(),
 });
 
 export const completeWorkoutResponseSchema = z

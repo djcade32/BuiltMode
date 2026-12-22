@@ -402,6 +402,38 @@ describe("handleCompleteWorkout", () => {
     });
   });
 
+  describe("a save delayed after finishing", () => {
+    // New York is UTC-5 here, so 04:50Z is 11:50 PM the night before.
+    const saveAt = (savedAt: string, finishedAt: string) => {
+      jest.mocked(Timestamp.now).mockReturnValue(Timestamp.fromDate(new Date(savedAt)));
+      return handleCompleteWorkout(uid, { ...workout, finishedAtMs: Date.parse(finishedAt) });
+    };
+
+    test("counts for the day the workout ended when it saves after midnight", async () => {
+      const response = await saveAt("2026-11-25T05:10:00Z", "2026-11-25T04:50:00Z");
+      expect(response).toMatchObject({ workoutLocalDate: "2026-11-24", workoutLocalTime: "23:50", weekId: "2026-11-23" });
+
+      const saved = (await db.doc(`workouts/${workout.sessionId}`).get()).data() as Workout;
+      expect(saved.localDateKey).toBe("2026-11-24");
+      expect(saved.completedAt.toDate().toISOString()).toBe("2026-11-25T04:50:00.000Z");
+      expect(saved.createdAt.toDate().toISOString()).toBe("2026-11-25T05:10:00.000Z");
+      const days = await db.collection(`userWeekDays/${uid}_2026-11-23/days`).get();
+      expect(days.docs.map((day) => day.id)).toEqual(["2026-11-24"]);
+    });
+
+    test.each([
+      ["exactly 12 hours late keeps the finish time", "2026-11-25T16:00:00Z", "2026-11-25T04:00:00Z", "2026-11-24"],
+      ["over 12 hours late counts now", "2026-11-25T16:00:01Z", "2026-11-25T04:00:00Z", "2026-11-25"],
+      ["a finish time in the future counts now", "2026-11-25T04:50:00Z", "2026-11-25T05:10:00Z", "2026-11-24"],
+      ["Sunday night saved before the Monday 4 AM reset keeps Sunday", "2026-11-30T08:59:00Z", "2026-11-30T03:00:00Z", "2026-11-29"],
+      ["Sunday night saved after the Monday 4 AM reset counts now", "2026-11-30T09:01:00Z", "2026-11-30T03:00:00Z", "2026-11-30"],
+    ])("%s", async (_, savedAt, finishedAt, localDate) => {
+      const response = await saveAt(savedAt, finishedAt);
+      expect(response.workoutLocalDate).toBe(localDate);
+      expect(response.weekId).toBe(savedAt === "2026-11-30T09:01:00Z" ? "2026-11-30" : "2026-11-23");
+    });
+  });
+
   test("another user cannot complete or overwrite an existing session", async () => {
     await handleCompleteWorkout(uid, workout);
     const otherUid = "other-user-456";

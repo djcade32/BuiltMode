@@ -75,6 +75,10 @@ export type ActiveWorkoutDraft = {
   status: "active" | "finishing";
   lastEditedAtMs: number;
   crewWorkout?: CrewWorkoutLink;
+  /** When the user tapped Complete Workout. Kept while the save is retried, so the workout keeps its real finish. */
+  finishedAtMs?: number;
+  /** The workout's length at `finishedAtMs`. */
+  finishedDurationSec?: number;
 };
 
 export type CompleteWorkoutRequest = {
@@ -85,6 +89,8 @@ export type CompleteWorkoutRequest = {
   name?: string;
   duration: number; // seconds
   crewWorkout?: CrewWorkoutLink;
+  /** When the workout ended on the phone. The server uses it only for recent finishes in the current week. */
+  finishedAtMs?: number;
 };
 
 /** The parts of a completed workout anyone with its link can load. Never includes notes. */

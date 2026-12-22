@@ -1,3 +1,4 @@
+import { isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
 import { addExercisesToSuperset, createSuperset, separateSuperset, removeExerciseWithSuperset, addSupersetRound, removeLastSupersetRound } from "@/packages/shared/src/utils/supersets";
@@ -104,6 +105,8 @@ export interface WorkoutState {
   ) => void;
   setCurrentExerciseIndex: (value: number) => void;
   logWorkout: (duration: number) => Promise<CompleteWorkoutResponse | undefined>;
+  /** Unlocks a finished workout that hasn't saved yet, so the user can keep training. */
+  reopenFinishedWorkout: () => void;
   clearWorkout: () => void;
   saveWorkoutAsTemplate: (template: any, overwriteTemplateId?: string) => Promise<SaveAsTemplateResponse | undefined>;
   setIsWorkoutComplete: (value: boolean) => void;
@@ -527,13 +530,18 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
 
         const { sessionId, name, notes, exercises, workoutType, crewWorkout } = activeWorkoutDraft;
-        const completedAtMs = Date.now();
+        // Lock in the finish on the first try, so retrying later never changes the day or duration.
+        const finishedAtMs = activeWorkoutDraft.finishedAtMs ?? Date.now();
+        const finishedDurationSec = activeWorkoutDraft.finishedDurationSec ?? duration;
+        set({ activeWorkoutDraft: { ...activeWorkoutDraft, finishedAtMs, finishedDurationSec } });
+        const isStillOpen = () => get().activeWorkoutDraft?.sessionId === sessionId;
 
         try {
           const request: CompleteWorkoutRequest = {
             sessionId,
             name: name ?? "",
-            duration,
+            duration: finishedDurationSec,
+            finishedAtMs,
             exercises: exercises.map(normalizeExerciseUnits),
             notes: notes ?? "",
             workoutType,
@@ -542,11 +550,13 @@ export const useWorkoutStore = create<WorkoutState>()(
           };
 
           const response = await createCompleteWorkout(request);
+          // The user may have exited the workout while it was saving.
+          if (!isStillOpen()) return;
 
           if (response) {
             // Apple Health is secondary: even local queue failures cannot undo completion.
             try {
-              queueCompletedWorkoutForAppleHealth(activeWorkoutDraft, duration, completedAtMs);
+              queueCompletedWorkoutForAppleHealth(activeWorkoutDraft, finishedDurationSec, finishedAtMs);
             } catch (error) {
               console.warn("Unable to queue Apple Health export:", error);
             }
@@ -556,15 +566,17 @@ export const useWorkoutStore = create<WorkoutState>()(
                 ...activeWorkoutDraft,
                 status: "finishing",
               },
-              duration,
+              duration: finishedDurationSec,
               completeWorkoutResponse: response,
             });
 
             return response;
           }
 
-          return;
+          throw new Error("Your workout could not be saved. Please try again.");
         } catch (error) {
+          // Retrying won't help, so unlock the workout for the user to fix or finish again.
+          if (isStillOpen() && !isRetryableSaveError(error)) get().reopenFinishedWorkout();
           throw error;
         } finally {
           set({
@@ -591,6 +603,13 @@ export const useWorkoutStore = create<WorkoutState>()(
         } catch (error) {
           throw error;
         }
+      },
+
+      reopenFinishedWorkout: () => {
+        const draft = get().activeWorkoutDraft;
+        if (!draft) return;
+        const { finishedAtMs: _finishedAtMs, finishedDurationSec: _finishedDurationSec, ...reopened } = draft;
+        set({ activeWorkoutDraft: reopened });
       },
 
       clearWorkout: () => {

@@ -26,6 +26,8 @@ import { createCompleteWorkout } from "@/services/workout-service";
 
 jest.mock("@/services/notification-service", () => ({ cancelDurationTimerNotification: jest.fn().mockResolvedValue(undefined) }));
 
+const connectionError = () => Object.assign(new Error("internal"), { code: "functions/internal" });
+
 describe("superset progression", () => {
   const draft = () => ({ ...makeActiveWorkoutDraft(), exercises: ["a", "b", "c"].map((id, index) => ({
     ...makeExercises()[0], id, supersetId: index < 2 ? "pair" : undefined,
@@ -182,6 +184,7 @@ describe("workout-store", () => {
       sessionId: "session-1",
       name: "Upper Body",
       duration: 420,
+      finishedAtMs: expect.any(Number),
       exercises: expect.any(Array),
       notes: "Felt strong",
       workoutType: "strength",
@@ -232,6 +235,44 @@ describe("workout-store", () => {
     await expect(useWorkoutStore.getState().logWorkout(10)).rejects.toThrow("Network failure");
     expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
     expect(useWorkoutStore.getState().isLoggingWorkout).toBe(false);
+  });
+  it("keeps the first finish time and duration when a lost connection is retried", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    useWorkoutStore.setState({ activeWorkoutDraft: makeActiveWorkoutDraft() as any });
+    jest.mocked(createCompleteWorkout).mockRejectedValueOnce(connectionError());
+    await expect(useWorkoutStore.getState().logWorkout(420)).rejects.toThrow("internal");
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toMatchObject({
+      status: "active", finishedAtMs: 1_000_000, finishedDurationSec: 420,
+    });
+
+    clock.mockReturnValue(9_000_000);
+    jest.mocked(createCompleteWorkout).mockResolvedValueOnce(makeCompleteWorkoutResponse() as any);
+    await useWorkoutStore.getState().logWorkout(9999);
+    clock.mockRestore();
+
+    expect(createCompleteWorkout).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 420, finishedAtMs: 1_000_000 }));
+    expect(queueCompletedWorkoutForAppleHealth).toHaveBeenLastCalledWith(expect.anything(), 420, 1_000_000);
+    expect(useWorkoutStore.getState().duration).toBe(420);
+  });
+  it("uses a new finish time after the user keeps training", async () => {
+    const draft = makeActiveWorkoutDraft();
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, finishedAtMs: 5, finishedDurationSec: 420 } as any });
+    useWorkoutStore.getState().reopenFinishedWorkout();
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toEqual(draft);
+    jest.mocked(createCompleteWorkout).mockResolvedValueOnce(makeCompleteWorkoutResponse() as any);
+    await useWorkoutStore.getState().logWorkout(600);
+    const request = jest.mocked(createCompleteWorkout).mock.lastCall![0];
+    expect(request.duration).toBe(600);
+    expect(request.finishedAtMs).toBeGreaterThan(5);
+  });
+  it("does not bring back a workout the user exited while it was saving", async () => {
+    useWorkoutStore.setState({ activeWorkoutDraft: makeActiveWorkoutDraft() as any });
+    jest.mocked(createCompleteWorkout).mockImplementationOnce(async () => {
+      useWorkoutStore.getState().clearWorkout();
+      return makeCompleteWorkoutResponse() as any;
+    });
+    expect(await useWorkoutStore.getState().logWorkout(60)).toBeUndefined();
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toBeNull();
   });
   it("does not leave logging enabled when no draft exists", async () => {
     await expect(useWorkoutStore.getState().logWorkout(10)).rejects.toThrow("no active workout");

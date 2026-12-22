@@ -7,7 +7,7 @@ import { useUserStore } from "@/stores/user-store";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { v4 as uuidv4 } from "uuid";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 import {
@@ -352,6 +352,75 @@ describe("activeWorkout", () => {
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockEndActivity).not.toHaveBeenCalled();
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
+  });
+
+  describe("when the connection drops while saving", () => {
+    const connectionError = () => Object.assign(new Error("internal"), { code: "functions/internal" });
+    const finishedDraft = () => ({ ...makeActiveWorkoutDraft(), finishedAtMs: 5, finishedDurationSec: 420 }) as any;
+    const waitingMessage = "Couldn’t save your workout yet";
+    let logWorkout: jest.Mock;
+    let appStateListeners: ((state: any) => void)[];
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      appStateListeners = [];
+      jest.mocked(AppState.addEventListener).mockImplementation((_, listener) => {
+        appStateListeners.push(listener as any);
+        return { remove: jest.fn() } as any;
+      });
+      // Like the real store: the finish is locked before the request is sent.
+      logWorkout = jest.fn(async () => {
+        useWorkoutStore.setState({ activeWorkoutDraft: finishedDraft() });
+        throw connectionError();
+      });
+      useWorkoutStore.setState({ isWorkoutComplete: true, logWorkout });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const failFirstSave = async () => {
+      const view = render(<ActiveWorkout />);
+      await act(async () => { fireEvent.press(view.getByText("COMPLETE WORKOUT")); });
+      return view;
+    };
+
+    it("explains the problem without a raw error, then retries on its own", async () => {
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+      alert.mockClear();
+      const view = await failFirstSave();
+      expect(view.getByText(waitingMessage)).toBeTruthy();
+      expect(view.queryByText("internal")).toBeNull();
+
+      await act(async () => { jest.advanceTimersByTime(20_000); });
+      expect(logWorkout).toHaveBeenCalledTimes(2);
+      expect(alert).not.toHaveBeenCalled();
+
+      logWorkout.mockResolvedValue(makeCompleteWorkoutResponse());
+      await act(async () => { jest.advanceTimersByTime(20_000); });
+      expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
+    });
+
+    it("retries when the app comes back to the foreground", async () => {
+      await failFirstSave();
+      await act(async () => { appStateListeners.forEach((listener) => listener("active")); });
+      expect(logWorkout).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries right away when the app reopens with an unsaved finished workout", async () => {
+      useWorkoutStore.setState({ activeWorkoutDraft: finishedDraft() });
+      const view = render(<ActiveWorkout />);
+      await act(async () => {});
+      expect(logWorkout).toHaveBeenCalledTimes(1);
+      expect(view.getByText(/07:00/)).toBeTruthy();
+    });
+
+    it("unlocks the workout and stops retrying when the user keeps training", async () => {
+      const view = await failFirstSave();
+      fireEvent.press(view.getByText("Keep Training"));
+      expect(view.queryByText(waitingMessage)).toBeNull();
+      expect(useWorkoutStore.getState().activeWorkoutDraft?.finishedAtMs).toBeUndefined();
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(logWorkout).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
