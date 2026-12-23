@@ -15,7 +15,7 @@ const metricLabels = {
   reps_only: "Reps Only",
   duration: "Duration",
   distance: "Distance",
-  completion: "Just Complete It",
+  completion: "Completion Only",
 };
 
 export default function CreatedExercises() {

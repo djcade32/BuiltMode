@@ -110,7 +110,7 @@ test("a completion-only activity shows its sessions without promising PRs", () =
   mockHistory.mockReturnValue({ data: [] });
   render(<ExerciseDetails />);
 
-  expect(screen.getByText("Just Complete It")).toBeTruthy();
+  expect(screen.getByText("Completion Only")).toBeTruthy();
   expect(screen.getByText("Sessions")).toBeTruthy();
   expect(screen.getByText("PAST PERFORMANCES")).toBeTruthy();
   expect(screen.queryByText("No records yet")).toBeNull();

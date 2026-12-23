@@ -42,7 +42,7 @@ export const METRIC_TYPE_LABELS: Record<ExerciseMetricType, string> = {
   distance: "Distance",
   calories: "Calories",
   time: "Time",
-  completion: "Just Complete It",
+  completion: "Completion Only",
   other: "Other",
 };
 

@@ -17,14 +17,14 @@ import Input from "../ui/Input";
 import ThemedButton from "../ui/ThemedButton";
 
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
-const COMPLETION_OPTION = "Just Complete It: classes, yoga, sports";
+const COMPLETION_OPTION = "Completion Only";
 const METRICS = ["Weight + Reps", "Weight + Distance", "Reps Only", "Duration", "Distance", COMPLETION_OPTION];
 
 const METRIC_LABELS: Partial<Record<ExerciseMetricType, string>> = {
   weight_reps: "Weight + Reps",
   weight_distance: "Weight + Distance",
   reps_only: "Reps Only",
-  completion: "Just Complete It",
+  completion: "Completion Only",
 };
 
 type ExerciseOption = {

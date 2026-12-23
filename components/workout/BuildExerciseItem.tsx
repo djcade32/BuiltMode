@@ -306,7 +306,7 @@ const BuildExerciseItem = ({
 
             {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
             <ThemedText style={styles.metricLabel}>
-              {isCompletionOnly ? "JUST COMPLETE IT" : metricType.replace("_", " ").toUpperCase()}
+              {isCompletionOnly ? "COMPLETION ONLY" : metricType.replace("_", " ").toUpperCase()}
             </ThemedText>
           </View>
 

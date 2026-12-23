@@ -10,7 +10,7 @@ type Props = {
   containerStyle?: StyleProp<ViewStyle>;
 };
 
-/** The single entry of a "Just Complete It" activity, such as a class. It has nothing to fill in. */
+/** The single entry of a "Completion Only" activity, such as a class. It has nothing to fill in. */
 const CompletionSetItem = ({ isCompleted = false, hint, containerStyle }: Props) => (
   <View style={[styles.container, containerStyle]}>
     <MaterialIcons

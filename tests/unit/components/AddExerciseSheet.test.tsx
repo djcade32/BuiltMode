@@ -257,7 +257,7 @@ test("creates a completion-only activity with a single entry", async () => {
   render(sheet());
   fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "HIIT Class");
   fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
-  fireEvent.press(screen.getByText("Just Complete It: classes, yoga, sports"));
+  fireEvent.press(screen.getByText("Completion Only"));
   fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
   await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
   expect(onAdd.mock.calls[0][0]).toEqual([

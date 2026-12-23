@@ -455,7 +455,7 @@ describe("BuildWorkout", () => {
       exercises: [makeExercise({ name: "Yoga", metricType: "completion", sets: [{ id: "1" }] })],
     }));
     const view = render(<BuildWorkout />);
-    expect(view.getByText("JUST COMPLETE IT")).toBeTruthy();
+    expect(view.getByText("COMPLETION ONLY")).toBeTruthy();
     expect(view.getByText("No sets or reps. Just finish it.")).toBeTruthy();
     for (const label of ["ADD SET", "Rest Timer", "Change Metric", "Create Superset"]) {
       expect(view.queryByText(label)).toBeNull();
