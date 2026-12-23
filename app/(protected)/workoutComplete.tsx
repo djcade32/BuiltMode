@@ -525,7 +525,11 @@ const WorkoutComplete = () => {
                   </View>
                   <View style={{ flex: 1 }}>
                     <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
-                    <ThemedText style={styles.exerciseSet}>{`${exercise.sets.length} ${group.kind === "superset" ? "set" : getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}</ThemedText>
+                    <ThemedText style={styles.exerciseSet}>
+                      {exercise.metricType === "completion"
+                        ? "Completed"
+                        : `${exercise.sets.length} ${group.kind === "superset" ? "set" : getExerciseMetricText(exercise.metricType)}${exercise.sets.length > 1 ? "s" : ""}`}
+                    </ThemedText>
                   </View>
                 </View>
               ));

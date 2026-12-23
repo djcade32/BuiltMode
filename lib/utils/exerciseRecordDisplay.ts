@@ -42,6 +42,7 @@ export const METRIC_TYPE_LABELS: Record<ExerciseMetricType, string> = {
   distance: "Distance",
   calories: "Calories",
   time: "Time",
+  completion: "Just Complete It",
   other: "Other",
 };
 
@@ -143,6 +144,7 @@ export function summarizeSession(
 ): SessionSummaryPart[] {
   if (!exercises.length) return [];
   const { metricType, units, distanceUnit } = exercises[0];
+  if (metricType === "completion") return [{ value: "Completed", label: "" }];
   const sets = exercises
     .filter((exercise) => exercise.metricType === metricType)
     .flatMap((exercise) => exercise.sets)

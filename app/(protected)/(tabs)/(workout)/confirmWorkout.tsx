@@ -42,9 +42,11 @@ const ExerciseListRow = ({ exercise, index, label }: { exercise: Exercise; index
         <ThemedText style={styles.listNumberText}>{label ?? index}</ThemedText>
       </View>
       <ThemedText style={styles.listExerciseName}>{exercise.name}</ThemedText>
-      <ThemedText
-        style={styles.listSetText}
-      >{`${setValue} ${label ? "set" : setText(exercise.metricType)}${setValue > 1 ? "s" : ""}`}</ThemedText>
+      <ThemedText style={styles.listSetText}>
+        {exercise.metricType === "completion"
+          ? "Activity"
+          : `${setValue} ${label ? "set" : setText(exercise.metricType)}${setValue > 1 ? "s" : ""}`}
+      </ThemedText>
     </View>
   );
 };

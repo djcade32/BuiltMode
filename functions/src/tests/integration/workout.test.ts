@@ -402,6 +402,16 @@ describe("handleCompleteWorkout", () => {
     });
   });
 
+  test("a completion-only activity earns the day and sets no records", async () => {
+    const response = await handleCompleteWorkout(uid, { ...workout,
+      exercises: [{ id: "yoga", exerciseId: "custom:yoga", name: "Yoga", metricType: "completion", units: null, sets: [{ id: "1" }] }] });
+    expect(response.newRecords ?? []).toEqual([]);
+    const saved = (await db.doc(`workouts/${workout.sessionId}`).get()).data() as Workout;
+    expect(saved.exercises[0]).toMatchObject({ name: "Yoga", metricType: "completion" });
+    const days = await db.collection(`userWeekDays/${uid}_${response.weekId}/days`).get();
+    expect(days.size).toBe(1);
+  });
+
   describe("a save delayed after finishing", () => {
     // New York is UTC-5 here, so 04:50Z is 11:50 PM the night before.
     const saveAt = (savedAt: string, finishedAt: string) => {

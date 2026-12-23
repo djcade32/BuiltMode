@@ -224,3 +224,8 @@ test("volume points total weight × reps per workout, oldest first, in the lates
   expect(points.map(({ sessionId, value }) => [sessionId, value])).toEqual([["s2", 907], ["s3", 500]]);
   expect(points[0].date).toEqual(new Date(2026, 11, 3));
 });
+
+test("a completion-only session is summarized as completed", () => {
+  expect(summarizeSession([{ metricType: "completion", units: null, sets: [{ id: "1" }] }]))
+    .toEqual([{ value: "Completed", label: "" }]);
+});

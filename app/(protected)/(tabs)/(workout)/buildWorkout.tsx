@@ -548,10 +548,10 @@ const BuildWorkout = () => {
       <BuildExerciseItem
         key={exercise.id}
         exercise={exercise}
-        onConfigureRest={!exercise.supersetId ? () => setRestExerciseId(exercise.id) : undefined}
+        onConfigureRest={!exercise.supersetId && exercise.metricType !== "completion" ? () => setRestExerciseId(exercise.id) : undefined}
         supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
         isTourTarget={exercise.id === firstExerciseId}
-        onCreateSuperset={handleOpenSuperset}
+        onCreateSuperset={exercise.metricType !== "completion" ? handleOpenSuperset : undefined}
         onDeleteExercise={handleDelete}
         onAddSet={handleAddSet}
         onDeleteSet={handleDeleteSet}
@@ -758,7 +758,7 @@ const BuildWorkout = () => {
               <CreateSupersetSheet
                 key={supersetSource.id}
                 members={supersetMembers}
-                exercises={exercises}
+                exercises={exercises.filter((exercise) => exercise.metricType !== "completion")}
                 onClose={() => setSupersetSourceId(null)}
                 onConfirm={handleConfirmSuperset}
               />

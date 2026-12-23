@@ -450,6 +450,18 @@ describe("BuildWorkout", () => {
     });
   });
 
+  it("offers no sets, rest, metric or superset options for a completion-only activity", () => {
+    useWorkoutStore.getState().setInitialWorkout(makeInitialWorkout({
+      exercises: [makeExercise({ name: "Yoga", metricType: "completion", sets: [{ id: "1" }] })],
+    }));
+    const view = render(<BuildWorkout />);
+    expect(view.getByText("JUST COMPLETE IT")).toBeTruthy();
+    expect(view.getByText("No sets or reps. Just finish it.")).toBeTruthy();
+    for (const label of ["ADD SET", "Rest Timer", "Change Metric", "Create Superset"]) {
+      expect(view.queryByText(label)).toBeNull();
+    }
+  });
+
   it("toast view action navigates to view templates", async () => {
     const { getByText } = render(<BuildWorkout />);
 

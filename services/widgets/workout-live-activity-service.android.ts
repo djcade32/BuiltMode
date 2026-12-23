@@ -73,9 +73,10 @@ export function reconcileWorkoutNotification(force = false): Promise<void> {
     const snapshot = timerSnapshot?.workoutId === workout.sessionId ? timerSnapshot : null;
     const paused = snapshot?.isPaused ?? false;
     const canComplete = !state.isWorkoutComplete && !state.isLoggingWorkout && !!set;
+    const isCompletionOnly = exercise?.metricType === "completion";
     const text = state.isWorkoutComplete
       ? "All sets complete · Open BuiltMode to review and save"
-      : `${exercise?.name ?? "Ready to train"}${set ? ` · Set ${setIndex + 1} of ${exercise.sets.length}` : ""}`;
+      : `${exercise?.name ?? "Ready to train"}${set && !isCompletionOnly ? ` · Set ${setIndex + 1} of ${exercise.sets.length}` : ""}`;
     const payload = {
       workoutId: workout.sessionId,
       uid,
@@ -85,10 +86,10 @@ export function reconcileWorkoutNotification(force = false): Promise<void> {
       isPaused: paused,
       exerciseId: canComplete ? exercise.id : null,
       setId: canComplete ? set.id : null,
-      actionLabel: set && setIndex + 1 >= exercise.sets.length ? "Finish Exercise" : "Complete Set",
+      actionLabel: isCompletionOnly ? "Finish Activity" : set && setIndex + 1 >= exercise.sets.length ? "Finish Exercise" : "Complete Set",
     };
     const target = set ? formatSetTarget(set, exercise.units) : null;
-    const nextText = set
+    const nextText = set && !isCompletionOnly
       ? `Next: Set ${setIndex + 1} of ${exercise.sets.length}${target ? ` · ${target}` : ""}`
       : text;
     const payloadWithTimer = { ...payload, timer: getTimerView(workout, nextText) };

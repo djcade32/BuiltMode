@@ -77,6 +77,11 @@ export type WorkoutLiveActivityProps = {
   canCompleteCurrentSet: boolean;
 
   /**
+   * True for an activity with no sets or values, such as a class.
+   */
+  isCompletionOnly: boolean;
+
+  /**
    * Current set position within the active exercise.
    *
    * This should be one-based for display purposes.
@@ -169,6 +174,8 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
 
   if (props.isWorkoutComplete) {
     metricLabel = "WORKOUT COMPLETE";
+  } else if (props.isCompletionOnly) {
+    metricLabel = "IN PROGRESS";
   } else if (props.weight != null && props.reps != null) {
     const unit = props.units ? props.units.toLocaleUpperCase() : "LB";
     metricLabel = `${formatNumber(props.weight)} ${unit} × ${formatNumber(props.reps)}`;
@@ -203,15 +210,19 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
 
   const setTrackerLabel = props.isWorkoutComplete
     ? "ALL SETS COMPLETE"
+    : props.isCompletionOnly
+      ? ""
     : props.totalSets > 0
       ? `SET ${displayedSetNumber} OF ${props.totalSets}`
       : "NO ACTIVE SET";
 
-  const metricHeaderLabel = props.isWorkoutComplete ? "STATUS" : "CURRENT SET";
+  const metricHeaderLabel = props.isWorkoutComplete || props.isCompletionOnly ? "STATUS" : "CURRENT SET";
 
   const completesExercise = props.totalSets > 0 && displayedSetNumber >= props.totalSets;
 
-  const completionButtonLabel = completesExercise ? "FINISH EXERCISE" : "COMPLETE SET";
+  const completionButtonLabel = props.isCompletionOnly
+    ? "FINISH ACTIVITY"
+    : completesExercise ? "FINISH EXERCISE" : "COMPLETE SET";
 
   const completionTarget =
     !props.isWorkoutComplete && props.canCompleteCurrentSet && props.currentExerciseId && props.currentSetId
@@ -322,7 +333,9 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   const nextSetLabel =
     props.isWorkoutComplete || !props.canCompleteCurrentSet
       ? exerciseTrackerLabel
-      : `NEXT · SET ${displayedSetNumber} OF ${props.totalSets} · ${metricLabel}`;
+      : props.isCompletionOnly
+        ? exerciseTrackerLabel
+        : `NEXT · SET ${displayedSetNumber} OF ${props.totalSets} · ${metricLabel}`;
 
   // Handled by workout-live-activity-service. Format: action|workoutId|timerId[|seconds].
   const adjustTimerAction = "builtmode.adjust-timer";

@@ -18,6 +18,7 @@ import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
 import ThemedButton from "../ui/ThemedButton";
 import ChangeExerciseUnitSheet from "./ChangeExerciseUnitSheet";
 import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
+import CompletionSetItem from "./exerciseSetItems/CompletionSetItem";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
@@ -162,6 +163,14 @@ const ExerciseSetItem = ({
           usedForBuilding={false}
         />
       );
+    } else if (type === "completion") {
+      return (
+        <CompletionSetItem
+          isCompleted={isCompleted}
+          hint="Tap Finish Activity when you’re done."
+          containerStyle={{ padding: 0, backgroundColor: "transparent" }}
+        />
+      );
     }
   };
 
@@ -228,7 +237,8 @@ const CurrentWorkoutCard = ({
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
   const allowedMetricTypes = getAllowedMetricTypes(exercise);
-  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
+  const isCompletionOnly = metricType === "completion";
+  const canChangeMetric = !isCompletionOnly && allowedMetricTypes.some((type) => type !== metricType);
 
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
@@ -482,10 +492,12 @@ const CurrentWorkoutCard = ({
 
           <ThemedText style={styles.currentText}>CURRENT</ThemedText>
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-            <ThemedText style={styles.setTrackerText}>
-              {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
-              {sets.length}
-            </ThemedText>
+            {!isCompletionOnly && (
+              <ThemedText style={styles.setTrackerText}>
+                {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
+                {sets.length}
+              </ThemedText>
+            )}
 
             <DropdownMenu
               renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
@@ -547,19 +559,23 @@ const CurrentWorkoutCard = ({
       </View>
 
       <View style={styles.footerContainer}>
-        <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
-          <Entypo name="plus" size={14} color={Colors.icon} />
-          <ThemedText style={styles.addSetButtonText}>
-            {exercise.supersetId ? "ADD ROUND" : getSetCallToActionText()}
-          </ThemedText>
-        </TouchableOpacity>
+        {!isCompletionOnly && (
+          <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
+            <Entypo name="plus" size={14} color={Colors.icon} />
+            <ThemedText style={styles.addSetButtonText}>
+              {exercise.supersetId ? "ADD ROUND" : getSetCallToActionText()}
+            </ThemedText>
+          </TouchableOpacity>
+        )}
         {currentSet && (
           <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
             <ThemedButton
               title={
-                activeSetIndex >= sets.length - 1
-                  ? "FINISH EXERCISE"
-                  : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
+                isCompletionOnly
+                  ? "FINISH ACTIVITY"
+                  : activeSetIndex >= sets.length - 1
+                    ? "FINISH EXERCISE"
+                    : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
               }
               onPress={handleCompleteSet}
             />

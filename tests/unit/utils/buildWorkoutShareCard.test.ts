@@ -119,3 +119,14 @@ describe("weekly target", () => {
     expect(buildWorkoutShareCard({ exercises: [], week: { kind: "practice" } }).target).toBeUndefined();
   });
 });
+
+test("a class on its own is shown without a set count, and never adds to other exercises' sets", () => {
+  const yoga = exercise({ id: "yoga", name: "Yoga", metricType: "completion", units: null, sets: [{ id: "y1" }] });
+  const alone = buildWorkoutShareCard({ exercises: [yoga] });
+  expect(alone.rows.map((row) => row.name)).toEqual(["Yoga"]);
+  expect(alone.stats).toEqual([{ label: "Exercises", value: "1" }]);
+
+  const mixed = buildWorkoutShareCard({ exercises: [exercise({ sets: sets(3) }), yoga] });
+  expect(mixed.rows).toHaveLength(2);
+  expect(mixed.stats).toContainEqual({ label: "Sets", value: "3" });
+});

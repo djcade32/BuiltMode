@@ -19,6 +19,7 @@ function getSetTarget(exercise: Exercise, set: ExerciseSet): string | null {
 
 /** "5 × 20 reps" when every set is the same, otherwise just "5 sets". */
 export function getExerciseTarget(exercise: Exercise): string {
+  if (exercise.metricType === "completion") return "Just complete it";
   const count = exercise.sets.length;
   const targets = new Set(exercise.sets.map((set) => getSetTarget(exercise, set)));
   const [target] = targets;

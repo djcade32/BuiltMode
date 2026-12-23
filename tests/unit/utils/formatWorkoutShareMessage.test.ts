@@ -89,3 +89,7 @@ test("formats weight + distance with both of its units", () => {
     sets: [{ id: "1", weight: 100, distanceMiles: 20 }, { id: "2", weight: 100, distanceMiles: 20 }] });
   expect(format([sledPush])).toContain("Sled Push\nSet 1: 100 kg x 20 m\nSet 2: 100 kg x 20 m");
 });
+test("a completion-only activity says it was completed instead of listing sets", () => {
+  expect(format([exercise({ name: "Yoga", metricType: "completion", units: null, sets: [{ id: "1" }] })]))
+    .toContain("\nYoga\nCompleted\n");
+});

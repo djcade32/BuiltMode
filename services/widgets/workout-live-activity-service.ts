@@ -109,6 +109,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
       currentExerciseId: null,
       currentSetId: null,
       canCompleteCurrentSet: false,
+      isCompletionOnly: false,
       logoUri,
     };
   }
@@ -135,6 +136,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     currentExerciseId: currentExercise?.id ?? null,
     currentSetId: currentSet?.id ?? null,
     canCompleteCurrentSet: Boolean(currentExercise && currentSet),
+    isCompletionOnly: currentExercise?.metricType === "completion",
     ...timerProps,
     logoUri,
   };

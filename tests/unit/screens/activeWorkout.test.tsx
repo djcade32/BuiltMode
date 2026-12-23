@@ -354,6 +354,27 @@ describe("activeWorkout", () => {
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
   });
 
+  it("finishes a completion-only activity in one tap, with no sets, rest or superset options", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = [
+      { ...draft.exercises[0], name: "Yoga", metricType: "completion", sets: [{ id: "yoga-1" }] },
+      draft.exercises[1],
+    ];
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
+    const view = render(<ActiveWorkout />);
+    expect(view.getByText("In progress")).toBeTruthy();
+    expect(view.queryByText(/^ADD (SET|ROUND)$/)).toBeNull();
+    expect(view.queryByText("Rest Timer")).toBeNull();
+    expect(view.queryByText("Change Metric")).toBeNull();
+    // Only the other exercise can start a superset, and Yoga can't be picked as its partner.
+    fireEvent.press(view.getByText("Create Superset"));
+    expect(view.queryByRole("checkbox", { name: "Add Yoga to superset" })).toBeNull();
+
+    fireEvent.press(view.getByText("FINISH ACTIVITY"));
+    expect(useWorkoutStore.getState().workoutProgress?.["exercise-1"].completed).toBe(true);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+  });
+
   describe("when the connection drops while saving", () => {
     const connectionError = () => Object.assign(new Error("internal"), { code: "functions/internal" });
     const finishedDraft = () => ({ ...makeActiveWorkoutDraft(), finishedAtMs: 5, finishedDurationSec: 420 }) as any;

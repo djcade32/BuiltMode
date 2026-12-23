@@ -384,7 +384,7 @@ const ActiveWorkout = () => {
     !exercise.sets.some((set) => set.completed) &&
     durationSetTimer?.exerciseId !== exercise.id;
   const eligibleExercises = activeWorkoutDraft.exercises.filter(
-    (exercise) => !exercise.supersetId && isUnstarted(exercise),
+    (exercise) => !exercise.supersetId && exercise.metricType !== "completion" && isUnstarted(exercise),
   );
   // One exercise when creating a superset, or all of its members when adding to one.
   const sourceGroup = groups.find(
@@ -734,7 +734,11 @@ const ActiveWorkout = () => {
                   exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                   index={currentExerciseIndex + 1}
                   supersetLabel={currentSupersetLabel}
-                  onConfigureRest={() => setRestExerciseId(currentExercise.id)}
+                  onConfigureRest={
+                    currentExercise.metricType !== "completion"
+                      ? () => setRestExerciseId(currentExercise.id)
+                      : undefined
+                  }
                   onCreateSuperset={
                     eligibleExercises.some((exercise) => exercise.id === currentExercise?.id)
                       ? () => setSupersetSourceId(currentExercise.id)

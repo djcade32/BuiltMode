@@ -27,6 +27,7 @@ export const exerciseMetricTypeSchema = z.enum([
   "distance",
   "calories",
   "time",
+  "completion",
 ]);
 
 export const recordTypeSchema = z.enum(["maxWeight", "bestSet", "maxReps", "longestDuration", "longestDistance"]);

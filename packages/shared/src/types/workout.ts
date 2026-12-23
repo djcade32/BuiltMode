@@ -20,6 +20,8 @@ export type ExerciseMetricType =
   | "distance"
   | "calories"
   | "time"
+  /** Nothing to measure, such as a class or a sport. Has one set, which is only marked complete. */
+  | "completion"
   | "other";
 
 export type ExerciseSet = {
