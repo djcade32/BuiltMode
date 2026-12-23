@@ -28,6 +28,8 @@ import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
 import { ACTIVE_WORKOUT_TOUR_TARGETS, activeWorkoutSteps } from "@/lib/tours/activeWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { durationTimeString } from "@/lib/utils/time";
+import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getSupersetProgress, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
@@ -42,6 +44,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -63,6 +66,8 @@ import { v4 as uuidv4 } from "uuid";
 // Android uses keyboard animation progress so spacing resets when the keyboard closes.
 const KeyboardAvoidingView =
   Platform.OS === "android" ? AndroidKeyboardAvoidingView : NativeKeyboardAvoidingView;
+
+const SAVE_RETRY_INTERVAL_MS = 20_000;
 
 const getStopwatchOffsetFromStartedAtMs = (startedAtMs?: number | null) => {
   const elapsedMs = startedAtMs ? Math.max(0, Date.now() - startedAtMs) : 0;
@@ -94,6 +99,7 @@ const ActiveWorkout = () => {
     setCurrentExerciseIndex,
     isLoggingWorkout,
     logWorkout,
+    reopenFinishedWorkout,
     updateWorkout,
     editActiveWorkout,
     durationSetTimer,
@@ -108,6 +114,12 @@ const ActiveWorkout = () => {
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isNotesSheetVisible, setIsNotesSheetVisible] = useState(false);
+
+  const finishedDurationSec = activeWorkoutDraft?.finishedDurationSec;
+  const isFinishLocked = finishedDurationSec !== undefined && activeWorkoutDraft?.status === "active";
+  // Starts true when the app reopens with a finished workout that never saved.
+  const [hasSaveFailed, setHasSaveFailed] = useState(isFinishLocked);
+  const isWaitingToSave = isFinishLocked && hasSaveFailed;
 
   const displayWorkoutName =
     activeWorkoutDraft?.name ?? `${firstLetterToUpperCase(activeWorkoutDraft?.workoutType ?? "")} Workout`;
@@ -166,7 +178,7 @@ const ActiveWorkout = () => {
   );
 
   const stopwatch = useStopwatch({
-    autoStart: Boolean(activeWorkoutDraft),
+    autoStart: Boolean(activeWorkoutDraft) && !isFinishLocked,
     interval: 100,
     offsetTimestamp: initialStopwatchOffset,
   });
@@ -185,7 +197,8 @@ const ActiveWorkout = () => {
   });
 
   useEffect(() => {
-    if (!activeWorkoutDraft?.startedAtMs) return;
+    // A finished workout shows its locked duration instead of a running clock.
+    if (!activeWorkoutDraft?.startedAtMs || isFinishLocked) return;
 
     if (hydratedStopwatchStartedAtRef.current === activeWorkoutDraft.startedAtMs) {
       return;
@@ -195,7 +208,7 @@ const ActiveWorkout = () => {
 
     reset(offsetTimestamp, true);
     hydratedStopwatchStartedAtRef.current = activeWorkoutDraft.startedAtMs;
-  }, [activeWorkoutDraft?.startedAtMs, reset]);
+  }, [activeWorkoutDraft?.startedAtMs, isFinishLocked, reset]);
 
   useEffect(() => {
     if (isWorkoutComplete) scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -224,6 +237,80 @@ const ActiveWorkout = () => {
     ]);
   }, [clearWorkout, endWorkoutLiveActivity]);
 
+  const handleCompleteWorkout = async () => {
+    if (useWorkoutStore.getState().isLoggingWorkout) return;
+    try {
+      pause();
+
+      const response = await logWorkout(totalSeconds);
+      // The user exited while the workout was saving.
+      if (!response) return;
+
+      // Lock-screen cleanup is optional and must not delay a saved workout.
+      void endWorkoutLiveActivity().catch((error) =>
+        console.warn("Unable to end Workout Live Activity:", error),
+      );
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+
+      router.replace("/(protected)/workoutComplete");
+    } catch (error) {
+      if (!useWorkoutStore.getState().activeWorkoutDraft) return;
+      // Report a lost connection once, not on every retry.
+      if (!hasSaveFailed) {
+        reportError(error, "completeWorkout");
+        trackEvent("workout_save_failed");
+      }
+      if (isRetryableSaveError(error)) {
+        setHasSaveFailed(true);
+        return;
+      }
+      setHasSaveFailed(false);
+      resumeStopwatch();
+      Alert.alert("Unable to complete workout", getSaveErrorMessage(error));
+    }
+  };
+
+  /** Runs the clock again from the finished duration, leaving out time spent waiting to save. */
+  const resumeStopwatch = () => {
+    if (finishedDurationSec === undefined) {
+      // A workout the user had paused before finishing stays paused.
+      if (isRunning) start();
+      return;
+    }
+    hydratedStopwatchStartedAtRef.current = activeWorkoutDraft?.startedAtMs ?? null;
+    reset(new Date(Date.now() + finishedDurationSec * 1000), true);
+  };
+
+  const handleKeepTraining = () => {
+    setHasSaveFailed(false);
+    reopenFinishedWorkout();
+    resumeStopwatch();
+  };
+
+  // The timers below outlive a render, so they call the newest version of the handler.
+  const saveWorkoutRef = useRef(handleCompleteWorkout);
+  useEffect(() => {
+    saveWorkoutRef.current = handleCompleteWorkout;
+  });
+
+  // Reopened with a finished workout that never saved: try again right away.
+  useEffect(() => {
+    if (isWaitingToSave) void saveWorkoutRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!isWaitingToSave) return;
+    const interval = setInterval(() => void saveWorkoutRef.current(), SAVE_RETRY_INTERVAL_MS);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void saveWorkoutRef.current();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [isWaitingToSave]);
+
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
       {
@@ -248,6 +335,47 @@ const ActiveWorkout = () => {
 
   if (!activeWorkoutDraft) return null;
 
+  if (isWaitingToSave) {
+    return (
+      <ThemedView style={[styles.container, styles.saveWaitingContainer]}>
+        <MaterialIcons name="cloud-off" size={40} color={Colors.accent.primary} />
+        <View style={styles.saveWaitingCopy} accessibilityLiveRegion="polite">
+          <ThemedText style={styles.saveWaitingTitle}>Couldn’t save your workout yet</ThemedText>
+          <ThemedText style={styles.saveWaitingText}>
+            It’s still on this phone. We’ll keep trying while BuiltMode is open.
+          </ThemedText>
+          <ThemedText style={styles.saveWaitingText}>
+            {displayWorkoutName} • {durationTimeString(finishedDurationSec)}
+          </ThemedText>
+        </View>
+        <View style={styles.saveWaitingActions}>
+          <ThemedButton
+            title="TRY AGAIN"
+            onPress={handleCompleteWorkout}
+            disabled={isLoggingWorkout}
+            isLoading={isLoggingWorkout}
+          />
+          <TouchableOpacity
+            style={styles.saveWaitingSecondaryButton}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isLoggingWorkout }}
+            disabled={isLoggingWorkout}
+            onPress={handleKeepTraining}
+          >
+            <ThemedText style={{ color: Colors.accent.primary }}>Keep Training</ThemedText>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.saveWaitingSecondaryButton}
+            accessibilityRole="button"
+            onPress={handleExit}
+          >
+            <ThemedText style={{ color: Colors.error }}>Exit Without Saving</ThemedText>
+          </TouchableOpacity>
+        </View>
+      </ThemedView>
+    );
+  }
+
   const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
   const restGroup = groups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
   const isUnstarted = (exercise: Exercise) =>
@@ -256,7 +384,7 @@ const ActiveWorkout = () => {
     !exercise.sets.some((set) => set.completed) &&
     durationSetTimer?.exerciseId !== exercise.id;
   const eligibleExercises = activeWorkoutDraft.exercises.filter(
-    (exercise) => !exercise.supersetId && isUnstarted(exercise),
+    (exercise) => !exercise.supersetId && exercise.metricType !== "completion" && isUnstarted(exercise),
   );
   // One exercise when creating a superset, or all of its members when adding to one.
   const sourceGroup = groups.find(
@@ -307,33 +435,6 @@ const ActiveWorkout = () => {
         },
       ],
     );
-  };
-
-  const handleCompleteWorkout = async () => {
-    try {
-      pause();
-
-      const response = await logWorkout(totalSeconds);
-      if (!response) throw new Error("Your workout could not be saved. Please try again.");
-
-      if (response) {
-        // Lock-screen cleanup is optional and must not delay a saved workout.
-        void endWorkoutLiveActivity().catch((error) =>
-          console.warn("Unable to end Workout Live Activity:", error),
-        );
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-
-        router.replace("/(protected)/workoutComplete");
-      }
-    } catch (error) {
-      if (isRunning) start();
-      reportError(error, "completeWorkout");
-      trackEvent("workout_save_failed");
-      Alert.alert(
-        "Unable to complete workout",
-        error instanceof Error ? error.message : "Your workout is still available. Please try again.",
-      );
-    }
   };
 
   const handleOpenAddExerciseSheet = () => {
@@ -633,7 +734,11 @@ const ActiveWorkout = () => {
                   exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                   index={currentExerciseIndex + 1}
                   supersetLabel={currentSupersetLabel}
-                  onConfigureRest={() => setRestExerciseId(currentExercise.id)}
+                  onConfigureRest={
+                    currentExercise.metricType !== "completion"
+                      ? () => setRestExerciseId(currentExercise.id)
+                      : undefined
+                  }
                   onCreateSuperset={
                     eligibleExercises.some((exercise) => exercise.id === currentExercise?.id)
                       ? () => setSupersetSourceId(currentExercise.id)
@@ -926,6 +1031,39 @@ const styles = StyleSheet.create({
   container: {
     paddingTop: 54,
     flex: 1,
+  },
+
+  saveWaitingContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 24,
+  },
+
+  saveWaitingCopy: {
+    gap: 10,
+  },
+
+  saveWaitingTitle: {
+    fontFamily: Typography.family.primary.bold,
+    fontSize: 20,
+    textAlign: "center",
+  },
+
+  saveWaitingText: {
+    color: Colors.icon,
+    fontSize: 14,
+    textAlign: "center",
+  },
+
+  saveWaitingActions: {
+    alignSelf: "stretch",
+    gap: 8,
+  },
+
+  saveWaitingSecondaryButton: {
+    alignItems: "center",
+    paddingVertical: 14,
   },
 
   headerContainer: {

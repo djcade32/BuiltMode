@@ -209,3 +209,11 @@ test("Android performs no native live activity operations", async () => {
   await workoutLiveActivityService.end();
   expect(WorkoutLiveActivity.start).not.toHaveBeenCalled();
 });
+
+test("marks a completion-only activity so the view hides set counts", async () => {
+  mockWorkoutState.activeWorkoutDraft.exercises = [{ id: "e1", name: "Yoga", metricType: "completion", sets: [{ id: "s1" }] }];
+  await workoutLiveActivityService.sync(state());
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
+    exerciseName: "Yoga", isCompletionOnly: true, canCompleteCurrentSet: true,
+  }), expect.any(String));
+});

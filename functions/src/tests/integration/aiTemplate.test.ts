@@ -123,6 +123,16 @@ describe("createAiTemplate", () => {
     await expect(createAiTemplate(OTHER_UID, workout)).rejects.toMatchObject({ code: "invalid-argument" });
   });
 
+  it("saves a completion-only activity as one entry with no rest", async () => {
+    const saved = await handleSaveCustomExercise(UID, { name: "Yoga Class", type: "conditioning", metricType: "completion" });
+    await createAiTemplate(UID, withExercise({ exerciseId: `custom:${saved.id}`, restSeconds: 60, sets: [{}, {}, {}] }));
+
+    const [exercise] = (await getTemplates())[0].exercises;
+    expect(exercise).toMatchObject({ name: "Yoga Class", metricType: "completion", units: null });
+    expect(exercise.sets).toEqual([{ id: expect.any(String) }]);
+    expect(exercise).not.toHaveProperty("restSeconds");
+  });
+
   it.each([
     ["an unknown exercise", withExercise({ exerciseId: "made-up", sets: [{ reps: 8 }] }), "made-up"],
     ["a metric the exercise does not support", withExercise({ exerciseId: "bench-press", metricType: "distance", sets: [{ distance: 1 }] }), "weight_reps"],

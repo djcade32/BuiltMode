@@ -14,6 +14,7 @@ import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
 import ChangeExerciseUnitSheet from "./ChangeExerciseUnitSheet";
 import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
 import ExerciseNoteSheet from "./ExerciseNoteSheet";
+import CompletionSetItem from "./exerciseSetItems/CompletionSetItem";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
@@ -92,7 +93,8 @@ const BuildExerciseItem = ({
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
   const allowedMetricTypes = getAllowedMetricTypes(exercise);
-  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
+  const isCompletionOnly = metricType === "completion";
+  const canChangeMetric = !isCompletionOnly && allowedMetricTypes.some((type) => type !== metricType);
 
   const openNotesSheet = () => setIsNotesSheetVisible(true);
 
@@ -269,6 +271,9 @@ const BuildExerciseItem = ({
           />
         );
 
+      case "completion":
+        return <CompletionSetItem key={set.id} hint="No sets or reps. Just finish it." />;
+
       default:
         return null;
     }
@@ -300,7 +305,9 @@ const BuildExerciseItem = ({
             </View>
 
             {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
-            <ThemedText style={styles.metricLabel}>{metricType.replace("_", " ").toUpperCase()}</ThemedText>
+            <ThemedText style={styles.metricLabel}>
+              {isCompletionOnly ? "COMPLETION ONLY" : metricType.replace("_", " ").toUpperCase()}
+            </ThemedText>
           </View>
 
           <MaybeTourTarget
@@ -336,7 +343,7 @@ const BuildExerciseItem = ({
           {sets.map((set, index) => renderSetItem(set, index))}
         </MaybeTourTarget>
 
-        {!exercise.supersetId && (
+        {!exercise.supersetId && !isCompletionOnly && (
           <MaybeTourTarget id={BUILD_TOUR_TARGETS.addSet} enabled={isTourTarget} style={styles.addSetTourTarget}>
             <TouchableOpacity style={styles.addSetButtonContainer} onPress={handleAddSet}>
               <Entypo name="plus" size={14} color={Colors.icon} />

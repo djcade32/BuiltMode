@@ -52,6 +52,10 @@ const isLogged = (set: ExerciseSet) =>
   recorded(set.weight) || recorded(set.reps) || recorded(set.distanceMiles) || recorded(set.durationSec)
   || recorded(set.timeSeconds) || recorded(set.calories);
 
+/** A completion-only activity has no values, so its one entry always counts. */
+const countLoggedSets = ({ metricType, sets }: Exercise) =>
+  metricType === "completion" ? sets.length : sets.filter(isLogged).length;
+
 const formatNumber = (value: number) => Math.round(value).toLocaleString("en-US");
 
 /** 2520 -> 42 min; 3900 -> 1:05 hr. */
@@ -102,7 +106,7 @@ function workStat(exercises: Exercise[]): ShareCardStat {
   if (reps) return { label: "Reps", value: formatNumber(reps) };
   const calories = sets.reduce((total, set) => total + (recorded(set.calories) ? set.calories : 0), 0);
   if (calories) return { label: "Calories", value: formatNumber(calories), unit: "cal" };
-  return { label: "Exercises", value: String(exercises.filter((exercise) => exercise.sets.some(isLogged)).length) };
+  return { label: "Exercises", value: String(exercises.filter((exercise) => countLoggedSets(exercise) > 0).length) };
 }
 
 /**
@@ -151,7 +155,7 @@ export function buildWorkoutShareCard({
     .flatMap((group) => group.exercises.map((exercise) => ({
       id: exercise.id,
       name: exercise.name.trim() || "Exercise",
-      setCount: exercise.sets.filter(isLogged).length,
+      setCount: countLoggedSets(exercise),
       isPR: isPR(exercise),
       ...(group.kind === "superset" ? { supersetId: group.supersetId } : {}),
     })))
@@ -159,7 +163,9 @@ export function buildWorkoutShareCard({
 
   // When the list overflows, the last row becomes "+N more", so the card never grows.
   const visible = allRows.length > MAX_SHARE_CARD_ROWS ? MAX_SHARE_CARD_ROWS - 1 : allRows.length;
-  const totalSets = allRows.reduce((total, row) => total + row.setCount, 0);
+  const setExercises = exercises.filter((exercise) => exercise.metricType !== "completion");
+  const totalSets = setExercises.reduce((total, exercise) => total + countLoggedSets(exercise), 0);
+  const isCompletionOnly = exercises.length > 0 && setExercises.length === 0;
 
   const when = displayDate && displayTime ? `${displayDate} · ${displayTime}` : displayDate || displayTime;
   const handle = username?.trim();
@@ -171,7 +177,8 @@ export function buildWorkoutShareCard({
     stats: [
       ...(typeof durationSeconds === "number" && durationSeconds > 0 ? [formatShareDuration(durationSeconds)] : []),
       workStat(exercises),
-      { label: "Sets", value: String(totalSets) },
+      // A class on its own has no sets to show.
+      ...(isCompletionOnly ? [] : [{ label: "Sets", value: String(totalSets) }]),
     ],
     rows: allRows.slice(0, visible),
     moreCount: allRows.length - visible,

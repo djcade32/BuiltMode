@@ -103,6 +103,20 @@ test("shows an empty state for an exercise that has never been logged", () => {
   expect(screen.queryByText("PAST PERFORMANCES")).toBeNull();
 });
 
+test("a completion-only activity shows its sessions without promising PRs", () => {
+  mockStats.mockReturnValue({
+    data: { ...benchStats, name: "Yoga", metricType: "completion", totalSessions: 1, records: {} }, isLoading: false,
+  });
+  mockHistory.mockReturnValue({ data: [] });
+  render(<ExerciseDetails />);
+
+  expect(screen.getByText("Completion Only")).toBeTruthy();
+  expect(screen.getByText("Sessions")).toBeTruthy();
+  expect(screen.getByText("PAST PERFORMANCES")).toBeTruthy();
+  expect(screen.queryByText("No records yet")).toBeNull();
+  expect(screen.queryByText("PRs set")).toBeNull();
+});
+
 test("shows each record, charts the first and switches the chart on tap", () => {
   mockStats.mockReturnValue({ data: benchStats, isLoading: false });
   render(<ExerciseDetails />);

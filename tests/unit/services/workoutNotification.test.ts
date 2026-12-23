@@ -195,3 +195,13 @@ test("resumes the next set from rehydrated persisted progress", async () => {
   expect(useWorkoutStore.getState().workoutProgress?.b.sets).toHaveLength(1);
   expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ setId: "a2" }));
 });
+
+test("a completion-only activity shows no set count and finishes in one tap", async () => {
+  const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+  useWorkoutStore.setState({ activeWorkoutDraft: { ...draft,
+    exercises: [makeExercise({ id: "a", name: "Yoga", metricType: "completion", sets: [{ id: "a1" }] })] } });
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Yoga", actionLabel: "Finish Activity" }));
+  await completeSetFromNotification(action());
+  expect(useWorkoutStore.getState().isWorkoutComplete).toBe(true);
+});

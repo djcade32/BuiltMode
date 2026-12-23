@@ -87,6 +87,13 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           <ThemedText style={styles.setWeightText}>{formatNumber(set.calories, " cal")}</ThemedText>
         </View>
       );
+    } else if (type === "completion") {
+      return (
+        <View style={styles.exerciseSetContainer}>
+          <ThemedText style={styles.setText}>Activity</ThemedText>
+          <ThemedText style={styles.setWeightText}>Completed</ThemedText>
+        </View>
+      );
     }
   };
   return (
