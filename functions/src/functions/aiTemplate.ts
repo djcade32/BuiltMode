@@ -107,15 +107,19 @@ function toTemplateExercise(input: AiTemplateExercise, customExercises: Availabl
     );
   }
 
+  const sets = input.sets.map((set) => toTemplateSet(set, metricType, exercise.name));
+  // A class or sport is one entry with no rest, however many sets the assistant sent.
+  const isCompletionOnly = metricType === "completion";
+
   return {
     id: randomUUID(),
     exerciseId,
     name: exercise.name,
     metricType,
     ...getUnits(input, metricType),
-    sets: input.sets.map((set) => toTemplateSet(set, metricType, exercise.name)),
+    sets: isCompletionOnly ? sets.slice(0, 1) : sets,
     // Firestore rejects undefined, so leave out what was not provided.
-    ...(restSeconds !== undefined && { restSeconds }),
+    ...(restSeconds !== undefined && !isCompletionOnly && { restSeconds }),
     ...(notes && { notes }),
   };
 }

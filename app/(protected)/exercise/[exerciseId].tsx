@@ -74,6 +74,8 @@ const ExerciseDetails = () => {
   const [selectedType, setSelectedType] = useState<RecordType | null>(null);
   const chartedType = selectedType && recordTypes.includes(selectedType) ? selectedType : recordTypes[0];
   const displayMetric = stats?.metricType ?? metricType;
+  // Classes and other completion-only activities have nothing to measure, so they never set PRs.
+  const canSetRecords = displayMetric !== "completion";
 
   const renderRecordCard = (type: RecordType, style?: StyleProp<ViewStyle>) => {
     const record = stats!.records[type]!;
@@ -185,8 +187,12 @@ const ExerciseDetails = () => {
         <View style={styles.statsStrip}>
           <Stat value={`${stats?.totalSessions ?? 0}`} label="Sessions" />
           <View style={styles.statDivider} />
-          <Stat value={`${history.length}`} label="PRs set" color={Colors.accent.primary} />
-          <View style={styles.statDivider} />
+          {canSetRecords && (
+            <>
+              <Stat value={`${history.length}`} label="PRs set" color={Colors.accent.primary} />
+              <View style={styles.statDivider} />
+            </>
+          )}
           <Stat
             value={stats ? formatShortDate(new Date(stats.lastPerformedAt.seconds * 1000)) : "—"}
             label="Last trained"
@@ -200,7 +206,7 @@ const ExerciseDetails = () => {
           {renderChart()}
         </>
       ) : (
-        renderEmptyState()
+        canSetRecords && renderEmptyState()
       )}
 
       {renderVolume()}
