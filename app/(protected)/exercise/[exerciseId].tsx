@@ -1,11 +1,18 @@
 import ExercisePerformanceItem from "@/components/exercises/ExercisePerformanceItem";
 import ExerciseRecordCard from "@/components/exercises/ExerciseRecordCard";
 import RecordProgressChart from "@/components/exercises/RecordProgressChart";
+import RemoveRecordSheet from "@/components/exercises/RemoveRecordSheet";
 import SessionVolumeChart from "@/components/exercises/SessionVolumeChart";
 import { ThemedText } from "@/components/themed-text";
+import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
-import { useExerciseStats, useExerciseWorkoutsInfinite, useRecordHistory } from "@/hooks/workouts/useExerciseStats";
+import {
+  useExerciseStats,
+  useExerciseWorkoutsInfinite,
+  useRecordHistory,
+  useUpdateExerciseRecords,
+} from "@/hooks/workouts/useExerciseStats";
 import {
   formatRecordGain,
   formatRecordSet,
@@ -16,10 +23,12 @@ import {
   getRecordValue,
   getSessionRecordTags,
   getSessionVolumePoints,
+  isBeforeFreshStart,
   METRIC_TYPE_LABELS,
   RECORD_COLORS,
   RECORD_LABELS,
   RECORD_ORDER,
+  RecordSet,
   summarizeSession,
 } from "@/lib/utils/exerciseRecordDisplay";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
@@ -28,11 +37,12 @@ import type { RecordType } from "@/packages/shared/src/utils/exerciseRecords";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { getExerciseId } from "@builtmode/shared";
-import { FontAwesome6 } from "@expo/vector-icons";
+import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   ScrollView,
   StyleProp,
@@ -61,13 +71,15 @@ const ExerciseDetails = () => {
   const statsQuery = useExerciseStats(uid, exerciseId);
   const historyQuery = useRecordHistory(uid, exerciseId);
   const workoutsQuery = useExerciseWorkoutsInfinite(uid, exerciseId);
+  const updateRecords = useUpdateExerciseRecords(uid);
+  const [isRemoveSheetOpen, setIsRemoveSheetOpen] = useState(false);
   const stats = statsQuery.data ?? null;
   const history = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
   const workouts = useMemo(() => workoutsQuery.data?.pages.flatMap((page) => page.items) ?? [], [workoutsQuery.data]);
   // Only the first page (the latest workouts), so the chart doesn't change as more load while scrolling.
   const volume = useMemo(
-    () => getSessionVolumePoints(workoutsQuery.data?.pages[0]?.items ?? [], exerciseId),
-    [workoutsQuery.data, exerciseId],
+    () => getSessionVolumePoints(workoutsQuery.data?.pages[0]?.items ?? [], exerciseId, stats ?? {}),
+    [workoutsQuery.data, exerciseId, stats],
   );
 
   const recordTypes = RECORD_ORDER.filter((type) => stats?.records[type]);
@@ -76,6 +88,55 @@ const ExerciseDetails = () => {
   const displayMetric = stats?.metricType ?? metricType;
   // Classes and other completion-only activities have nothing to measure, so they never set PRs.
   const canSetRecords = displayMetric !== "completion";
+
+  const freshStartAt = stats?.freshStartAt;
+  const firstWorkoutBeforeFreshStart = workouts.find((workout) => isBeforeFreshStart(workout, { freshStartAt }));
+
+  const showSaveError = () =>
+    Alert.alert("Unable to update your PRs", "Please check your connection and try again.");
+
+  const confirmStartFresh = () =>
+    Alert.alert(
+      "Start fresh?",
+      "Your PRs and charts for this exercise will start over from now. Your past workouts, streak and Mode Score won’t change, and you can undo this anytime.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Start Fresh",
+          onPress: () => updateRecords.mutate({ action: "startFresh", exerciseId }, { onError: showSaveError }),
+        },
+      ],
+    );
+
+  const confirmUndoFreshStart = () =>
+    Alert.alert("Undo fresh start?", "Your earlier workouts will count toward your PRs again.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Undo",
+        onPress: () => updateRecords.mutate({ action: "undoFreshStart", exerciseId }, { onError: showSaveError }),
+      },
+    ]);
+
+  const removeRecord = ({ sessionId, setId }: RecordSet) =>
+    updateRecords.mutate(
+      { action: "removeSet", exerciseId, sessionId, setId },
+      { onSuccess: () => setIsRemoveSheetOpen(false), onError: showSaveError },
+    );
+
+  const menuOptions: DropdownMenuOption[] = [
+    {
+      text: "Remove a PR",
+      onSelect: () => setIsRemoveSheetOpen(true),
+      icon: <MaterialIcons name="remove-circle-outline" size={20} color={Colors.gray} />,
+      disabled: !recordTypes.length || updateRecords.isPending,
+    },
+    {
+      text: freshStartAt ? "Undo Fresh Start" : "Start Fresh",
+      onSelect: freshStartAt ? confirmUndoFreshStart : confirmStartFresh,
+      icon: <MaterialIcons name={freshStartAt ? "undo" : "refresh"} size={20} color={Colors.gray} />,
+      disabled: updateRecords.isPending,
+    },
+  ];
 
   const renderRecordCard = (type: RecordType, style?: StyleProp<ViewStyle>) => {
     const record = stats!.records[type]!;
@@ -184,6 +245,22 @@ const ExerciseDetails = () => {
             <ThemedText style={styles.metricPillText}>{METRIC_TYPE_LABELS[displayMetric]}</ThemedText>
           </View>
         )}
+        {freshStartAt && (
+          <View style={styles.freshStartRow}>
+            <ThemedText style={styles.mutedText}>
+              Fresh start since {formatShortDate(new Date(freshStartAt.seconds * 1000))}
+            </ThemedText>
+            <TouchableOpacity
+              onPress={confirmUndoFreshStart}
+              disabled={updateRecords.isPending}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Undo fresh start"
+            >
+              <ThemedText style={styles.undoText}>Undo</ThemedText>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.statsStrip}>
           <Stat value={`${stats?.totalSessions ?? 0}`} label="Sessions" />
           <View style={styles.statDivider} />
@@ -227,7 +304,7 @@ const ExerciseDetails = () => {
     const [year, month, day] = (workout.workoutLocalDate ?? "").split("-").map(Number);
     const date = year ? formatShortDate(new Date(year, month - 1, day)) : "";
     const time = workout.workoutLocalDisplayTime ? ` · ${workout.workoutLocalDisplayTime}` : "";
-    return (
+    const item = (
       <ExercisePerformanceItem
         workoutName={workout.name || `${firstLetterToUpperCase(workout.workoutType ?? "")} Workout`.trim()}
         date={`${date}${time}`}
@@ -240,6 +317,13 @@ const ExerciseDetails = () => {
         }
       />
     );
+    if (workout.sessionId !== firstWorkoutBeforeFreshStart?.sessionId) return item;
+    return (
+      <View style={styles.section}>
+        <ThemedText style={styles.chartHint}>Before your fresh start</ThemedText>
+        {item}
+      </View>
+    );
   };
 
   return (
@@ -249,7 +333,17 @@ const ExerciseDetails = () => {
           <FontAwesome6 name="arrow-left" size={14} color={Colors.gray} />
         </TouchableOpacity>
         <ThemedText style={styles.headerText}>EXERCISE</ThemedText>
-        <View style={styles.headerSpacer} />
+        {recordTypes.length || freshStartAt ? (
+          <DropdownMenu
+            options={menuOptions}
+            menuTriggerStyle={styles.iconContainer}
+            renderTriggerItem={
+              <MaterialIcons name="more-horiz" size={22} color={Colors.icon} accessibilityLabel="Exercise options" />
+            }
+          />
+        ) : (
+          <View style={styles.headerSpacer} />
+        )}
       </View>
 
       {statsQuery.isLoading ? (
@@ -276,6 +370,16 @@ const ExerciseDetails = () => {
           ListFooterComponent={
             workoutsQuery.isFetching ? <ActivityIndicator style={styles.footerSpinner} /> : null
           }
+        />
+      )}
+
+      {isRemoveSheetOpen && stats && (
+        <RemoveRecordSheet
+          uid={uid}
+          stats={stats}
+          isSaving={updateRecords.isPending}
+          onConfirm={removeRecord}
+          onClose={() => setIsRemoveSheetOpen(false)}
         />
       )}
     </SafeAreaView>
@@ -358,6 +462,16 @@ const styles = StyleSheet.create({
   metricPillText: {
     fontSize: 12,
     lineHeight: 16,
+    color: Colors.accent.primary,
+    fontFamily: Typography.family.primary.semibold,
+  },
+  freshStartRow: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  undoText: {
+    fontSize: 12,
     color: Colors.accent.primary,
     fontFamily: Typography.family.primary.semibold,
   },

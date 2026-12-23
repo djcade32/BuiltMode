@@ -1,7 +1,13 @@
 import { Workout } from "@/functions/src/types/workout";
 import { InfinitePage } from "@/hooks/useInfiniteQuery";
-import { db } from "@/lib/firebase";
-import type { ExerciseRecordHistoryEntry, ExerciseStats } from "@/packages/shared/src/schemas/exerciseStats";
+import { db, functions } from "@/lib/firebase";
+import {
+  updateExerciseRecordsRequestSchema,
+  type ExerciseRecordHistoryEntry,
+  type ExerciseStats,
+  type UpdateExerciseRecordsRequest,
+  type UpdateExerciseRecordsResponse,
+} from "@builtmode/shared/schemas/exerciseStats";
 import {
   collection,
   doc,
@@ -15,6 +21,7 @@ import {
   startAfter,
   where,
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 
 type ExerciseParams = { params: { uid: string; exerciseId: string } };
 
@@ -124,4 +131,17 @@ export const getAllExerciseStats = async ({ params }: { params: { uid: string } 
     query(collection(db, "users", params.uid, "exerciseStats"), orderBy("lastPerformedAt", "desc")),
   );
   return snapshot.docs.map((stats) => stats.data() as ExerciseStats);
+};
+
+/** Removes a mistaken PR, starts the exercise's PRs fresh, or undoes a fresh start. */
+export const updateExerciseRecords = async ({
+  params,
+}: {
+  params: UpdateExerciseRecordsRequest;
+}): Promise<UpdateExerciseRecordsResponse> => {
+  const payload = updateExerciseRecordsRequestSchema.parse(params);
+  const update = httpsCallable<UpdateExerciseRecordsRequest, UpdateExerciseRecordsResponse>(
+    functions, "updateExerciseRecords",
+  );
+  return (await update(payload)).data;
 };

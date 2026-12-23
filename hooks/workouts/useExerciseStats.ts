@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@/hooks/useInfiniteQuery";
 import { useQuery } from "@/hooks/useQuery";
+import type { UpdateExerciseRecordsRequest } from "@/packages/shared/src/schemas/exerciseStats";
 import {
   getAllExerciseStats,
   getExerciseStats,
@@ -8,7 +9,9 @@ import {
   getMostTrainedExercises,
   getRecentRecords,
   getRecordHistory,
+  updateExerciseRecords,
 } from "@/services/exercise-stats-service";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 /** PRs and totals for one exercise. `data` is null when the exercise has never been logged. */
 export const useExerciseStats = (uid: string, exerciseId: string) =>
@@ -74,3 +77,39 @@ export const useAllExerciseStats = (uid: string) =>
     params: { uid },
     enabled: !!uid,
   });
+
+/** The PRs an exercise would have without the given set. Changes nothing. */
+export const useRecordRemovalPreview = (
+  uid: string,
+  exerciseId: string,
+  set: { sessionId: string; setId: string } | null,
+) =>
+  useQuery({
+    queryKey: ["exercise-record-removal-preview", uid],
+    queryFn: updateExerciseRecords,
+    params: {
+      action: "removeSet" as const, exerciseId, sessionId: set?.sessionId ?? "", setId: set?.setId ?? "", dryRun: true,
+    },
+    enabled: !!uid && !!set,
+  });
+
+/** Everything that shows an exercise's PRs. Totals and past workouts don't change. */
+const RECORD_QUERY_KEYS = [
+  "exercise-stats",
+  "exercise-record-history",
+  "exercise-stats-list",
+  "exercise-stats-all",
+  "exercise-recent-records",
+  "exercise-most-trained",
+];
+
+/** Removes a PR, starts an exercise fresh or undoes that, then reloads its PRs everywhere. */
+export const useUpdateExerciseRecords = (uid: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: UpdateExerciseRecordsRequest) => updateExerciseRecords({ params: request }),
+    // Also after an error, since the change may have saved before the connection dropped.
+    onSettled: () =>
+      Promise.all(RECORD_QUERY_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key, uid] }))),
+  });
+};

@@ -1,9 +1,10 @@
 import type { Workout } from "@/functions/src/types/workout";
 import { formatTimeInput } from "@/lib/utils/time";
-import { getExerciseId } from "@builtmode/shared";
+import { getExerciseId, isRemovedSet } from "@builtmode/shared";
 import type {
   ExerciseRecord,
   ExerciseRecordHistoryEntry,
+  ExerciseRecordSettings,
   ExerciseStats,
 } from "@/packages/shared/src/schemas/exerciseStats";
 import type {
@@ -203,6 +204,31 @@ export function summarizeSession(
 }
 
 /** Tags for the records set in one workout, such as ["BEST SET PR"]. */
+/** Whether a workout was finished before the exercise's fresh start, so it no longer counts toward PRs. */
+export function isBeforeFreshStart(workout: Workout, { freshStartAt }: ExerciseRecordSettings): boolean {
+  if (!freshStartAt) return false;
+  const { completedAt } = workout;
+  return completedAt.seconds === freshStartAt.seconds
+    ? completedAt.nanoseconds < freshStartAt.nanoseconds
+    : completedAt.seconds < freshStartAt.seconds;
+}
+
+/** One set and every PR it holds. */
+export type RecordSet = { sessionId: string; setId: string; types: RecordType[]; record: ExerciseRecord };
+
+/** The current PRs grouped by the set that holds them, since one set can hold several. */
+export function groupRecordsBySet(records: ExerciseStats["records"]): RecordSet[] {
+  const groups: RecordSet[] = [];
+  for (const type of RECORD_ORDER) {
+    const record = records[type];
+    if (!record) continue;
+    const group = groups.find(({ sessionId, setId }) => sessionId === record.sessionId && setId === record.set.id);
+    if (group) group.types.push(type);
+    else groups.push({ sessionId: record.sessionId, setId: record.set.id, types: [type], record });
+  }
+  return groups;
+}
+
 /** One workout's volume for an exercise, for the volume chart. */
 export type VolumePoint = { sessionId: string; date: Date; value: number };
 
@@ -210,11 +236,13 @@ export type VolumePoint = { sessionId: string; date: Date; value: number };
  * The volume (weight × reps) of an exercise in each workout, oldest first, in the unit it
  * was last logged in. Sets logged in the other unit are converted. Workouts where the
  * exercise has no weight × reps volume are left out. `workouts` must be newest first, as
- * the exercise history query returns them.
+ * the exercise history query returns them. Sets that don't count toward PRs, because of a
+ * fresh start or a removed PR in `settings`, don't count here either.
  */
 export function getSessionVolumePoints(
   workouts: Workout[],
   exerciseId: string,
+  settings: ExerciseRecordSettings = {},
 ): { unit: "lbs" | "kg"; points: VolumePoint[] } {
   const instances = (workout: Workout) =>
     workout.exercises.filter((exercise) => getExerciseId(exercise) === exerciseId && exercise.metricType === "weight_reps");
@@ -228,10 +256,12 @@ export function getSessionVolumePoints(
   // The first match is the unit the exercise was last logged in.
   const unit = weightUnit(workouts.map((workout) => instances(workout)[0]).find(Boolean));
 
-  const points = workouts.map((workout) => {
+  const counted = workouts.filter((workout) => !isBeforeFreshStart(workout, settings));
+  const points = counted.map((workout) => {
     const value = instances(workout).reduce((total, exercise) => {
       const toUnit = weightUnit(exercise) === unit ? 1 : unit === "kg" ? KG_PER_LB : 1 / KG_PER_LB;
-      const volume = exercise.sets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
+      const sets = exercise.sets.filter((set) => !isRemovedSet(settings.removedSets, workout.sessionId, set.id));
+      const volume = sets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
       return total + volume * toUnit;
     }, 0);
     return { sessionId: workout.sessionId, date: dateOf(workout), value: Math.round(value) };

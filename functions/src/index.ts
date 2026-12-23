@@ -1,4 +1,5 @@
 import { handleDeleteCustomExercise, handleSaveCustomExercise } from "./functions/customExercise.js";
+import { handleUpdateExerciseRecords } from "./functions/exerciseRecords.js";
 /**
  * Import function triggers from their respective submodules:
  *
@@ -431,6 +432,11 @@ export const saveCustomExercise = onCall(async (request: CallableRequest<unknown
 export const deleteCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
   return handleDeleteCustomExercise(request.auth.uid, request.data);
+});
+
+export const updateExerciseRecords = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleUpdateExerciseRecords(request.auth.uid, request.data);
 });
 
 export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";
