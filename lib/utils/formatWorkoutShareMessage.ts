@@ -126,7 +126,7 @@ export function formatWorkoutShareMessage({
   });
 
   return [
-    "Check out this workout I just completed! 💪",
+    "Check out my workout! 💪",
     "",
     title,
     ...(dateLine ? [dateLine] : []),

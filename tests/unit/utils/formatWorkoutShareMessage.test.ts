@@ -9,7 +9,7 @@ test("formats a complete message with a date line and one set per line", () => {
   const text = formatWorkoutShareMessage({ name: "Push Day", durationSeconds: 3120, displayDate: "Thursday, Dec 10",
     displayTime: "5:27 AM", exercises: [bench, pushUps], link });
   expect(text).toBe([
-    "Check out this workout I just completed! 💪",
+    "Check out my workout! 💪",
     "",
     "Push Day",
     "Thursday, Dec 10 at 5:27 AM · 52 min",

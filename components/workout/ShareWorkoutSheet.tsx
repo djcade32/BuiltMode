@@ -73,7 +73,7 @@ const captureSize = (height: number) => {
  * Instagram, keep only the image.
  */
 async function shareImageWithLink(card: RefObject<View | null>, height: number, link: string, anchorView: View | null) {
-  const message = `Check out this workout I just completed! 💪\nTry it in BuiltMode: ${link}`;
+  const message = `Check out my workout! 💪\nTry it in BuiltMode: ${link}`;
 
   if (Platform.OS === "ios") {
     const uri = await captureRef(card, { format: "png", quality: 1, result: "tmpfile", ...captureSize(height) });

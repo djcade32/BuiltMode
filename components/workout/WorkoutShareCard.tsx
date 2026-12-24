@@ -184,10 +184,10 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
                   />
                 ))}
               </View>
-              <CardText style={styles.weekText} numberOfLines={1}>
+              <CardText style={styles.weekText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 {week.activeDays >= week.targetDays
                   ? "TARGET MET"
-                  : `${week.activeDays} / ${week.targetDays} THIS WEEK`}
+                  : `${week.activeDays} / ${week.targetDays} WEEKLY TARGET`}
                 {week.streakWeeks > 0 ? (
                   <CardText style={[styles.weekMuted, mutedOnPhoto]}> · {week.streakWeeks}-WK STREAK</CardText>
                 ) : null}

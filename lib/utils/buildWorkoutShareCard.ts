@@ -141,7 +141,8 @@ export function buildWorkoutShareCard({
   /** Preformatted workout time, e.g. "5:27 AM". */
   displayTime?: string;
   exercises: Exercise[];
-  newRecords?: NewExerciseRecord[];
+  /** Only the exercise is needed, to know which rows get a PR badge. */
+  newRecords?: (Pick<NewExerciseRecord, "exerciseId" | "name"> & Partial<NewExerciseRecord>)[];
   week?: ShareCardWeek;
   username?: string;
 }): WorkoutShareCardData {

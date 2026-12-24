@@ -20,7 +20,7 @@ import { uploadImageAsync } from "@/lib/firestorage";
 import { buildSharedWorkoutUrl } from "@/lib/utils/appLinks";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { buildWorkoutShareCard } from "@/lib/utils/buildWorkoutShareCard";
-import { formatWorkoutShareMessage } from "@/lib/utils/formatWorkoutShareMessage";
+import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
 import { ExerciseMetricType } from "@/packages/shared/src";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
 import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
@@ -38,13 +38,10 @@ import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  findNodeHandle,
   Image,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   View,
 } from "react-native";
@@ -113,23 +110,18 @@ const WorkoutComplete = () => {
     if (!activeWorkoutDraft || !canShareWorkout || !workoutLink || sharingWorkout.current || isPublishingWorkout) return;
     sharingWorkout.current = true;
     try {
-      const message = formatWorkoutShareMessage({
+      // Closing the share sheet doesn't reliably indicate delivery. Keep the
+      // completed workout and photo available regardless of the share result.
+      await shareWorkoutText({
         name: activeWorkoutDraft.name,
         durationSeconds: duration,
         displayDate: completeWorkoutResponse?.workoutLocalDisplayDate,
         displayTime: completeWorkoutResponse?.workoutLocalDisplayTime,
         exercises: activeWorkoutDraft.exercises,
         link: workoutLink,
+        photoUri: workoutPhotoUri,
+        anchorView,
       });
-      const anchor = Platform.OS === "ios" ? findNodeHandle(anchorView) : null;
-      await Share.share(
-        { message, ...(Platform.OS === "ios" && workoutPhotoUri ? { url: workoutPhotoUri } : {}) },
-        { dialogTitle: "Share workout", ...(anchor ? { anchor } : {}) },
-      );
-      // Closing the share sheet doesn't reliably indicate delivery. Keep the
-      // completed workout and photo available regardless of the share result.
-    } catch {
-      Alert.alert("Unable to share workout", "We couldn’t open sharing. Please try again.");
     } finally {
       sharingWorkout.current = false;
     }
