@@ -294,7 +294,7 @@ describe("workoutComplete", () => {
     (Share.share as jest.Mock).mockResolvedValue({ action });
     const view = render(<WorkoutComplete />);
     shareAsText(view);
-    await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining("Check out this workout I just completed!") }, expect.any(Object)));
+    await waitFor(() => expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining("Check out my workout!") }, expect.any(Object)));
     await waitFor(() => expect(view.getByText("SHARE AS TEXT")).toBeTruthy());
     expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("Upper Body\n45 min");
     expect((Share.share as jest.Mock).mock.calls[0][0].message).toContain("https://links.getbuiltmode.com/workout/session-1");
@@ -345,7 +345,7 @@ describe("workoutComplete", () => {
     await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
     shareAsText(view);
     await waitFor(() => expect(Share.share).toHaveBeenCalledWith({
-      message: expect.stringContaining("Check out this workout I just completed!"),
+      message: expect.stringContaining("Check out my workout!"),
       url: "file:///workout-photo.jpg",
     }, expect.any(Object)));
     await waitFor(() => expect(view.getByText("SHARE AS TEXT")).toBeTruthy());

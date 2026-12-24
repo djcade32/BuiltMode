@@ -20,7 +20,7 @@ const data = {
 
 test("leads with the week, then the workout, logo and handle", () => {
   const view = render(<StickerShareCard data={data} />);
-  expect(view.getByText("THIS WEEK")).toBeTruthy();
+  expect(view.getByText("WEEKLY TARGET")).toBeTruthy();
   expect(view.getByText("/5")).toBeTruthy();
   expect(view.getByText("UPPER BODY")).toBeTruthy();
   expect(view.getByText("52 min · 18,180 lbs · 16 sets")).toBeTruthy();

@@ -4,16 +4,21 @@ import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersShe
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown";
+import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
 import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useQuery } from "@/hooks/useQuery";
+import { usePastWorkoutShare } from "@/hooks/workouts/usePastWorkoutShare";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
+import { buildSharedWorkoutUrl } from "@/lib/utils/appLinks";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
+import { formatPastWorkoutDate } from "@/lib/utils/pastWorkoutShare";
+import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
@@ -80,22 +85,45 @@ const WorkoutHistoryDetails = () => {
 
   const workoutPhotoUrl = (data as WorkoutWithPhoto | undefined)?.photoUrl ?? null;
 
-  const dropDownOptions: DropdownMenuOption[] = useMemo(
-    () => [
-      {
-        onSelect: () => data && handleCopyPress(data),
-        text: "Copy Workout",
-        icon: <MaterialIcons name="content-copy" size={20} color={Colors.gray} />,
-      },
-      {
-        onSelect: () => setIsWorkoutNameSheetVisible(true),
-        text: "Save As Template",
-        icon: <MaterialIcons name="save" size={20} color={Colors.gray} />,
-        disabled: !data,
-      },
-    ],
-    [data],
-  );
+  const workoutShare = usePastWorkoutShare(data, user?.username);
+  const workoutLink = buildSharedWorkoutUrl(sessionId);
+  // The link only opens completed workouts.
+  const canShare = isOwnWorkout && data.status === "completed" && !!workoutLink;
+
+  const handleShareText = async (anchorView: View | null) => {
+    if (!data || !workoutLink) return;
+    await shareWorkoutText({
+      name: data.name,
+      durationSeconds: data.duration,
+      displayDate: formatPastWorkoutDate(data.workoutLocalDisplayDate, data.workoutLocalDate),
+      displayTime: data.workoutLocalDisplayTime,
+      exercises: data.exercises,
+      link: workoutLink,
+      anchorView,
+    });
+  };
+
+  const dropDownOptions: DropdownMenuOption[] = [
+    {
+      onSelect: () => data && handleCopyPress(data),
+      text: "Copy Workout",
+      icon: <MaterialIcons name="content-copy" size={20} color={Colors.gray} />,
+    },
+    {
+      onSelect: () => setIsWorkoutNameSheetVisible(true),
+      text: "Save As Template",
+      icon: <MaterialIcons name="save" size={20} color={Colors.gray} />,
+      disabled: !data,
+    },
+    ...(canShare
+      ? [{
+          onSelect: () => void workoutShare.open(),
+          text: "Share Workout",
+          icon: <MaterialIcons name="ios-share" size={20} color={Colors.gray} />,
+          disabled: workoutShare.isPreparing,
+        }]
+      : []),
+  ];
 
   const workoutName = () => {
     return data?.name === "" ? `${firstLetterToUpperCase(data?.workoutType ?? "")} Workout` : data?.name;
@@ -365,7 +393,9 @@ const WorkoutHistoryDetails = () => {
         <DropdownMenu
           onOpen={() => setIsDropdownOpened(true)}
           onClose={() => setIsDropdownOpened(false)}
-          renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+          renderTriggerItem={workoutShare.isPreparing
+            ? <ActivityIndicator size="small" color={Colors.icon} accessibilityLabel="Preparing workout to share" />
+            : <MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
           options={dropDownOptions}
           menuTriggerStyle={styles.iconContainer}
         />
@@ -416,6 +446,15 @@ const WorkoutHistoryDetails = () => {
           title="Name Template"
           onClose={() => setIsWorkoutNameSheetVisible(false)}
           onSave={(name) => handleSaveAsTemplate(name)}
+        />
+      )}
+      {workoutShare.share && workoutLink && (
+        <ShareWorkoutSheet
+          data={workoutShare.share.data}
+          link={workoutLink}
+          photoUri={workoutShare.share.photoUri}
+          onShareText={handleShareText}
+          onClose={workoutShare.close}
         />
       )}
       {feedItemId && isRespectUsersSheetVisible && (

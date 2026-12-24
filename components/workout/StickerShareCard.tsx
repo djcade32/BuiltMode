@@ -30,7 +30,7 @@ const WeekProgress = ({ week }: { week: ShareCardWeek }) => {
   const targetMet = week.activeDays >= week.targetDays;
   return (
     <>
-      <CardText style={styles.label}>{targetMet ? "TARGET MET" : "THIS WEEK"}</CardText>
+      <CardText style={styles.label}>{targetMet ? "TARGET MET" : "WEEKLY TARGET"}</CardText>
       <CardText style={styles.count}>
         {week.activeDays}
         <CardText style={styles.countTarget}>/{week.targetDays}</CardText>
