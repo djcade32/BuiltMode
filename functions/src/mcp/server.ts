@@ -1,4 +1,4 @@
-import { createAiTemplateRequestSchema, searchExercisesRequestSchema } from "@builtmode/shared/schemas/aiTemplate";
+import { createAiTemplateRequestSchema, editAiTemplateRequestSchema, searchExercisesRequestSchema } from "@builtmode/shared/schemas/aiTemplate";
 import {
   getExerciseProgressRequestSchema,
   getWeeklyProgressRequestSchema,
@@ -9,17 +9,18 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
-import { createAiTemplate, searchExercises } from "../functions/aiTemplate.js";
+import { createAiTemplate, editAiTemplate, searchExercises } from "../functions/aiTemplate.js";
 import { getExerciseProgress, getWeeklyProgress, listTemplates, listWorkouts } from "../functions/aiTraining.js";
 
 /** Creates the tools an AI assistant can use on behalf of one signed-in user. */
 export function createMcpServer(uid: string): McpServer {
   const server = new McpServer(
-    { name: "builtmode", title: "BuiltMode", version: "1.1.0" },
+    { name: "builtmode", title: "BuiltMode", version: "1.2.0" },
     {
       instructions: "BuiltMode is a workout tracker. To save a workout, find each exercise with search_exercises, " +
         "then call create_workout_template once with the returned exerciseIds. " +
-        "The tools that read training work only if the user allowed it when they connected.",
+        "To change a saved template, read it with list_workout_templates, then call edit_workout_template. " +
+        "Reading training and editing templates each work only if the user allowed it when they connected.",
     },
   );
 
@@ -64,10 +65,18 @@ export function createMcpServer(uid: string): McpServer {
 
   server.registerTool("list_workout_templates", {
     title: "List workout templates",
-    description: "Returns the user's saved workout templates with their exercises and sets.",
+    description: "Returns the user's saved workout templates with their exercises, sets and the IDs needed to edit them.",
     inputSchema: listTemplatesRequestSchema,
     annotations: { title: "List workout templates", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, (input) => runTool(() => listTemplates(uid, input)));
+
+  server.registerTool("edit_workout_template", {
+    title: "Edit workout template",
+    description: "Changes one saved template: its name, type, notes or exercises. Anything left out stays the same. " +
+      "The previous version cannot be restored. It cannot delete a template.",
+    inputSchema: editAiTemplateRequestSchema,
+    annotations: { title: "Edit workout template", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, (input) => runTool(() => editAiTemplate(uid, input)));
 
   return server;
 }

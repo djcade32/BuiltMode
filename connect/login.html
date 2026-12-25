@@ -44,10 +44,14 @@
         <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password" required />
         <label class="choice">
-          <input id="can-read-training" type="checkbox" aria-describedby="training-hint" />
+          <input id="can-read-training" type="checkbox" aria-describedby="choices-hint" />
           <span>Also let it read my workouts, PRs, weekly progress and templates</span>
         </label>
-        <p id="training-hint" class="hint">Optional. This applies to every AI assistant you connect. To change it, connect again.</p>
+        <label class="choice">
+          <input id="can-edit-templates" type="checkbox" aria-describedby="choices-hint" />
+          <span>Also let it edit my saved templates</span>
+        </label>
+        <p id="choices-hint" class="hint">Optional. Edits replace the saved version, and reading must be on to edit. This applies to every AI assistant you connect. To change it, connect again.</p>
         <!-- login.js enables this, so the form cannot be sent before the script is ready. -->
         <button id="submit" type="submit" disabled>Sign in and continue</button>
         <p id="error" role="alert"></p>

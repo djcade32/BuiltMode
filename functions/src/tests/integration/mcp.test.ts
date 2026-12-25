@@ -91,7 +91,11 @@ describe("MCP endpoint", () => {
       ["get_exercise_progress", "Get exercise progress", true],
       ["get_weekly_progress", "Get weekly progress", true],
       ["list_workout_templates", "List workout templates", true],
+      ["edit_workout_template", "Edit workout template", false],
     ]);
+    // Assistants use this to decide when to ask the user before overwriting something.
+    expect(tools.filter(({ annotations }) => annotations?.destructiveHint).map(({ name }) => name))
+      .toEqual(["edit_workout_template"]);
     expect(tools[1].inputSchema.required).toEqual(["name", "workoutType", "exercises"]);
   });
 
@@ -117,6 +121,23 @@ describe("MCP endpoint", () => {
     const allowed = await callTool("list_workout_templates", {});
     expect(allowed.isError).toBeFalsy();
     expect(JSON.parse(allowed.text)).toEqual({ templates: [] });
+  });
+
+  it("edits a template using the IDs from the template list", async () => {
+    await db.doc(`aiConnections/${UID}`).set({ uid: UID, canReadTraining: true, canEditTemplates: true });
+    await callTool("create_workout_template", {
+      name: "Push Day", workoutType: "strength", exercises: [{ exerciseId: "bench-press", sets: [{ reps: 8 }] }],
+    });
+    const { templates: [{ templateId, lastSavedAt, exercises }] } = JSON.parse((await callTool("list_workout_templates", {})).text);
+
+    const edited = await callTool("edit_workout_template", {
+      templateId, lastSavedAt,
+      exercises: [{ templateExerciseId: exercises[0].templateExerciseId }, { exerciseId: "lat-pulldown", sets: [{ reps: 10 }] }],
+    });
+
+    expect(edited.isError).toBeFalsy();
+    expect(JSON.parse(edited.text).template.exercises.map(({ name }: { name: string }) => name))
+      .toEqual(["Bench Press", "Lat Pulldown"]);
   });
 
   it("returns mistakes as messages the AI assistant can correct", async () => {
@@ -147,15 +168,15 @@ describe("handleCompleteAiConnection", () => {
     });
   });
 
-  it("saves the latest training choice, which is off unless the user ticks it", async () => {
+  it("saves the latest choices, which are off unless the user ticks them", async () => {
     jest.spyOn(global, "fetch").mockImplementation(async () =>
       new Response(JSON.stringify({ redirect_uri: "https://signin.example.test/continue" })));
-    const getChoice = async () => (await db.doc(`aiConnections/${UID}`).get()).get("canReadTraining");
+    const getChoices = async () => (await db.doc(`aiConnections/${UID}`).get()).data();
 
-    await handleCompleteAiConnection(request(0, { canReadTraining: true }));
-    expect(await getChoice()).toBe(true);
+    await handleCompleteAiConnection(request(0, { canReadTraining: true, canEditTemplates: true }));
+    expect(await getChoices()).toEqual({ uid: UID, canReadTraining: true, canEditTemplates: true });
     await handleCompleteAiConnection(request());
-    expect(await getChoice()).toBe(false);
+    expect(await getChoices()).toEqual({ uid: UID, canReadTraining: false, canEditTemplates: false });
   });
 
   it("requires a recent sign-in, a finished profile and an active account", async () => {

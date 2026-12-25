@@ -5,7 +5,7 @@ import {
   getWeeklyProgress,
   listTemplates,
   listWorkouts,
-  saveTrainingAccess,
+  saveAiPermissions,
 } from "../../functions/aiTraining";
 import { db } from "../../lib/firebaseAdmin.js";
 import { subtractWeeks } from "../../utils/time";
@@ -14,6 +14,7 @@ import { handleGetWeekId } from "../../utils/weekId";
 const UID = "ai-training-user";
 const OTHER_UID = "ai-training-other-user";
 const TIMEZONE = "America/New_York";
+const READ_ONLY = { canReadTraining: true, canEditTemplates: false };
 
 const bench = {
   id: "e1", exerciseId: "bench-press", name: "Bench Press", metricType: "weight_reps", units: "kg",
@@ -55,7 +56,7 @@ beforeEach(async () => {
   await clearTestData();
   await db.doc(`users/${UID}`).set({ uid: UID, homeTimezone: TIMEZONE, weeklyTargetDays: 4 });
   await db.doc(`aiConnections/${UID}`).set({ uid: UID });
-  await saveTrainingAccess(UID, true);
+  await saveAiPermissions(UID, READ_ONLY);
 });
 afterAll(clearTestData);
 
@@ -73,17 +74,22 @@ describe("training access", () => {
   });
 
   it("blocks every tool once the user turns access off or deletes their account", async () => {
-    await saveTrainingAccess(UID, false);
+    await saveAiPermissions(UID, { canReadTraining: false, canEditTemplates: true });
     for (const read of readAll) await expect(read()).rejects.toMatchObject({ code: "permission-denied" });
 
-    await saveTrainingAccess(UID, true);
+    await saveAiPermissions(UID, READ_ONLY);
     await db.doc(`accountDeletions/${UID}`).set({ status: "pending" });
     for (const read of readAll) await expect(read()).rejects.toMatchObject({ code: "failed-precondition" });
   });
 
+  it("never allows editing without reading", async () => {
+    await saveAiPermissions(UID, { canReadTraining: false, canEditTemplates: true });
+    expect((await db.doc(`aiConnections/${UID}`).get()).get("canEditTemplates")).toBe(false);
+  });
+
   it("does not recreate a connection that was deleted", async () => {
     await db.doc(`aiConnections/${UID}`).delete();
-    await expect(saveTrainingAccess(UID, true)).rejects.toThrow();
+    await expect(saveAiPermissions(UID, READ_ONLY)).rejects.toThrow();
     expect((await db.doc(`aiConnections/${UID}`).get()).exists).toBe(false);
   });
 });

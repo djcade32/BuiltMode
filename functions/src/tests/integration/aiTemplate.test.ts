@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import { Timestamp } from "firebase-admin/firestore";
-import { createAiTemplate, searchExercises } from "../../functions/aiTemplate";
+import { createAiTemplate, editAiTemplate, searchExercises } from "../../functions/aiTemplate";
+import { listTemplates } from "../../functions/aiTraining";
 import { handleSaveCustomExercise } from "../../functions/customExercise";
 import { db } from "../../lib/firebaseAdmin.js";
 
@@ -25,6 +26,7 @@ const clearTestData = async () => {
     await Promise.all(templates.docs.map((doc) => doc.ref.delete()));
     await db.recursiveDelete(db.doc(`users/${uid}`));
     await db.doc(`accountDeletions/${uid}`).delete();
+    await db.doc(`aiConnections/${uid}`).delete();
   }
 };
 
@@ -162,5 +164,136 @@ describe("createAiTemplate", () => {
     await db.doc(`accountDeletions/${UID}`).set({ requestedAt: Timestamp.now() });
     await expect(createAiTemplate(UID, pushDay())).rejects.toMatchObject({ code: "failed-precondition" });
     await expect(searchExercises(UID, { query: "squat" })).rejects.toMatchObject({ code: "failed-precondition" });
+  });
+});
+
+describe("editAiTemplate", () => {
+  const TEMPLATE_ID = "ai-edit-template";
+  const SAVED_AT = Timestamp.fromDate(new Date("2026-12-01T12:00:00Z"));
+  const lastSavedAt = SAVED_AT.toDate().toISOString();
+
+  // Includes a superset and calorie targets, which assistants cannot create or see.
+  const row = {
+    id: "row", exerciseId: "barbell-row", name: "Barbell Row", metricType: "weight_reps", units: "kg", restSeconds: 90,
+    notes: "Flat back", sets: [{ id: "r1", reps: 8, weight: 60 }],
+  };
+  const curl = {
+    id: "curl", exerciseId: "cable-curl", name: "Cable Curl", metricType: "weight_reps", units: "lbs",
+    supersetId: "s1", supersetRestSeconds: 60, sets: [{ id: "c1", reps: 12 }],
+  };
+  const pushdown = { ...curl, id: "pushdown", exerciseId: "tricep-pushdown", name: "Tricep Pushdown", sets: [{ id: "p1", reps: 12 }] };
+  const bike = {
+    id: "bike", exerciseId: "assault-bike", name: "Assault Bike", metricType: "calories", units: null,
+    sets: [{ id: "b1", calories: 20 }],
+  };
+  const original = [row, curl, pushdown, bike];
+  const keep = (...ids: string[]) => ids.map((templateExerciseId) => ({ templateExerciseId }));
+
+  const saveTemplate = (id: string, overrides = {}) => db.doc(`templates/${id}`).set({
+    id, uid: UID, name: "Pull Day", workoutType: "strength", notes: "Go steady", exercises: original,
+    createdAt: SAVED_AT, completedAt: SAVED_AT, updatedAt: SAVED_AT, ...overrides,
+  });
+  const getTemplate = async () => (await db.doc(`templates/${TEMPLATE_ID}`).get()).data()!;
+  const edit = (changes: object, uid = UID) => editAiTemplate(uid, { templateId: TEMPLATE_ID, lastSavedAt, ...changes });
+  const allowEditing = (uid: string, canEditTemplates = true) =>
+    db.doc(`aiConnections/${uid}`).set({ uid, canReadTraining: true, canEditTemplates });
+
+  beforeEach(async () => {
+    await saveTemplate(TEMPLATE_ID);
+    await allowEditing(UID);
+    await allowEditing(OTHER_UID);
+  });
+
+  it("changes only the fields it is given", async () => {
+    await edit({ name: "Back Day" });
+
+    const { updatedAt, completedAt, ...template } = await getTemplate();
+    expect(template).toEqual({
+      id: TEMPLATE_ID, uid: UID, name: "Back Day", workoutType: "strength", notes: "Go steady",
+      exercises: original, createdAt: SAVED_AT,
+    });
+    expect(updatedAt.toMillis()).toBeGreaterThan(SAVED_AT.toMillis());
+    expect(completedAt).toEqual(updatedAt);
+  });
+
+  it("swaps, adjusts, reorders and removes exercises while keeping the rest exactly as they were", async () => {
+    await edit({
+      exercises: [
+        ...keep("bike", "curl", "pushdown"),
+        { exerciseId: "seated-cable-row", sets: [{ reps: 10 }] },
+      ],
+    });
+    const { exercises } = await getTemplate();
+    expect(exercises.slice(0, 3)).toEqual([bike, curl, pushdown]);
+    expect(exercises[3]).toMatchObject({ name: "Seated Cable Row", sets: [{ reps: 10 }] });
+  });
+
+  it("changes an exercise's sets, rest and notes in its own units", async () => {
+    await edit({
+      exercises: [
+        { templateExerciseId: "row", sets: [{ reps: 5, weight: 65 }, { reps: 5, weight: 65 }], restSeconds: 120, notes: "" },
+        ...keep("curl", "pushdown", "bike"),
+      ],
+    });
+    const [changed] = (await getTemplate()).exercises;
+    const { notes: _notes, ...rowWithoutNotes } = row;
+    expect(changed).toEqual({
+      ...rowWithoutNotes, restSeconds: 120,
+      sets: [{ id: expect.any(String), reps: 5, weight: 65 }, { id: expect.any(String), reps: 5, weight: 65 }],
+    });
+  });
+
+  it("returns the saved time needed for the next edit", async () => {
+    const { template } = await edit({ notes: "" });
+    const { templates } = await listTemplates(UID, {});
+    expect(templates).toEqual([template]);
+    await expect(editAiTemplate(UID, {
+      templateId: TEMPLATE_ID, lastSavedAt: template.lastSavedAt, name: "Back Day",
+    })).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["splitting a superset", { exercises: keep("curl", "row", "pushdown") }, "adjacent"],
+    ["removing half of a superset", { exercises: keep("row", "curl") }, "at least two"],
+    ["uneven superset sets", { exercises: [{ templateExerciseId: "curl", sets: [{ reps: 8 }, { reps: 8 }] }, ...keep("pushdown")] }, "same nonzero number"],
+    ["a superset's rest", { exercises: [{ templateExerciseId: "curl", restSeconds: 30 }, ...keep("pushdown")] }, "in the app"],
+    ["hidden calorie targets", { exercises: [{ templateExerciseId: "bike", sets: [{}] }] }, "in the app"],
+    ["an exercise from another template", { exercises: keep("made-up") }, "not in this template"],
+    ["the same exercise twice", { exercises: keep("row", "row") }, "used twice"],
+    ["a value the exercise does not use", { exercises: [{ templateExerciseId: "row", sets: [{ durationSec: 30 }] }] }, "durationSec"],
+    ["removing every exercise", { exercises: [] }, "exercises"],
+    ["no changes", {}, "at least one change"],
+  ])("rejects %s without saving", async (_case, changes, message) => {
+    await expect(edit(changes)).rejects.toMatchObject({
+      code: "invalid-argument", message: expect.stringContaining(message),
+    });
+    expect(await getTemplate()).toMatchObject({ exercises: original, updatedAt: SAVED_AT });
+  });
+
+  it("does not overwrite a change made after the assistant read the template", async () => {
+    await db.doc(`templates/${TEMPLATE_ID}`).update({ name: "Changed in the app", updatedAt: Timestamp.now() });
+    await expect(edit({ name: "Back Day" })).rejects.toMatchObject({ code: "failed-precondition" });
+    expect((await getTemplate()).name).toBe("Changed in the app");
+  });
+
+  it("saves only one of two edits made at the same time", async () => {
+    const results = await Promise.allSettled([edit({ name: "One" }), edit({ name: "Two" })]);
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  it("does not take another template's name", async () => {
+    await saveTemplate("ai-edit-other", { name: "Leg Day" });
+    await expect(edit({ name: "leg day " })).rejects.toMatchObject({ code: "already-exists" });
+    await expect(edit({ name: "Leg Day", workoutType: "mixed" })).resolves.toBeDefined();
+  });
+
+  it("requires permission, ownership and an active account", async () => {
+    await expect(edit({ name: "Mine" }, OTHER_UID)).rejects.toMatchObject({ code: "not-found" });
+    await allowEditing(UID, false);
+    await expect(edit({ name: "Back Day" })).rejects.toMatchObject({ code: "permission-denied" });
+    await allowEditing(UID);
+    await db.doc(`accountDeletions/${UID}`).set({ requestedAt: Timestamp.now() });
+    await expect(edit({ name: "Back Day" })).rejects.toMatchObject({ code: "failed-precondition" });
+    expect((await getTemplate()).name).toBe("Pull Day");
   });
 });
