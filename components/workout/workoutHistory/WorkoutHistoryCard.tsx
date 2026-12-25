@@ -50,7 +50,7 @@ const WorkoutHistoryCard = ({ workout, onPress }: Props) => {
       <View style={styles.workoutFooterContainer}>
         <ThemedText style={styles.workoutFooterText}>
           <MaterialCommunityIcons name="clock" size={12} /> {durationTimeString(workout.duration)} •{" "}
-          {workout.exercises.length} exercises
+          {workout.exercises.length} {workout.exercises.length === 1 ? "exercise" : "exercises"}
         </ThemedText>
       </View>
     </TouchableOpacity>

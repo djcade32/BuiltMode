@@ -60,7 +60,7 @@ const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
       </View>
       <ThemedText
         style={[styles.templateItemNumOfExercises, { marginBottom: 5, color: Colors.gray }]}
-      >{`${exercises.length} exercises${supersetCount ? ` · ${supersetCount} superset${supersetCount === 1 ? "" : "s"}` : ""}`}</ThemedText>
+      >{`${exercises.length} ${exercises.length === 1 ? "exercise" : "exercises"}${supersetCount ? ` · ${supersetCount} superset${supersetCount === 1 ? "" : "s"}` : ""}`}</ThemedText>
       <ThemedText style={styles.templateItemNumOfExercises}>
         {firstLetterToUpperCase(workoutType ?? "other")}
       </ThemedText>
