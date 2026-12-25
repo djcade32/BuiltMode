@@ -105,7 +105,7 @@ const TemplateItem = ({ template, onPress }: TemplateItemProps) => {
       </ThemedText>
 
       <ThemedText style={[styles.templateItemNumOfExercises, styles.templateExerciseCount]}>
-        {`${exercises.length} exercises`}
+        {`${exercises.length} ${exercises.length === 1 ? "exercise" : "exercises"}`}
       </ThemedText>
 
       <ThemedText style={styles.templateItemNumOfExercises}>
@@ -150,7 +150,7 @@ const LastWorkout = ({ workout, onPress }: WorkoutItemProps) => {
       </ThemedText>
 
       <ThemedText style={styles.lastWorkoutInfoText}>
-        {exercises.length} exercises • {firstLetterToUpperCase(workoutType ?? "other")}
+        {exercises.length} {exercises.length === 1 ? "exercise" : "exercises"} • {firstLetterToUpperCase(workoutType ?? "other")}
       </ThemedText>
 
       <View style={styles.lastWorkoutFooterContainer}>
