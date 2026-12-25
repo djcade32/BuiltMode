@@ -1,17 +1,30 @@
-import { EXERCISES, getCatalogExercise, getDefaultUnits, toCustomExerciseId } from "@builtmode/shared";
+import {
+  EXERCISES,
+  getCatalogExercise,
+  getDefaultUnits,
+  getSupersetValidationIssues,
+  toCustomExerciseId,
+} from "@builtmode/shared";
 import {
   AiTemplateExercise,
   AiTemplateSet,
   createAiTemplateRequestSchema,
+  editAiTemplateRequestSchema,
+  KeptTemplateExercise,
   searchExercisesRequestSchema,
 } from "@builtmode/shared/schemas/aiTemplate";
 import { customExerciseSchema } from "@builtmode/shared/schemas/custom-exercise";
 import { SaveAsTemplateResponse } from "@builtmode/shared/types/template";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseType } from "@builtmode/shared/types/workout";
+import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "node:crypto";
+import { getTemplate } from "../firestore/template.js";
+import { getUserByUid } from "../firestore/user.js";
 import { db } from "../lib/firebaseAdmin.js";
 import { assertAccountActive } from "../services/accountDeletionGuard.js";
+import { Template } from "../types/template.js";
+import { assertAllowed, getLastSavedAt, toReadableTemplate } from "./aiTraining.js";
 import { handleSaveAsTemplate } from "./template.js";
 
 const MAX_SEARCH_RESULTS = 20;
@@ -65,8 +78,7 @@ export async function createAiTemplate(uid: string, input: unknown): Promise<Sav
   await assertAccountActive(uid);
 
   const { name, workoutType, notes, exercises } = parsed.data;
-  const usesCustomExercise = exercises.some(({ exerciseId }) => exerciseId.startsWith("custom:"));
-  const customExercises = usesCustomExercise ? await getCustomExercises(uid) : [];
+  const customExercises = await getCustomExercisesUsedBy(uid, exercises);
 
   return handleSaveAsTemplate(uid, {
     id: `${randomUUID()}-template`,
@@ -75,6 +87,118 @@ export async function createAiTemplate(uid: string, input: unknown): Promise<Sav
     notes,
     exercises: exercises.map((exercise) => toTemplateExercise(exercise, customExercises)),
   });
+}
+
+/** Changes a saved template. Everything the assistant leaves out stays as it was. */
+export async function editAiTemplate(uid: string, input: unknown) {
+  const parsed = editAiTemplateRequestSchema.safeParse(input);
+  if (!parsed.success) throw invalidInput(parsed.error.issues);
+  await assertAllowed(uid, "canEditTemplates");
+
+  const { templateId, lastSavedAt, name, workoutType, notes, exercises } = parsed.data;
+  if ([name, workoutType, notes, exercises].every((change) => change === undefined)) {
+    throw new HttpsError("invalid-argument", "Include at least one change.");
+  }
+  const newExercises = exercises?.filter((exercise) => "exerciseId" in exercise) ?? [];
+  const customExercises = await getCustomExercisesUsedBy(uid, newExercises);
+
+  return db.runTransaction(async (tx) => {
+    const user = await getUserByUid(tx, uid);
+    const template = await getTemplate(tx, templateId) as Template | undefined;
+    if (!user.exists || template?.uid !== uid) {
+      throw new HttpsError("not-found", "Template not found. List the user's templates to get its templateId.");
+    }
+    if (new Date(lastSavedAt).toISOString() !== getLastSavedAt(template)) {
+      throw new HttpsError("failed-precondition", "This template changed after you read it. List the templates again.");
+    }
+
+    const now = Timestamp.now();
+    const changes = {
+      ...(name !== undefined && { name }),
+      ...(workoutType !== undefined && { workoutType }),
+      ...(notes !== undefined && { notes }),
+      ...(exercises && { exercises: applyExerciseChanges(template.exercises, exercises, customExercises) }),
+      // The app lists templates by completedAt, so an edited one moves to the top, as it does when saved in the app.
+      completedAt: now,
+      updatedAt: now,
+    };
+    const edited: Template = { ...template, ...changes };
+
+    if (name !== undefined || workoutType !== undefined) {
+      const templates = await tx.get(db.collection("templates").where("uid", "==", uid));
+      const isTaken = templates.docs.some((doc) => doc.id !== templateId && hasSameName(doc.data() as Template, edited));
+      if (isTaken) {
+        throw new HttpsError("already-exists", "Another template already has this name and workout type.");
+      }
+    }
+
+    tx.update(db.doc(`templates/${templateId}`), changes);
+    // Saving a template also updates the user, so two saves cannot take the same name at once.
+    tx.update(user.ref, { updatedAt: now });
+    return { template: toReadableTemplate(edited) };
+  });
+}
+
+function hasSameName(a: Template, b: Template): boolean {
+  const getKey = ({ name, workoutType }: Template) => `${workoutType ?? "other"}:${name?.trim().toLowerCase()}`;
+  return getKey(a) === getKey(b);
+}
+
+function applyExerciseChanges(
+  current: Exercise[],
+  requested: (KeptTemplateExercise | AiTemplateExercise)[],
+  customExercises: AvailableExercise[],
+): Exercise[] {
+  const remaining = new Map(current.map((exercise) => [exercise.id, exercise]));
+
+  const exercises = requested.map((exercise) => {
+    if (!("templateExerciseId" in exercise)) return toTemplateExercise(exercise, customExercises);
+
+    const { templateExerciseId } = exercise;
+    const kept = remaining.get(templateExerciseId);
+    if (!kept) {
+      throw new HttpsError(
+        "invalid-argument",
+        `templateExerciseId "${templateExerciseId}" is not in this template, or was used twice.`,
+      );
+    }
+    remaining.delete(templateExerciseId);
+    return adjustExercise(kept, exercise);
+  });
+
+  const [issue] = getSupersetValidationIssues(exercises);
+  if (issue) {
+    throw new HttpsError(
+      "invalid-argument",
+      `${issue.message} Keep the superset's exercises together with equal sets, or ask the user to change it in the app.`,
+    );
+  }
+  return exercises;
+}
+
+function adjustExercise(current: Exercise, { sets, restSeconds, notes }: KeptTemplateExercise): Exercise {
+  const { name, metricType } = current;
+  // Assistants cannot see calorie targets, so replacing these sets would erase them.
+  if (sets && !SET_VALUES_BY_METRIC[metricType]) {
+    throw new HttpsError("invalid-argument", `The sets of ${name} can only be changed in the app.`);
+  }
+  if (restSeconds !== undefined && (current.supersetId || metricType === "completion")) {
+    throw new HttpsError("invalid-argument", `The rest time of ${name} can only be changed in the app.`);
+  }
+
+  const adjusted: Exercise = {
+    ...current,
+    ...(sets && { sets: sets.map((set) => toTemplateSet(set, metricType, name)) }),
+    ...(restSeconds !== undefined && { restSeconds }),
+    ...(notes && { notes }),
+  };
+  if (notes === "") delete adjusted.notes;
+  return adjusted;
+}
+
+/** Skips the database read when a workout only uses built-in exercises. */
+async function getCustomExercisesUsedBy(uid: string, exercises: AiTemplateExercise[]): Promise<AvailableExercise[]> {
+  return exercises.some(({ exerciseId }) => exerciseId.startsWith("custom:")) ? getCustomExercises(uid) : [];
 }
 
 async function getCustomExercises(uid: string): Promise<AvailableExercise[]> {

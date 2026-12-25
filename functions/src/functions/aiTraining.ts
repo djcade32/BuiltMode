@@ -23,10 +23,15 @@ const MAX_TEMPLATES = 50;
 
 const connectionRef = (uid: string) => db.doc(`aiConnections/${uid}`);
 
-/** Saves whether the user's AI assistants may read their training. The latest sign-in decides. */
-export async function saveTrainingAccess(uid: string, canReadTraining: boolean): Promise<void> {
+export type AiPermissions = { canReadTraining: boolean; canEditTemplates: boolean };
+
+/** Saves what the user's AI assistants may do. The latest sign-in decides. */
+export async function saveAiPermissions(uid: string, permissions: AiPermissions): Promise<void> {
+  const { canReadTraining } = permissions;
+  // An assistant has to read a template before it can edit it.
+  const canEditTemplates = canReadTraining && permissions.canEditTemplates;
   // update() fails when the connection is gone, so this cannot bring back a deleted account's record.
-  await connectionRef(uid).update({ canReadTraining });
+  await connectionRef(uid).update({ canReadTraining, canEditTemplates });
 }
 
 /** The user's most recent workouts, newest first. */
@@ -132,23 +137,47 @@ export async function listTemplates(uid: string, input: unknown) {
   const templates = await db.collection("templates")
     .where("uid", "==", uid).orderBy("completedAt", "desc").limit(MAX_TEMPLATES).get();
   return {
-    templates: templates.docs.map((doc) => doc.data() as Template).map((template) => ({
-      name: template.name,
-      workoutType: template.workoutType,
-      notes: template.notes || undefined,
-      exercises: template.exercises.map(toReadableExercise),
+    templates: templates.docs.map((doc) => toReadableTemplate(doc.data() as Template)),
+  };
+}
+
+/** A template with the IDs and saved time an assistant needs to edit it. */
+export function toReadableTemplate(template: Template) {
+  return {
+    templateId: template.id,
+    lastSavedAt: getLastSavedAt(template),
+    name: template.name,
+    workoutType: template.workoutType,
+    notes: template.notes || undefined,
+    exercises: template.exercises.map((exercise) => ({
+      templateExerciseId: exercise.id,
+      ...toReadableExercise(exercise),
     })),
   };
 }
 
-async function assertCanReadTraining(uid: string): Promise<void> {
+export function getLastSavedAt({ updatedAt, completedAt }: Template): string {
+  // Older templates may lack updatedAt.
+  return (updatedAt ?? completedAt).toDate().toISOString();
+}
+
+const assertCanReadTraining = (uid: string) => assertAllowed(uid, "canReadTraining");
+
+const PERMISSION_NAMES: Record<keyof AiPermissions, string> = {
+  canReadTraining: "read their training",
+  canEditTemplates: "edit their templates",
+};
+
+/** Rejects unless the user ticked this permission when they connected. */
+export async function assertAllowed(uid: string, permission: keyof AiPermissions): Promise<void> {
   await assertAccountActive(uid);
   const connection = await connectionRef(uid).get();
-  if (connection.get("canReadTraining") !== true) {
+  if (connection.get(permission) !== true) {
+    const action = PERMISSION_NAMES[permission];
     throw new HttpsError(
       "permission-denied",
-      "The user has not allowed AI assistants to read their training. To allow it, they can disconnect BuiltMode " +
-        "in this assistant's settings, connect it again, and tick the training box when they sign in.",
+      `The user has not allowed AI assistants to ${action}. To allow it, they can disconnect BuiltMode in this ` +
+        `assistant's settings, connect it again, and tick the box to let it ${action} when they sign in.`,
     );
   }
 }
