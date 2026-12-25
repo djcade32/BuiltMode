@@ -7,13 +7,18 @@ import { authkitUrl, getUidFromToken, mcpUrl } from "../mcp/auth.js";
 import { createMcpServer } from "../mcp/server.js";
 import { assertAccountActive } from "../services/accountDeletionGuard.js";
 import { completeWorkosLogin, workosApiKey } from "../services/workosService.js";
+import { saveTrainingAccess } from "./aiTraining.js";
 
 type Response = Parameters<Parameters<typeof onRequest>[0]>[1];
 
 const METADATA_PATH = "/.well-known/oauth-protected-resource";
 const MAX_SIGN_IN_AGE_SECONDS = 5 * 60;
 
-const completeAiConnectionRequestSchema = z.object({ externalAuthId: z.string().min(1).max(200) });
+const completeAiConnectionRequestSchema = z.object({
+  externalAuthId: z.string().min(1).max(200),
+  // Missing from login pages loaded before this choice existed.
+  canReadTraining: z.boolean().default(false),
+});
 
 /** The public endpoint AI assistants connect to. */
 export async function handleMcpRequest(req: Request, res: Response): Promise<void> {
@@ -69,7 +74,9 @@ export async function handleCompleteAiConnection({ auth, data }: Pick<CallableRe
   }
 
   try {
-    return { redirectUrl: await completeWorkosLogin(parsed.data.externalAuthId, { id: uid, email }) };
+    const redirectUrl = await completeWorkosLogin(parsed.data.externalAuthId, { id: uid, email });
+    await saveTrainingAccess(uid, parsed.data.canReadTraining);
+    return { redirectUrl };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     logger.error("AI assistant connection failed", { uid, error });

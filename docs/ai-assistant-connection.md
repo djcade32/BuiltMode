@@ -1,8 +1,9 @@
 # AI assistant connection
 
 Claude and ChatGPT connect to `https://connect.getbuiltmode.com/mcp`. They can
-search exercises and save new workout templates. They cannot read workouts or
-change existing templates.
+search exercises and save new workout templates. If the user allows it, they can
+also read workouts, PRs, weekly progress and templates. They cannot change
+existing templates, or read photos, body measurements or calories.
 
 ## How a user connects
 
@@ -15,6 +16,20 @@ change existing templates.
 
 The `redirectUrl` gives access to the account. Never show or log it.
 
+## Permission to read training
+
+The login page has an optional checkbox, off by default. `completeAiConnection`
+saves the choice as `canReadTraining` in `aiConnections/{uid}`, and every tool in
+`aiTraining.ts` checks it. People who connected before the checkbox existed have no
+saved choice, so those tools ask them to connect again.
+
+The choice belongs to the account, not to one assistant, and the latest sign-in
+decides. Connecting a second assistant without ticking the box turns access off
+for both.
+
+The tools list each field they return, so a new field on a workout is not shared
+until someone adds it on purpose.
+
 ## Where the code lives
 
 - `connect/`: login page, served by Firebase Hosting.
@@ -23,6 +38,7 @@ The `redirectUrl` gives access to the account. Never show or log it.
 - `functions/src/mcp/auth.ts`: checks tokens.
 - `functions/src/mcp/server.ts`: the tools assistants can use.
 - `functions/src/functions/aiTemplate.ts`: exercise search and template creation.
+- `functions/src/functions/aiTraining.ts`: reads training, and checks permission.
 - `functions/src/services/workosService.ts`: calls to WorkOS.
 
 ## Settings
@@ -45,12 +61,15 @@ the API key.
 With the Auth and Firestore emulators running, run from `functions/`:
 
 ```bash
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-builtmode npx jest mcp aiTemplate
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-builtmode npx jest mcp aiTemplate aiTraining
 ```
 
 Claude and ChatGPT cannot reach localhost, so test those against production.
 
 ## Deploying
+
+ChatGPT scans the server daily, and new tools can go live without a new
+submission. Publish any privacy policy and help page changes first.
 
 Deploy the functions before the login page:
 
