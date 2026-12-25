@@ -79,7 +79,7 @@ describe("MCP endpoint", () => {
     expect(metadata).toMatchObject({ resource: `${baseUrl}/mcp`, authorization_servers: [baseUrl] });
   });
 
-  it("describes both tools and whether they change data", async () => {
+  it("describes every tool and whether they change data", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
     await client.close();
@@ -87,6 +87,10 @@ describe("MCP endpoint", () => {
     expect(tools.map(({ name, annotations }) => [name, annotations?.title, annotations?.readOnlyHint])).toEqual([
       ["search_exercises", "Search exercises", true],
       ["create_workout_template", "Create workout template", false],
+      ["list_workouts", "List recent workouts", true],
+      ["get_exercise_progress", "Get exercise progress", true],
+      ["get_weekly_progress", "Get weekly progress", true],
+      ["list_workout_templates", "List workout templates", true],
     ]);
     expect(tools[1].inputSchema.required).toEqual(["name", "workoutType", "exercises"]);
   });
@@ -104,6 +108,17 @@ describe("MCP endpoint", () => {
     expect(templates.docs.map((doc) => doc.get("name"))).toEqual(["Push Day"]);
   });
 
+  it("reads training only after the user allows it", async () => {
+    const blocked = await callTool("list_workout_templates", {});
+    expect(blocked.isError).toBe(true);
+    expect(blocked.text).toContain("has not allowed");
+
+    await db.doc(`aiConnections/${UID}`).set({ uid: UID, canReadTraining: true });
+    const allowed = await callTool("list_workout_templates", {});
+    expect(allowed.isError).toBeFalsy();
+    expect(JSON.parse(allowed.text)).toEqual({ templates: [] });
+  });
+
   it("returns mistakes as messages the AI assistant can correct", async () => {
     const result = await callTool("create_workout_template", {
       name: "Push Day", workoutType: "strength", exercises: [{ exerciseId: "made-up", sets: [{ reps: 8 }] }],
@@ -114,9 +129,9 @@ describe("MCP endpoint", () => {
 });
 
 describe("handleCompleteAiConnection", () => {
-  const request = (signedInSecondsAgo = 0) => ({
+  const request = (signedInSecondsAgo = 0, choices = {}) => ({
     auth: { uid: UID, token: { email: EMAIL, auth_time: Date.now() / 1000 - signedInSecondsAgo } },
-    data: { externalAuthId: "login-1", uid: "someone-else" },
+    data: { externalAuthId: "login-1", uid: "someone-else", ...choices },
   }) as never;
   const mockWorkos = (status: number, body: object) =>
     jest.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -130,6 +145,17 @@ describe("handleCompleteAiConnection", () => {
     expect(JSON.parse(workos.mock.calls[0][1]!.body as string)).toEqual({
       external_auth_id: "login-1", user: { id: UID, email: EMAIL },
     });
+  });
+
+  it("saves the latest training choice, which is off unless the user ticks it", async () => {
+    jest.spyOn(global, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ redirect_uri: "https://signin.example.test/continue" })));
+    const getChoice = async () => (await db.doc(`aiConnections/${UID}`).get()).get("canReadTraining");
+
+    await handleCompleteAiConnection(request(0, { canReadTraining: true }));
+    expect(await getChoice()).toBe(true);
+    await handleCompleteAiConnection(request());
+    expect(await getChoice()).toBe(false);
   });
 
   it("requires a recent sign-in, a finished profile and an active account", async () => {

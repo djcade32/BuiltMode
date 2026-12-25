@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 test.each([
-  ["Privacy Policy", PrivacyPolicy, "11. Contact Us", "December 21, 2026"],
+  ["Privacy Policy", PrivacyPolicy, "11. Contact Us", "December 25, 2026"],
   ["Terms of Service", TermsOfService, "14. Contact", "December 12, 2026"],
 ] as const)("%s displays the supplied document without requiring an account", (title, Screen, lastHeading, effectiveDate) => {
   render(<Screen />);

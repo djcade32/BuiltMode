@@ -17,6 +17,31 @@
       "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
     }
   ],
+  "hosting": {
+    "public": "connect",
+    "cleanUrls": true,
+    "rewrites": [
+      { "source": "/mcp", "function": { "functionId": "mcp", "region": "us-central1" } },
+      {
+        "source": "/.well-known/oauth-protected-resource{,/**}",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      }
+    ],
+    "headers": [
+      {
+        "source": "/.well-known/openai-apps-challenge",
+        "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+      },
+      {
+        "source": "/login*",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      }
+    ]
+  },
   "emulators": {
     "auth": {
       "port": 9099,

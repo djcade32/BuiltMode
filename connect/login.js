@@ -65,7 +65,10 @@ async function handleSubmit(event) {
 
   try {
     await signInWithEmailAndPassword(auth, form.email.value.trim(), form.password.value);
-    const { data } = await completeAiConnection({ externalAuthId });
+    const { data } = await completeAiConnection({
+      externalAuthId,
+      canReadTraining: document.getElementById("can-read-training").checked,
+    });
     // This link grants access to the account, so never show or log it.
     location.replace(data.redirectUrl);
   } catch (error) {
