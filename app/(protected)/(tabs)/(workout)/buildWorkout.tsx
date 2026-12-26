@@ -17,6 +17,7 @@ import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import {
   BUILD_TOUR_TARGETS,
@@ -41,6 +42,7 @@ import {
   ExerciseMetricType,
   ExerciseSet,
   ExerciseUnit,
+  getExerciseId,
   withExerciseUnit,
   withMetricType,
   WorkoutType,
@@ -114,6 +116,10 @@ const BuildWorkout = () => {
 
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
   const firstExerciseId = exercises[0]?.id;
+  const lastWorkouts = useLastWorkouts(
+    user?.uid ?? "",
+    exercises.map(getExerciseId).filter((id): id is string => id !== null),
+  );
 
   const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
 
@@ -548,6 +554,7 @@ const BuildWorkout = () => {
       <BuildExerciseItem
         key={exercise.id}
         exercise={exercise}
+        lastWorkouts={lastWorkouts[getExerciseId(exercise) ?? ""]}
         onConfigureRest={!exercise.supersetId && exercise.metricType !== "completion" ? () => setRestExerciseId(exercise.id) : undefined}
         supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
         isTourTarget={exercise.id === firstExerciseId}
@@ -885,7 +892,7 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 12,
     flex: 1,
   },
 

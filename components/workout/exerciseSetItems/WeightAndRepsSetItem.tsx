@@ -1,12 +1,12 @@
-import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
-import { Border, Colors, Typography } from "@/constants/theme";
+import { Colors, Typography } from "@/constants/theme";
 import { sanitizeDecimalInput } from "@/lib/utils/decimalInput";
 import { Exercise, ExerciseSet } from "@/packages/shared/src";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { SET_COLUMNS } from "../SetTableHeader";
 
 type Props = {
   exerciseId: string;
@@ -20,8 +20,6 @@ type Props = {
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
   isActive?: boolean;
-  isCompleted?: boolean;
-  containerStyle?: ViewStyle;
   autoFocus?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -66,8 +64,6 @@ const WeightAndRepsSetItem = ({
   setSetUpdateTransactions,
   cascade = true,
   isActive = false,
-  isCompleted = false,
-  containerStyle,
   autoFocus = false,
   onBlur,
   onFocus,
@@ -221,34 +217,24 @@ const WeightAndRepsSetItem = ({
   };
 
   return (
-    <View style={[styles.exerciseSetContainer, containerStyle]}>
-      {isCompleted && (
-        <View style={styles.checkmarkIconContainer}>
-          <Feather name="check" size={12} color={Colors.accent.primary} />
-        </View>
-      )}
-
-      {isActive && isCompleted ? null : (
-        <ThemedText style={styles.exerciseSetSetText}>
-          SET{"\n"}
-          {setIndex}
-        </ThemedText>
-      )}
-
-      <View style={styles.exerciseSetInputs}>
+    <View style={styles.container}>
+      <View style={styles.inputs}>
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
           value={weightInputValue}
           onChangeText={handleEditWeight}
-          postText={exercise.units ?? "lbs"}
-          postTextStyle={{ color: Colors.icon, fontSize: 12 }}
-          containerStyle={{ ...styles.setInput, ...styles.weightInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
+          containerStyle={{
+            ...styles.setInput,
+            width: SET_COLUMNS.weight,
+            borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+          }}
           keyboardType="decimal-pad"
           onBlur={onBlur}
           onFocus={onFocus}
           autoFocus={autoFocus}
-          style={
+          style={[
+            styles.inputText,
             isActive
               ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
               : {
@@ -257,25 +243,26 @@ const WeightAndRepsSetItem = ({
                       ? Colors.text.primary
                       : Colors.text.secondary
                     : Colors.text.primary,
-                }
-          }
+                },
+          ]}
           selectTextOnFocus
         />
-
-        <ThemedText style={{ color: Colors.icon }}>|</ThemedText>
 
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
           value={set.reps?.toString() ?? "0"}
           onChangeText={handleEditReps}
-          postText="reps"
-          postTextStyle={{ color: Colors.icon, fontSize: 12 }}
-          containerStyle={{ ...styles.setInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
+          containerStyle={{
+            ...styles.setInput,
+            width: SET_COLUMNS.reps,
+            borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+          }}
           keyboardType="number-pad"
           onBlur={onBlur}
           onFocus={onFocus}
-          style={
+          style={[
+            styles.inputText,
             isActive
               ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
               : {
@@ -284,8 +271,8 @@ const WeightAndRepsSetItem = ({
                       ? Colors.text.primary
                       : Colors.text.secondary
                     : Colors.text.primary,
-                }
-          }
+                },
+          ]}
           selectTextOnFocus
         />
       </View>
@@ -296,7 +283,7 @@ const WeightAndRepsSetItem = ({
             <Feather name="x" size={16} color={Colors.icon} />
           </Pressable>
         ) : (
-          <View style={{ width: 16 }} />
+          <View style={{ width: SET_COLUMNS.remove }} />
         )}
       </View>
     </View>
@@ -306,45 +293,22 @@ const WeightAndRepsSetItem = ({
 export default WeightAndRepsSetItem;
 
 const styles = StyleSheet.create({
-  exerciseSetContainer: {
+  container: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    backgroundColor: "#1f222888",
-    borderRadius: Border.radius.md,
-    padding: 10,
-    gap: 10,
+    gap: SET_COLUMNS.gap,
   },
-  exerciseSetSetText: {
-    color: Colors.icon,
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    lineHeight: 16,
-  },
-  exerciseSetInputs: {
-    flex: 1,
+  inputs: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
+    gap: SET_COLUMNS.gap,
+  },
+  inputText: {
+    textAlign: "center",
   },
   setInput: {
     backgroundColor: Colors.background.primary,
-    width: 85,
     gap: 2,
     paddingHorizontal: 8,
-  },
-  // A little wider than reps so decimal weights like 137.5 fit without being cut off.
-  weightInput: {
-    width: 92,
-  },
-  checkmarkIconContainer: {
-    width: 20,
-    height: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.sm,
   },
 });
