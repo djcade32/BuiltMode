@@ -24,6 +24,7 @@ import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
 import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
 import { ACTIVE_WORKOUT_TOUR_TARGETS, activeWorkoutSteps } from "@/lib/tours/activeWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
@@ -33,7 +34,7 @@ import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSa
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getSupersetProgress, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
-import { withExerciseUnit, withMetricType } from "@builtmode/shared";
+import { getExerciseId, withExerciseUnit, withMetricType } from "@builtmode/shared";
 import { useUserStore } from "@/stores/user-store";
 import type { ActiveWorkoutEdit } from "@/stores/workout-store";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -114,6 +115,11 @@ const ActiveWorkout = () => {
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
   const [isNotesSheetVisible, setIsNotesSheetVisible] = useState(false);
+
+  const lastWorkouts = useLastWorkouts(
+    user?.uid ?? "",
+    (activeWorkoutDraft?.exercises ?? []).map(getExerciseId).filter((id): id is string => id !== null),
+  );
 
   const finishedDurationSec = activeWorkoutDraft?.finishedDurationSec;
   const isFinishLocked = finishedDurationSec !== undefined && activeWorkoutDraft?.status === "active";
@@ -733,6 +739,7 @@ const ActiveWorkout = () => {
                 <CurrentWorkoutCard
                   exercise={activeWorkoutDraft.exercises[currentExerciseIndex]}
                   index={currentExerciseIndex + 1}
+                  lastWorkouts={lastWorkouts[getExerciseId(currentExercise) ?? ""]}
                   supersetLabel={currentSupersetLabel}
                   onConfigureRest={
                     currentExercise.metricType !== "completion"
@@ -1156,7 +1163,7 @@ const styles = StyleSheet.create({
   },
 
   exercisesContainer: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 12,
     paddingTop: 17,
     flex: 1,
     gap: 10,

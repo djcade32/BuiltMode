@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TouchableOpacity, View, ViewStyle } from "react-native";
 import { useTimer } from "react-timer-hook";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { SET_COLUMNS } from "../SetTableHeader";
 import { StopwatchDisplay } from "../StopwatchDisplay";
 
 type Props = {
@@ -30,7 +31,6 @@ type Props = {
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
   isActive?: boolean;
-  isCompleted?: boolean;
   containerStyle?: ViewStyle;
   autoFocus?: boolean;
   onFocus?: () => void;
@@ -97,7 +97,6 @@ const DurationSetItem = ({
   setSetUpdateTransactions,
   cascade = true,
   isActive = false,
-  isCompleted = false,
   containerStyle,
   autoFocus = false,
   onBlur,
@@ -379,20 +378,14 @@ const DurationSetItem = ({
 
   return (
     <View style={[styles.exerciseSetContainer, containerStyle]}>
-      {(isCompleted || isTimerExpired) && (
-        <View style={styles.checkmarkIconContainer}>
-          <Feather name="check" size={12} color={Colors.accent.primary} />
-        </View>
-      )}
-
-      {isActive && isCompleted ? null : (
+      {usedForBuilding && (
         <ThemedText style={styles.exerciseSetSetText}>
           ROUND{"\n"}
           {setIndex}
         </ThemedText>
       )}
 
-      <View style={styles.exerciseSetInputs}>
+      <View style={[styles.exerciseSetInputs, !usedForBuilding && styles.workoutInputs]}>
         {isTimerStarted ? (
           <StopwatchDisplay hours={hours} minutes={minutes} seconds={seconds} style={styles.stopwatchText} />
         ) : (
@@ -401,14 +394,19 @@ const DurationSetItem = ({
             placeholderTextColor={Colors.icon}
             value={getDurationString}
             onChangeText={handleChangeValue}
-            postText="duration"
+            postText={usedForBuilding ? "duration" : undefined}
             postTextStyle={{ color: Colors.icon, fontSize: 12 }}
-            containerStyle={{ ...styles.setInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
+            containerStyle={{
+            ...styles.setInput,
+            ...(!usedForBuilding && { width: SET_COLUMNS.single }),
+            borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+          }}
             keyboardType="number-pad"
             onBlur={onBlur}
             onFocus={onFocus}
             autoFocus={autoFocus}
-            style={
+            style={[
+              !usedForBuilding && styles.workoutInputText,
               isActive
                 ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
                 : {
@@ -417,16 +415,25 @@ const DurationSetItem = ({
                         ? Colors.text.primary
                         : Colors.text.secondary
                       : Colors.text.primary,
-                  }
-            }
+                  },
+            ]}
             selectTextOnFocus
           />
         )}
 
-        {!usedForBuilding && !isTimerExpired && isActive && (
-          <TouchableOpacity style={styles.timerButton} onPress={isRunning ? handlePauseTimer : handleStartTimer}>
-            <FontAwesome6 name={isRunning ? "pause" : "play"} size={16} color={Colors.accent.primary} />
-          </TouchableOpacity>
+        {!usedForBuilding && (
+          <View style={styles.timerSlot}>
+            {isActive && isTimerExpired && (
+              <View style={styles.checkmarkIconContainer}>
+                <Feather name="check" size={12} color={Colors.accent.primary} />
+              </View>
+            )}
+            {isActive && !isTimerExpired && (
+              <TouchableOpacity style={styles.timerButton} onPress={isRunning ? handlePauseTimer : handleStartTimer}>
+                <FontAwesome6 name={isRunning ? "pause" : "play"} size={16} color={Colors.accent.primary} />
+              </TouchableOpacity>
+            )}
+          </View>
         )}
       </View>
 
@@ -468,6 +475,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
+  // In a workout the card gives each input its own column.
+  workoutInputs: {
+    flex: 0,
+    gap: SET_COLUMNS.gap,
+  },
+  workoutInputText: {
+    textAlign: "center",
+  },
   setInput: {
     backgroundColor: Colors.background.primary,
     width: 150,
@@ -484,7 +499,14 @@ const styles = StyleSheet.create({
   },
   stopwatchText: {
     fontFamily: Typography.family.secondary.semibold,
-    fontSize: 24,
+    fontSize: 20,
+    minWidth: SET_COLUMNS.single,
+    textAlign: "center",
+  },
+  // Kept on every row, so the times line up whether or not a button shows.
+  timerSlot: {
+    width: SET_COLUMNS.timerButton,
+    alignItems: "center",
   },
   timerButton: {
     borderRadius: 6,

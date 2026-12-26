@@ -26,3 +26,15 @@ test("a new set fills in the weight and distance of the set above", () => {
     setIndex={2} onEditSet={edit} />);
   expect(edit).toHaveBeenCalledWith("sled", "s2", { id: "s2", weight: 100, distanceMiles: 20 });
 });
+
+test("shows its label and units in the template builder, but leaves them to the card in a workout", () => {
+  const props = { exerciseId: "sled", exercise: sledPush, set: sledPush.sets[0], setIndex: 1, onEditSet: jest.fn() };
+  const view = render(<WeightAndDistanceSetItem {...props} />);
+  expect(view.getByText(/SET/)).toBeTruthy();
+  expect(view.getByText("kg")).toBeTruthy();
+
+  view.rerender(<WeightAndDistanceSetItem {...props} usedForBuilding={false} />);
+  expect(view.queryByText(/SET/)).toBeNull();
+  expect(view.queryByText("kg")).toBeNull();
+  expect(view.getByDisplayValue("100")).toBeTruthy();
+});

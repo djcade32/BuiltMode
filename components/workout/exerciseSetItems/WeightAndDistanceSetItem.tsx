@@ -7,6 +7,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, ViewStyle } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { SET_COLUMNS } from "../SetTableHeader";
 
 type Props = {
   exerciseId: string;
@@ -20,7 +21,6 @@ type Props = {
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
   isActive?: boolean;
-  isCompleted?: boolean;
   containerStyle?: ViewStyle;
   autoFocus?: boolean;
   onFocus?: () => void;
@@ -67,7 +67,6 @@ const WeightAndDistanceSetItem = ({
   setSetUpdateTransactions,
   cascade = true,
   isActive = false,
-  isCompleted = false,
   containerStyle,
   autoFocus = false,
   onBlur,
@@ -234,37 +233,33 @@ const WeightAndDistanceSetItem = ({
 
   return (
     <View style={[styles.exerciseSetContainer, containerStyle]}>
-      {isCompleted && (
-        <View style={styles.checkmarkIconContainer}>
-          <Feather name="check" size={12} color={Colors.accent.primary} />
-        </View>
-      )}
-
-      {isActive && isCompleted ? null : (
+      {usedForBuilding && (
         <ThemedText style={styles.exerciseSetSetText}>
           SET{"\n"}
           {setIndex}
         </ThemedText>
       )}
 
-      <View style={styles.exerciseSetInputs}>
+      <View style={[styles.exerciseSetInputs, !usedForBuilding && styles.workoutInputs]}>
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
           value={weightInputValue}
           onChangeText={handleEditWeight}
-          postText={exercise.units ?? "lbs"}
+          postText={usedForBuilding ? (exercise.units ?? "lbs") : undefined}
           postTextStyle={{ color: Colors.icon, fontSize: 12 }}
           containerStyle={{
             ...styles.setInput,
             ...styles.wideInput,
+            ...(!usedForBuilding && { width: SET_COLUMNS.weight }),
             borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
           }}
           keyboardType="decimal-pad"
           onBlur={onBlur}
           onFocus={onFocus}
           autoFocus={autoFocus}
-          style={
+          style={[
+            !usedForBuilding && styles.workoutInputText,
             isActive
               ? {
                   color: Colors.accent.primary,
@@ -276,29 +271,31 @@ const WeightAndDistanceSetItem = ({
                       ? Colors.text.primary
                       : Colors.text.secondary
                     : Colors.text.primary,
-                }
-          }
+                },
+          ]}
           selectTextOnFocus
         />
 
-        <ThemedText style={{ color: Colors.icon }}>|</ThemedText>
+        {usedForBuilding && <ThemedText style={{ color: Colors.icon }}>|</ThemedText>}
 
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
           value={distanceInputValue}
           onChangeText={handleEditDistance}
-          postText={exercise.distanceUnit ?? "yd"}
+          postText={usedForBuilding ? (exercise.distanceUnit ?? "yd") : undefined}
           postTextStyle={{ color: Colors.icon, fontSize: 12 }}
           containerStyle={{
             ...styles.setInput,
             ...styles.wideInput,
+            ...(!usedForBuilding && { width: SET_COLUMNS.distance }),
             borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
           }}
           keyboardType="decimal-pad"
           onBlur={onBlur}
           onFocus={onFocus}
-          style={
+          style={[
+            !usedForBuilding && styles.workoutInputText,
             isActive
               ? {
                   color: Colors.accent.primary,
@@ -310,8 +307,8 @@ const WeightAndDistanceSetItem = ({
                       ? Colors.text.primary
                       : Colors.text.secondary
                     : Colors.text.primary,
-                }
-          }
+                },
+          ]}
           selectTextOnFocus
         />
       </View>
@@ -355,6 +352,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
   },
+  // In a workout the card gives each input its own column.
+  workoutInputs: {
+    flex: 0,
+    gap: SET_COLUMNS.gap,
+  },
+  workoutInputText: {
+    textAlign: "center",
+  },
   setInput: {
     backgroundColor: Colors.background.primary,
     width: 85,
@@ -364,13 +369,5 @@ const styles = StyleSheet.create({
   // Both values can be decimals like 137.5, so give them room.
   wideInput: {
     width: 92,
-  },
-  checkmarkIconContainer: {
-    width: 20,
-    height: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.sm,
   },
 });
