@@ -1,11 +1,24 @@
 import { ThemedText } from "@/components/themed-text";
 import { Colors, Typography } from "@/constants/theme";
-import type { Exercise } from "@/packages/shared/src";
+import type { Exercise, ExerciseMetricType } from "@/packages/shared/src";
 import { StyleSheet, View } from "react-native";
 
 export type SetLabel = "Set" | "Round" | "Attempt";
 
 export const SET_LABEL_WIDTHS: Record<SetLabel, number> = { Set: 28, Round: 36, Attempt: 48 };
+
+/** What one set of this kind of exercise is called. */
+export function getSetLabel(metricType: ExerciseMetricType): SetLabel {
+  switch (metricType) {
+    case "duration":
+    case "reps_only":
+      return "Round";
+    case "distance":
+      return "Attempt";
+    default:
+      return "Set";
+  }
+}
 
 /** Widths the header shares with the set rows, so the columns line up. PREVIOUS takes the space left over. */
 export const SET_COLUMNS = {
@@ -21,7 +34,7 @@ export const SET_COLUMNS = {
 
 type Column = { label: string; width: number };
 
-function getInputColumns({ metricType, units, distanceUnit }: Exercise): Column[] {
+function getInputColumns({ metricType, units, distanceUnit }: Exercise, hasTimerButton: boolean): Column[] {
   switch (metricType) {
     case "weight_reps":
       return [
@@ -40,26 +53,34 @@ function getInputColumns({ metricType, units, distanceUnit }: Exercise): Column[
     case "duration":
       return [
         { label: "time", width: SET_COLUMNS.single },
-        { label: "", width: SET_COLUMNS.timerButton },
+        ...(hasTimerButton ? [{ label: "", width: SET_COLUMNS.timerButton }] : []),
       ];
     default:
       return [];
   }
 }
 
-type Props = { exercise: Exercise; setLabel: SetLabel };
+type Props = {
+  exercise: Exercise;
+  /** Leaves room for the play button beside timed sets. */
+  hasTimerButton?: boolean;
+};
 
-/** The headings above the current exercise's sets: SET, PREVIOUS, LBS, REPS. */
-const SetTableHeader = ({ exercise, setLabel }: Props) => (
-  <View style={styles.container}>
-    <HeaderText label={setLabel} style={{ width: SET_LABEL_WIDTHS[setLabel] }} />
-    <HeaderText label="previous" style={{ flex: 1 }} />
-    {getInputColumns(exercise).map(({ label, width }) => (
-      <HeaderText key={label} label={label} style={{ width }} />
-    ))}
-    <View style={{ width: SET_COLUMNS.remove }} />
-  </View>
-);
+/** The headings above an exercise's sets: SET, PREVIOUS, LBS, REPS. */
+const SetTableHeader = ({ exercise, hasTimerButton = false }: Props) => {
+  const setLabel = getSetLabel(exercise.metricType);
+
+  return (
+    <View style={styles.container}>
+      <HeaderText label={setLabel} style={{ width: SET_LABEL_WIDTHS[setLabel] }} />
+      <HeaderText label="previous" style={{ flex: 1 }} />
+      {getInputColumns(exercise, hasTimerButton).map(({ label, width }) => (
+        <HeaderText key={label} label={label} style={{ width }} />
+      ))}
+      <View style={{ width: SET_COLUMNS.remove }} />
+    </View>
+  );
+};
 
 const HeaderText = ({ label, style }: { label: string; style: { width: number } | { flex: number } }) => (
   <ThemedText style={[styles.label, style]} numberOfLines={1} adjustsFontSizeToFit>

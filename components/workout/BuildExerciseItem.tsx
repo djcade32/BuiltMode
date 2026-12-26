@@ -1,7 +1,9 @@
 import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
+import type { Workout } from "@/functions/src/types/workout";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
+import { canUseLastSet, getLastSet, type LastSet } from "@/lib/utils/lastSession";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
@@ -21,6 +23,8 @@ import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
 import RestTimerLabel from "./RestTimerLabel";
+import SetRow from "./SetRow";
+import SetTableHeader, { getSetLabel } from "./SetTableHeader";
 
 export type TransactionMetricTypes = "weight" | "reps" | "distanceMiles" | "durationSec";
 export type SetUpdateTransaction = {
@@ -49,6 +53,8 @@ const MaybeTourTarget = ({ id, enabled, style, children }: MaybeTourTargetProps)
 
 type Props = {
   exercise: Exercise;
+  /** The latest workouts with this exercise, newest first. Missing until they load. */
+  lastWorkouts?: Workout[];
   supersetLabel?: string;
   onConfigureRest?: () => void;
   onCreateSuperset?: (exercise: Exercise) => void;
@@ -67,6 +73,7 @@ type Props = {
 
 const BuildExerciseItem = ({
   exercise,
+  lastWorkouts,
   supersetLabel,
   onConfigureRest,
   onCreateSuperset,
@@ -91,10 +98,16 @@ const BuildExerciseItem = ({
   const [setUpdateTransactions, setSetUpdateTransactions] = useState<SetUpdateTransaction[] | null>(null);
 
   const hasNotes = Boolean(notes?.trim());
-  const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
+  const canChangeUnit =
+    metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
   const allowedMetricTypes = getAllowedMetricTypes(exercise);
   const isCompletionOnly = metricType === "completion";
   const canChangeMetric = !isCompletionOnly && allowedMetricTypes.some((type) => type !== metricType);
+
+  const lastSets = useMemo(
+    () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
+    [lastWorkouts, exercise, sets],
+  );
 
   const openNotesSheet = () => setIsNotesSheetVisible(true);
 
@@ -163,6 +176,21 @@ const BuildExerciseItem = ({
   const handleChangeExerciseUnit = (exerciseUnit: ExerciseUnit) => {
     if (exerciseUnit === units) return;
     onChangeExerciseUnit?.(id, exerciseUnit);
+  };
+
+  /** Works like typing the numbers in, so sets below that haven't been changed are filled in too. */
+  const handleUseLastSet = (set: ExerciseSet, setIndex: number, values: NonNullable<LastSet["values"]>) => {
+    const updates = Object.entries(values).map(([metric, value]) => ({
+      setIndex,
+      metric: metric as TransactionMetricTypes,
+      value: String(value),
+    }));
+
+    setSetUpdateTransactions((current) => [
+      ...updates,
+      ...(current ?? []).filter((item) => item.setIndex !== setIndex || !(item.metric in values)),
+    ]);
+    onEditSet(id, set.id, { ...set, ...values });
   };
 
   const setCallToActionText = () => {
@@ -340,7 +368,26 @@ const BuildExerciseItem = ({
           enabled={isTourTarget}
           style={styles.exerciseSetsContainer}
         >
-          {sets.map((set, index) => renderSetItem(set, index))}
+          {!isCompletionOnly && <SetTableHeader exercise={exercise} />}
+          {sets.map((set, index) => {
+            if (isCompletionOnly) return renderSetItem(set, index);
+
+            const lastSet = lastSets[index];
+            const values = lastSet && canUseLastSet(lastSet, set) ? lastSet.values : null;
+
+            return (
+              <SetRow
+                key={set.id}
+                setLabel={getSetLabel(metricType)}
+                setNumber={index + 1}
+                lastSet={lastSet}
+                onUseLastSet={values ? () => handleUseLastSet(set, index + 1, values) : undefined}
+                style={styles.setRow}
+              >
+                {renderSetItem(set, index)}
+              </SetRow>
+            );
+          })}
         </MaybeTourTarget>
 
         {!exercise.supersetId && !isCompletionOnly && (
@@ -388,7 +435,7 @@ export default BuildExerciseItem;
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.background.secondary,
-    padding: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
     borderRadius: Border.radius.md,
@@ -469,6 +516,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
+  setRow: {
+    backgroundColor: "#1f222888",
+    borderRadius: Border.radius.md,
+    padding: 12,
+  },
+
   // Border radius here shapes the tour spotlight to match the button.
   addSetTourTarget: {
     borderRadius: Border.radius.md,
@@ -491,5 +544,4 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.primary.semibold,
     fontSize: 12,
   },
-
 });

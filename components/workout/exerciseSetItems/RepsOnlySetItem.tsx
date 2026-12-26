@@ -1,10 +1,9 @@
-import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
-import { Border, Colors, Typography } from "@/constants/theme";
+import { Colors, Typography } from "@/constants/theme";
 import { Exercise, ExerciseSet } from "@/packages/shared/src";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
 import { SET_COLUMNS } from "../SetTableHeader";
 
@@ -20,7 +19,6 @@ type Props = {
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
   isActive?: boolean;
-  containerStyle?: ViewStyle;
   autoFocus?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -57,7 +55,6 @@ const RepsOnlySetItem = ({
   setSetUpdateTransactions,
   cascade = true,
   isActive = false,
-  containerStyle,
   autoFocus = false,
   onBlur,
   onFocus,
@@ -175,25 +172,16 @@ const RepsOnlySetItem = ({
   };
 
   return (
-    <View style={[styles.exerciseSetContainer, containerStyle]}>
-      {usedForBuilding && (
-        <ThemedText style={styles.exerciseSetSetText}>
-          ROUND{"\n"}
-          {setIndex}
-        </ThemedText>
-      )}
-
-      <View style={[styles.exerciseSetInputs, !usedForBuilding && styles.workoutInputs]}>
+    <View style={styles.container}>
+      <View style={styles.inputs}>
         <Input
           placeholder="0"
           placeholderTextColor={Colors.icon}
           value={set.reps?.toString() ?? "0"}
           onChangeText={handleEditReps}
-          postText={usedForBuilding ? "reps" : undefined}
-          postTextStyle={{ color: Colors.icon, fontSize: 12 }}
           containerStyle={{
             ...styles.setInput,
-            ...(!usedForBuilding && { width: SET_COLUMNS.single }),
+            width: SET_COLUMNS.single,
             borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
           }}
           keyboardType="number-pad"
@@ -201,7 +189,7 @@ const RepsOnlySetItem = ({
           onFocus={onFocus}
           autoFocus={autoFocus}
           style={[
-            !usedForBuilding && styles.workoutInputText,
+            styles.inputText,
             isActive
               ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
               : {
@@ -222,7 +210,7 @@ const RepsOnlySetItem = ({
             <Feather name="x" size={16} color={Colors.icon} />
           </Pressable>
         ) : (
-          <View style={{ width: 16 }} />
+          <View style={{ width: SET_COLUMNS.remove }} />
         )}
       </View>
     </View>
@@ -232,39 +220,21 @@ const RepsOnlySetItem = ({
 export default RepsOnlySetItem;
 
 const styles = StyleSheet.create({
-  exerciseSetContainer: {
+  container: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    backgroundColor: "#1f222888",
-    borderRadius: Border.radius.md,
-    padding: 10,
-    gap: 10,
-  },
-  exerciseSetSetText: {
-    color: Colors.icon,
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    lineHeight: 16,
-  },
-  exerciseSetInputs: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  // In a workout the card gives each input its own column.
-  workoutInputs: {
-    flex: 0,
     gap: SET_COLUMNS.gap,
   },
-  workoutInputText: {
+  inputs: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SET_COLUMNS.gap,
+  },
+  inputText: {
     textAlign: "center",
   },
   setInput: {
     backgroundColor: Colors.background.primary,
-    width: "100%",
     gap: 2,
     paddingHorizontal: 8,
   },

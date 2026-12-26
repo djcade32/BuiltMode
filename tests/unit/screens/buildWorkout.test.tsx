@@ -25,6 +25,12 @@ jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => ()
 jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
 jest.mock("@/components/workout/exerciseSetItems/DurationSetItem", () => () => null);
 jest.mock("@/components/workout/exerciseSetItems/DistanceSetItem", () => () => null);
+jest.mock("@expo/vector-icons", () => ({
+  MaterialIcons: "MaterialIcons", MaterialCommunityIcons: "MaterialCommunityIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
+  FontAwesome5: "FontAwesome5", Ionicons: "Ionicons", Feather: "Feather",
+}));
+let mockLastWorkouts: Record<string, any[]> = {};
+jest.mock("@/hooks/workouts/useExerciseStats", () => ({ useLastWorkouts: () => mockLastWorkouts }));
 let mockListProps: any;
 const mockPush = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
@@ -103,6 +109,7 @@ describe("BuildWorkout", () => {
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();
+    mockLastWorkouts = {};
     let nextId = 0;
     jest.mocked(uuidv4).mockImplementation(() => `generated-${nextId++}` as any);
 
@@ -146,6 +153,52 @@ describe("BuildWorkout", () => {
     fireEvent.press(view.getByText("SAVE REST TIMER"));
     expect(view.getAllByText("Rest between rounds: 2:00")).toHaveLength(1);
     expect(view.queryByText(/Rest between sets:/)).toBeNull();
+  });
+
+  describe("previous results", () => {
+    // Weight and distance uses the real inputs in this file, so filling in the sets below is covered too.
+    const setupCarry = () => {
+      const carry = makeExercise({
+        id: "carry", exerciseId: "farmers-carry", name: "Farmer’s Carry", metricType: "weight_distance",
+        units: "lbs", distanceUnit: "yd",
+        sets: ["c1", "c2", "c3"].map((id) => ({ id, weight: 100, distanceMiles: 20 })),
+      });
+      useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises: [carry] });
+      mockLastWorkouts = {
+        "farmers-carry": [{
+          sessionId: "past", workoutLocalDate: "2025-12-19", completedAt: { seconds: 0, nanoseconds: 0 },
+          exercises: [{ ...carry, sets: [
+            { id: "p1", weight: 120, distanceMiles: 40 }, { id: "p2", weight: 110, distanceMiles: 40 },
+          ] }],
+        }],
+      };
+      return render(<BuildWorkout />);
+    };
+    const savedSets = (view: ReturnType<typeof render>) => {
+      fireEvent.press(view.getByText("COMPLETE BUILD"));
+      return useWorkoutStore.getState().initialWorkout!.exercises[0].sets
+        .map(({ weight, distanceMiles }) => [weight, distanceMiles]);
+    };
+
+    it("shows the headings and a previous result for each set without changing the plan", () => {
+      const view = setupCarry();
+      ["SET", "PREVIOUS", "LBS", "YD", "120 × 40", "110 × 40", "—"].forEach((text) =>
+        expect(view.getByText(text)).toBeTruthy());
+      expect(savedSets(view)).toEqual([[100, 20], [100, 20], [100, 20]]);
+    });
+
+    it("fills unchanged sets below, like typing does", () => {
+      const view = setupCarry();
+      fireEvent.press(view.getByText("120 × 40"));
+      expect(savedSets(view)).toEqual([[120, 40], [120, 40], [120, 40]]);
+    });
+
+    it("keeps a filled-in set when a set above it changes later", () => {
+      const view = setupCarry();
+      fireEvent.press(view.getByText("110 × 40"));
+      fireEvent.press(view.getByText("120 × 40"));
+      expect(savedSets(view)).toEqual([[120, 40], [110, 40], [110, 40]]);
+    });
   });
 
   const savedExercises = () => useWorkoutStore.getState().initialWorkout!.exercises;

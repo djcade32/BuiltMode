@@ -8,7 +8,7 @@ import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { Entypo, Feather, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
@@ -26,9 +26,9 @@ import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
-import PreviousSet from "./PreviousSet";
 import RestTimerLabel from "./RestTimerLabel";
-import SetTableHeader, { SET_COLUMNS, SET_LABEL_WIDTHS, type SetLabel } from "./SetTableHeader";
+import SetRow from "./SetRow";
+import SetTableHeader, { getSetLabel } from "./SetTableHeader";
 
 type ExerciseSetItemProps = {
   exerciseId: string;
@@ -40,7 +40,6 @@ type ExerciseSetItemProps = {
   exercise: Exercise;
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
   onDeleteSet?: (exerciseId: string, setId: string) => void;
-  setLabel: SetLabel;
   lastSet: LastSet | null;
   onUseLastSet?: () => void;
 };
@@ -55,7 +54,6 @@ const ExerciseSetItem = ({
   exercise,
   onEditSet,
   onDeleteSet,
-  setLabel,
   lastSet,
   onUseLastSet,
 }: ExerciseSetItemProps) => {
@@ -79,7 +77,6 @@ const ExerciseSetItem = ({
           setIndex={index}
           onEditSet={onEditSet}
           isActive={isActive}
-          containerStyle={styles.setInputsContainer}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -95,7 +92,6 @@ const ExerciseSetItem = ({
           setIndex={index}
           onEditSet={onEditSet}
           isActive={isActive}
-          containerStyle={styles.setInputsContainer}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -111,7 +107,6 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          containerStyle={styles.setInputsContainer}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -127,7 +122,6 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          containerStyle={styles.setInputsContainer}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -143,7 +137,6 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          containerStyle={styles.setInputsContainer}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -174,23 +167,20 @@ const ExerciseSetItem = ({
             },
       ]}
     >
-      <View style={styles.exerciseSetRow}>
-        {type !== "completion" && (
-          <>
-            <View style={[styles.setNumberColumn, { width: SET_LABEL_WIDTHS[setLabel] }]}>
-              {isCompleted ? (
-                <View style={styles.checkmarkIconContainer}>
-                  <Feather name="check" size={12} color={Colors.accent.primary} />
-                </View>
-              ) : (
-                <ThemedText style={styles.exerciseSetSetText}>{index}</ThemedText>
-              )}
-            </View>
-            <PreviousSet lastSet={lastSet} isActive={isActive} onUse={isCompleted ? undefined : onUseLastSet} />
-          </>
-        )}
-        {content()}
-      </View>
+      {type === "completion" ? (
+        content()
+      ) : (
+        <SetRow
+          setLabel={getSetLabel(type)}
+          setNumber={index}
+          lastSet={lastSet}
+          onUseLastSet={onUseLastSet}
+          isActive={isActive}
+          isCompleted={isCompleted}
+        >
+          {content()}
+        </SetRow>
+      )}
     </Animated.View>
   );
 };
@@ -243,6 +233,7 @@ const CurrentWorkoutCard = ({
     () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
     [lastWorkouts, exercise, sets],
   );
+  const setLabel = getSetLabel(metricType);
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
   const allowedMetricTypes = getAllowedMetricTypes(exercise);
@@ -310,22 +301,6 @@ const CurrentWorkoutCard = ({
         return "ADD ATTEMPT";
       default:
         return "ADD SET";
-    }
-  }, [metricType]);
-
-  const getExerciseMetricText = useCallback((): SetLabel => {
-    switch (metricType) {
-      case "weight_reps":
-      case "weight_distance":
-        return "Set";
-      case "duration":
-      case "reps_only":
-        return "Round";
-      case "distance":
-        return "Attempt";
-
-      default:
-        return "Set";
     }
   }, [metricType]);
 
@@ -510,7 +485,7 @@ const CurrentWorkoutCard = ({
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
             {!isCompletionOnly && (
               <ThemedText style={styles.setTrackerText}>
-                {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
+                {`${setLabel} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
                 {sets.length}
               </ThemedText>
             )}
@@ -557,7 +532,7 @@ const CurrentWorkoutCard = ({
           ) : null}
         </View>
         <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.currentSets} style={styles.listContent}>
-          {!isCompletionOnly && <SetTableHeader exercise={exercise} setLabel={getExerciseMetricText()} />}
+          {!isCompletionOnly && <SetTableHeader exercise={exercise} hasTimerButton />}
           {sets.map((item, index) => (
             <ExerciseSetItem
               key={item.id}
@@ -570,7 +545,6 @@ const CurrentWorkoutCard = ({
               onEditSet={handleOnEdit}
               onDeleteSet={!exercise.supersetId && index > 0 ? handleDeleteSet : undefined}
               exercise={exercise}
-              setLabel={getExerciseMetricText()}
               lastSet={lastSets[index]}
               onUseLastSet={getUseLastSetHandler(item, lastSets[index])}
             />
@@ -595,7 +569,7 @@ const CurrentWorkoutCard = ({
                   ? "FINISH ACTIVITY"
                   : activeSetIndex >= sets.length - 1
                     ? "FINISH EXERCISE"
-                    : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
+                    : `COMPLETE ${setLabel.toLocaleUpperCase()}`
               }
               onPress={handleCompleteSet}
             />
@@ -713,47 +687,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "transparent",
     padding: 10,
-  },
-  exerciseSetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SET_COLUMNS.gap,
-  },
-  setInputsContainer: {
-    padding: 0,
-    backgroundColor: "transparent",
-    gap: SET_COLUMNS.gap,
-  },
-  setNumberColumn: {
-    alignItems: "center",
-  },
-  checkmarkIconContainer: {
-    width: 20,
-    height: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.md,
-  },
-  exerciseSetSetText: {
-    color: Colors.icon,
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 14,
-    letterSpacing: 0.6,
-    lineHeight: 20,
-  },
-  exerciseSetInputs: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-  },
-  setInput: {
-    backgroundColor: Colors.background.primary,
-    borderColor: Colors.inputBorder,
-    width: 75,
-    gap: 2,
-    paddingHorizontal: 8,
   },
   // Border radius here shapes the tour spotlight to match the button.
   tourTarget: {
