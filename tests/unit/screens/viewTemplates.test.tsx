@@ -10,6 +10,18 @@ import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 const mockPush = jest.fn();
 let mockTemplates: any[] = [];
 const mockRefetch = jest.fn();
+jest.mock("@/components/workout/TemplateDaysSheet", () => {
+  const { Text } = require("react-native");
+  return {
+    ...jest.requireActual("@/components/workout/TemplateDaysSheet"),
+    __esModule: true,
+    default: ({ template }: any) => <Text>Setting days for {template.name}</Text>,
+  };
+});
+jest.mock("@/components/ui/DropdownMenu", () => function MockDropdownMenu({ options }: any) {
+  const { Text } = require("react-native");
+  return options.map(({ text, onSelect }: any) => <Text key={text} onPress={onSelect}>{text}</Text>);
+});
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismiss: jest.fn() }) }));
 jest.mock("@/hooks/workouts/useUserTemplatesInfinite", () => ({ useUserTemplatesInfinite: () => ({
   data: { pages: [{ items: mockTemplates }] }, isLoading: false, error: null,
@@ -53,4 +65,16 @@ test("pulling down the list reloads templates", async () => {
   });
   expect(mockRefetch).toHaveBeenCalledTimes(1);
   expect(view.UNSAFE_getByType(FlatList).props.refreshControl.props.refreshing).toBe(false);
+});
+
+test("shows a template's days and opens the day picker for it", () => {
+  mockTemplates = [
+    { id: "t1", name: "Push Day", exercises: [makeExercise()], weekdays: [1, 4] },
+    { id: "t2", name: "Pull Day", exercises: [makeExercise()], weekdays: [] },
+  ];
+  const view = render(<ViewTemplates />);
+  expect(view.getByText("Mon · Thu")).toBeTruthy();
+
+  fireEvent.press(view.getAllByText("Set Days")[1]);
+  expect(view.getByText("Setting days for Pull Day")).toBeTruthy();
 });

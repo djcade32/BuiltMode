@@ -2,9 +2,13 @@ import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
 import Input from "@/components/ui/Input";
+import TemplateDaysSheet, { formatWeekdays } from "@/components/workout/TemplateDaysSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Template } from "@/functions/src/types/template";
+import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useUserTemplatesInfinite } from "@/hooks/workouts/useUserTemplatesInfinite";
+import { TEMPLATE_TOUR_TARGETS, templateDaysSteps } from "@/lib/tours/templateTours";
+import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { formatFirestoreTimestamp } from "@/lib/utils/date";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { deleteTemplate } from "@/services/template-service";
@@ -12,6 +16,7 @@ import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -29,14 +34,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 type TemplateItemProps = {
   template: Template;
   onPress: (workout: Template) => void;
+  onSetDays: () => void;
   onDelete?: () => void;
+  /** The tour points at one menu only, so just the first template sets this. */
+  isTourTarget: boolean;
 };
 
-const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
-  const { name, exercises, workoutType, completedAt } = template;
+const TemplateItem = ({ template, onPress, onSetDays, onDelete, isTourTarget }: TemplateItemProps) => {
+  const { name, exercises, workoutType, completedAt, weekdays } = template;
   const supersetCount = getWorkoutGroups(exercises).filter((group) => group.kind === "superset").length;
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
+      {
+        onSelect: onSetDays,
+        text: "Set Days",
+        icon: <FontAwesome6 name="calendar" size={10} color={Colors.gray} />,
+      },
       {
         onSelect: onDelete,
         text: "Delete Template",
@@ -44,13 +57,14 @@ const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
         menuOptionCustomStyles: { optionText: { color: Colors.error } },
       },
     ],
-    [onDelete],
+    [onSetDays, onDelete],
   );
+  const menu = <DropdownMenu options={dropDownOptions} menuOptionsCustomStyles={{ optionsContainer: { width: 145 } }} />;
 
   return (
     <TouchableOpacity style={styles.templateItemContainer} onPress={() => onPress(template)}>
       <View style={{ alignItems: "flex-end" }}>
-        <DropdownMenu options={dropDownOptions} menuOptionsCustomStyles={{ optionsContainer: { width: 145 } }} />
+        {isTourTarget ? <TourTarget id={TEMPLATE_TOUR_TARGETS.menu}>{menu}</TourTarget> : menu}
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <ThemedText style={styles.templateItemTitle} ellipsizeMode="tail" numberOfLines={1}>
@@ -64,6 +78,7 @@ const TemplateItem = ({ template, onPress, onDelete }: TemplateItemProps) => {
       <ThemedText style={styles.templateItemNumOfExercises}>
         {firstLetterToUpperCase(workoutType ?? "other")}
       </ThemedText>
+      {weekdays?.length ? <ThemedText style={styles.templateItemDays}>{formatWeekdays(weekdays)}</ThemedText> : null}
     </TouchableOpacity>
   );
 };
@@ -76,6 +91,7 @@ const ViewTemplates = () => {
 
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [templateForDays, setTemplateForDays] = useState<Template | null>(null);
 
   const uid = user?.uid ?? "";
 
@@ -100,6 +116,8 @@ const ViewTemplates = () => {
   const templates = useMemo(() => {
     return data?.pages.flatMap((page) => page.items) ?? [];
   }, [data]);
+
+  useFirstVisitTour(TOUR_IDS.templateDays, templateDaysSteps, { enabled: templates.length > 0 });
 
   const filteredTemplates = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -203,10 +221,12 @@ const ViewTemplates = () => {
                   fetchNextPage();
                 }
               }}
-              renderItem={({ item }) => (
+              renderItem={({ item, index }) => (
                 <TemplateItem
                   template={item}
                   onPress={(template) => handleTemplatePress(template)}
+                  onSetDays={() => setTemplateForDays(item)}
+                  isTourTarget={index === 0}
                   onDelete={() => deleteTemplateFunc(item.id)}
                 />
               )}
@@ -227,6 +247,7 @@ const ViewTemplates = () => {
           )}
         </View>
       </SafeAreaView>
+      {templateForDays && <TemplateDaysSheet template={templateForDays} onClose={() => setTemplateForDays(null)} />}
     </KeyboardAvoidingView>
   );
 };
@@ -342,5 +363,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Typography.family.secondary.regular,
     color: Colors.icon,
+  },
+  templateItemDays: {
+    marginTop: 8,
+    fontSize: 12,
+    color: Colors.accent.primary,
+    fontFamily: Typography.family.primary.semibold,
   },
 });

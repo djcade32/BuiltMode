@@ -16,3 +16,9 @@ export type SaveAsTemplateResponse = {
   exercises: Exercise[];
   name: string;
 };
+
+export type SetTemplateDaysRequest = {
+  id: string;
+  /** ISO weekdays: 1 is Monday and 7 is Sunday. An empty list clears the template's days. */
+  weekdays: number[];
+};
