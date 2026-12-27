@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { RepRangeButton } from "../RepRangeSheet";
 import { SET_COLUMNS } from "../SetTableHeader";
 
 type Props = {
@@ -15,6 +16,8 @@ type Props = {
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
   exercise: Exercise;
   usedForBuilding?: boolean;
+  /** Opens the rep range sheet. Only used while building. */
+  onEditRepRange?: () => void;
   setUpdateTransactions?: SetUpdateTransaction[] | null;
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
@@ -51,6 +54,7 @@ const RepsOnlySetItem = ({
   exerciseId,
   exercise,
   usedForBuilding = true,
+  onEditRepRange,
   setUpdateTransactions,
   setSetUpdateTransactions,
   cascade = true,
@@ -59,6 +63,7 @@ const RepsOnlySetItem = ({
   onBlur,
   onFocus,
 }: Props) => {
+  const { repRange } = exercise;
   const hasMountedRef = useRef(false);
 
   const [isRepsTouched, setIsRepsTouched] = useState(false);
@@ -74,6 +79,8 @@ const RepsOnlySetItem = ({
 
   useEffect(() => {
     if (setIndex <= 1) return;
+    // While logging, an exercise with a rep range starts from last time's reps instead.
+    if (repRange && !usedForBuilding) return;
 
     const previousSet = exercise.sets[setIndex - 2];
 
@@ -174,34 +181,38 @@ const RepsOnlySetItem = ({
   return (
     <View style={styles.container}>
       <View style={styles.inputs}>
-        <Input
-          placeholder="0"
-          placeholderTextColor={Colors.icon}
-          value={set.reps?.toString() ?? "0"}
-          onChangeText={handleEditReps}
-          containerStyle={{
-            ...styles.setInput,
-            width: SET_COLUMNS.single,
-            borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
-          }}
-          keyboardType="number-pad"
-          onBlur={onBlur}
-          onFocus={onFocus}
-          autoFocus={autoFocus}
-          style={[
-            styles.inputText,
-            isActive
-              ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
-              : {
-                  color: usedForBuilding
-                    ? hasRepsBeenTouched()
-                      ? Colors.text.primary
-                      : Colors.text.secondary
-                    : Colors.text.primary,
-                },
-          ]}
-          selectTextOnFocus
-        />
+        {repRange && usedForBuilding ? (
+          <RepRangeButton repRange={repRange} width={SET_COLUMNS.single} onPress={onEditRepRange} />
+        ) : (
+          <Input
+            placeholder="0"
+            placeholderTextColor={Colors.icon}
+            value={(set.reps ?? repRange?.min ?? 0).toString()}
+            onChangeText={handleEditReps}
+            containerStyle={{
+              ...styles.setInput,
+              width: SET_COLUMNS.single,
+              borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+            }}
+            keyboardType="number-pad"
+            onBlur={onBlur}
+            onFocus={onFocus}
+            autoFocus={autoFocus}
+            style={[
+              styles.inputText,
+              isActive
+                ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
+                : {
+                    color: usedForBuilding
+                      ? hasRepsBeenTouched()
+                        ? Colors.text.primary
+                        : Colors.text.secondary
+                      : Colors.text.primary,
+                  },
+            ]}
+            selectTextOnFocus
+          />
+        )}
       </View>
 
       <View style={{ alignItems: "flex-end" }}>

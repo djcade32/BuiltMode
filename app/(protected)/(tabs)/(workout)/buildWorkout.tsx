@@ -25,6 +25,7 @@ import {
   buildWorkoutExerciseSteps,
 } from "@/lib/tours/buildWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { withRepRange } from "@/lib/utils/repRange";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
 import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
@@ -44,6 +45,7 @@ import {
   ExerciseSet,
   ExerciseUnit,
   getExerciseId,
+  RepRange,
   withExerciseUnit,
   withMetricType,
   WorkoutType,
@@ -449,6 +451,12 @@ const BuildWorkout = () => {
     );
   };
 
+  const handleChangeRepRange = (exerciseId: string, repRange: RepRange | undefined) => {
+    setExercises((prevExercises) =>
+      prevExercises.map((exercise) => (exercise.id === exerciseId ? withRepRange(exercise, repRange) : exercise)),
+    );
+  };
+
   const handleCompleteBuild = () => {
     console.log("Build Workout: ", exercises);
 
@@ -567,6 +575,7 @@ const BuildWorkout = () => {
         onChangeExerciseNotes={handleChangeExerciseNotes}
         onChangeMetricType={handleChangeMetricType}
         onChangeExerciseUnit={handleChangeExerciseUnit}
+        onChangeRepRange={handleChangeRepRange}
         onExerciseInputFocus={handleExerciseInputFocus}
         onExerciseInputBlur={handleExerciseInputBlur}
       />

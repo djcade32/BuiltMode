@@ -85,6 +85,10 @@ export const newExerciseRecordSchema = z.object({
     .optional(),
 });
 
+export const repRangeSchema = z
+  .object({ min: z.number().int().min(1).max(100), max: z.number().int().min(1).max(100) })
+  .refine(({ min, max }) => min <= max, "The lowest reps cannot be above the highest.");
+
 export const exerciseSchema = z
   .object({
     id: z.string().min(1),
@@ -97,6 +101,7 @@ export const exerciseSchema = z
     sets: z.array(exerciseSetSchema),
     units: unitsSchema.nullable().optional(),
     distanceUnit: distanceUnitSchema.optional(),
+    repRange: repRangeSchema.optional(),
     notes: z.string().trim().max(500).optional(),
   })
   .transform(normalizeExerciseUnits);

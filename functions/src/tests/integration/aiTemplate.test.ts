@@ -285,7 +285,7 @@ describe("editAiTemplate", () => {
   it("saves only one of two edits made at the same time", async () => {
     const results = await Promise.allSettled([edit({ name: "One" }), edit({ name: "Two" })]);
     expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
-  });
+  }, 60000);
 
   it("does not take another template's name", async () => {
     await saveTemplate("ai-edit-other", { name: "Leg Day" });

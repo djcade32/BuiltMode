@@ -1,3 +1,4 @@
+import { clearPlannedReps, withShownReps } from "@/lib/utils/repRange";
 import { isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
@@ -318,7 +319,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           name,
           sessionId,
           uid,
-          exercises: exercises.map(normalizeExerciseUnits),
+          exercises: exercises.map(normalizeExerciseUnits).map(clearPlannedReps),
           startedAtMs: Date.now(),
           status: "active",
           lastEditedAtMs: Date.now(),
@@ -416,7 +417,14 @@ export const useWorkoutStore = create<WorkoutState>()(
           return EMPTY_COMPLETE_CURRENT_SET_RESULT;
         }
 
-        const updatedSets = [...completedSets, currentSet];
+        // Save the reps on screen, even if last time's reps haven't loaded yet.
+        const completedSet = withShownReps(currentExercise, currentSet);
+        const exercises = activeWorkoutDraft.exercises.map((exercise) =>
+          completedSet === currentSet || exercise.id !== exerciseId ? exercise : {
+            ...exercise, sets: exercise.sets.map((item) => (item.id === setId ? completedSet : item)),
+          });
+
+        const updatedSets = [...completedSets, completedSet];
         const updatedSetIds = new Set(updatedSets.map((completedSet) => completedSet.id));
         const completedExercise =
           currentExercise.sets.length > 0 &&
@@ -466,6 +474,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           };
         }
         set({
+          activeWorkoutDraft: { ...activeWorkoutDraft, exercises },
           workoutTimer,
           workoutProgress: updatedWorkoutProgress,
           isWorkoutComplete: completedWorkout,

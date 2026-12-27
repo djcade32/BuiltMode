@@ -6,6 +6,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { RepRangeButton } from "../RepRangeSheet";
 import { SET_COLUMNS } from "../SetTableHeader";
 
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
   exercise: Exercise;
   usedForBuilding?: boolean;
+  /** Opens the rep range sheet. Only used while building. */
+  onEditRepRange?: () => void;
   setUpdateTransactions?: SetUpdateTransaction[] | null;
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
@@ -60,6 +63,7 @@ const WeightAndRepsSetItem = ({
   onDeleteSet,
   exercise,
   usedForBuilding = true,
+  onEditRepRange,
   setUpdateTransactions,
   setSetUpdateTransactions,
   cascade = true,
@@ -68,6 +72,7 @@ const WeightAndRepsSetItem = ({
   onBlur,
   onFocus,
 }: Props) => {
+  const { repRange } = exercise;
   const hasMountedRef = useRef(false);
 
   const [touchedMetrics, setTouchedMetrics] = useState<Record<CascadingMetric, boolean>>({
@@ -99,14 +104,16 @@ const WeightAndRepsSetItem = ({
     if (!previousSet) return;
 
     const shouldInheritWeight = set.weight === undefined || set.weight === null || set.weight === 0;
-    const shouldInheritReps = set.reps === undefined || set.reps === null || set.reps === 0;
+    // While logging, an exercise with a rep range starts from last time's reps instead.
+    const canInheritReps = usedForBuilding || !repRange;
+    const shouldInheritReps = canInheritReps && !set.reps;
 
     if (!shouldInheritWeight && !shouldInheritReps) return;
 
     const updatedSet: ExerciseSet = {
       ...set,
-      weight: shouldInheritWeight ? Number(previousSet.weight ?? 0) : set.weight,
-      reps: shouldInheritReps ? Number(previousSet.reps ?? 0) : set.reps,
+      ...(shouldInheritWeight && { weight: Number(previousSet.weight ?? 0) }),
+      ...(shouldInheritReps && { reps: Number(previousSet.reps ?? 0) }),
     };
 
     if (updatedSet.weight === set.weight && updatedSet.reps === set.reps) return;
@@ -248,33 +255,37 @@ const WeightAndRepsSetItem = ({
           selectTextOnFocus
         />
 
-        <Input
-          placeholder="0"
-          placeholderTextColor={Colors.icon}
-          value={set.reps?.toString() ?? "0"}
-          onChangeText={handleEditReps}
-          containerStyle={{
-            ...styles.setInput,
-            width: SET_COLUMNS.reps,
-            borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
-          }}
-          keyboardType="number-pad"
-          onBlur={onBlur}
-          onFocus={onFocus}
-          style={[
-            styles.inputText,
-            isActive
-              ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
-              : {
-                  color: usedForBuilding
-                    ? hasMetricBeenTouched("reps")
-                      ? Colors.text.primary
-                      : Colors.text.secondary
-                    : Colors.text.primary,
-                },
-          ]}
-          selectTextOnFocus
-        />
+        {repRange && usedForBuilding ? (
+          <RepRangeButton repRange={repRange} width={SET_COLUMNS.reps} onPress={onEditRepRange} />
+        ) : (
+          <Input
+            placeholder="0"
+            placeholderTextColor={Colors.icon}
+            value={(set.reps ?? repRange?.min ?? 0).toString()}
+            onChangeText={handleEditReps}
+            containerStyle={{
+              ...styles.setInput,
+              width: SET_COLUMNS.reps,
+              borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+            }}
+            keyboardType="number-pad"
+            onBlur={onBlur}
+            onFocus={onFocus}
+            style={[
+              styles.inputText,
+              isActive
+                ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
+                : {
+                    color: usedForBuilding
+                      ? hasMetricBeenTouched("reps")
+                        ? Colors.text.primary
+                        : Colors.text.secondary
+                      : Colors.text.primary,
+                  },
+            ]}
+            selectTextOnFocus
+          />
+        )}
       </View>
 
       <View style={{ alignItems: "flex-end" }}>

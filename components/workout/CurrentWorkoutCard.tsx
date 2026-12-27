@@ -4,14 +4,16 @@ import type { Workout } from "@/functions/src/types/workout";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { canUseLastSet, getLastSet, type LastSet } from "@/lib/utils/lastSession";
+import { changeRepRangeInWorkout, fillLastReps, formatRepRange } from "@/lib/utils/repRange";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
-import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
+import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, RepRange } from "@/packages/shared/src";
+import { countsReps } from "@/packages/shared/src/utils/exerciseUnits";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { v4 as uuidv4 } from "uuid";
@@ -26,6 +28,7 @@ import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
+import RepRangeSheet from "./RepRangeSheet";
 import RestTimerLabel from "./RestTimerLabel";
 import SetRow from "./SetRow";
 import SetTableHeader, { getSetLabel } from "./SetTableHeader";
@@ -219,7 +222,7 @@ const CurrentWorkoutCard = ({
     useWorkoutStore();
   const { user } = useUserStore();
 
-  const { name, sets, metricType, notes, units } = exercise;
+  const { name, sets, metricType, notes, units, repRange } = exercise;
   const router = useRouter();
   const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
@@ -227,12 +230,36 @@ const CurrentWorkoutCard = ({
   const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
+  const [isRepRangeSheetVisible, setIsRepRangeSheetVisible] = useState(false);
 
   const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
   const lastSets = useMemo(
     () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
     [lastWorkouts, exercise, sets],
   );
+
+  const updateLatestExercise = useCallback(
+    (change: (current: Exercise) => Exercise) => {
+      // The rows below may have just changed this workout, so start from its latest version.
+      const draft = useWorkoutStore.getState().activeWorkoutDraft;
+      const current = draft?.exercises.find((item) => item.id === exercise.id);
+      if (!draft || !current) return;
+
+      const updated = change(current);
+      if (updated === current) return;
+      updateWorkout({
+        sessionId: draft.sessionId,
+        uid: draft.uid,
+        exercises: draft.exercises.map((item) => (item.id === updated.id ? updated : item)),
+      });
+    },
+    [exercise.id, updateWorkout],
+  );
+
+  useEffect(() => {
+    updateLatestExercise((current) => fillLastReps(current, lastSets));
+  }, [exercise, lastSets, updateLatestExercise]);
+
   const setLabel = getSetLabel(metricType);
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
@@ -265,6 +292,11 @@ const CurrentWorkoutCard = ({
   const handleChangeExerciseUnit = (exerciseUnit: ExerciseUnit) => {
     if (exerciseUnit === units) return;
     onChangeExerciseUnit(exercise.id, exerciseUnit);
+  };
+
+  const handleChangeRepRange = (newRange: RepRange | undefined) => {
+    const completedSetIds = completedSets.map((set) => set.id);
+    updateLatestExercise((current) => changeRepRangeInWorkout(current, newRange, completedSetIds));
   };
 
   const handleCompleteSet = () => {
@@ -415,6 +447,15 @@ const CurrentWorkoutCard = ({
             },
           ]
         : []),
+      ...(countsReps(metricType)
+        ? [
+            {
+              text: "Rep Range",
+              onSelect: () => setIsRepRangeSheetVisible(true),
+              icon: <MaterialCommunityIcons name="target" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: () => setIsNotesSheetVisible(true),
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -450,6 +491,7 @@ const CurrentWorkoutCard = ({
   }, [
     hasNotes,
     onConfigureRest,
+    metricType,
     exercise.id,
     exercise.supersetId,
     onDeleteExercise,
@@ -514,6 +556,21 @@ const CurrentWorkoutCard = ({
           >
             <ThemedText style={styles.exerciseName}>{name}</ThemedText>
           </TouchableOpacity>
+          {repRange && (
+            <TouchableOpacity
+              style={styles.repRange}
+              activeOpacity={0.7}
+              hitSlop={12}
+              onPress={() => setIsRepRangeSheetVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Aim for ${formatRepRange(repRange)} reps. Edit rep range`}
+            >
+              <MaterialCommunityIcons name="target" size={14} color={Colors.accent.primary} />
+              <ThemedText style={styles.repRangeText}>
+                Aim for: <ThemedText style={styles.repRangeValue}>{formatRepRange(repRange)} reps</ThemedText>
+              </ThemedText>
+            </TouchableOpacity>
+          )}
           {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
           {hasNotes ? (
             <TouchableOpacity
@@ -596,6 +653,14 @@ const CurrentWorkoutCard = ({
           onSelectUnit={handleChangeExerciseUnit}
         />
       )}
+      {isRepRangeSheetVisible && (
+        <RepRangeSheet
+          exerciseName={name}
+          repRange={repRange}
+          onClose={() => setIsRepRangeSheetVisible(false)}
+          onSave={handleChangeRepRange}
+        />
+      )}
     </View>
   );
 };
@@ -668,6 +733,21 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.primary.bold,
     fontSize: 20,
     letterSpacing: -0.5,
+  },
+  repRange: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  repRangeText: {
+    color: Colors.icon,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  repRangeValue: {
+    color: Colors.accent.primary,
+    fontSize: 12,
   },
   exercisesContainer: {
     paddingHorizontal: 12,
