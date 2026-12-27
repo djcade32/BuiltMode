@@ -1,4 +1,4 @@
-import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
+import { getSaveErrorMessage, getTemplateSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 
 const functionsError = (code: string, message: string) => Object.assign(new Error(message), { code: `functions/${code}` });
 
@@ -22,4 +22,16 @@ test("shows messages written for users and hides technical ones", () => {
   expect(getSaveErrorMessage(functionsError("invalid-argument", "Invalid complete workout payload.")))
     .toMatch(/^Something went wrong while saving/);
   expect(getSaveErrorMessage(null)).toMatch(/^Something went wrong while saving/);
+});
+
+test.each([
+  [functionsError("internal", "internal"), "Please check your connection and try again."],
+  [functionsError("unavailable", "unavailable"), "Please check your connection and try again."],
+  [functionsError("unauthenticated", "User must be signed in."), "We couldn't confirm your sign-in. Check your connection, or sign out and back in."],
+  [functionsError("failed-precondition", "This template has changed or been deleted. Please save again."), "This template has changed or been deleted. Please save again."],
+  [functionsError("invalid-argument", "Invalid save as template payload."), "Something went wrong while saving your template. Please try again."],
+  [new TypeError("undefined is not a function"), "Something went wrong while saving your template. Please try again."],
+  [undefined, "Something went wrong while saving your template. Please try again."],
+])("explains why a template wasn't saved (%s)", (error, message) => {
+  expect(getTemplateSaveErrorMessage(error)).toBe(message);
 });

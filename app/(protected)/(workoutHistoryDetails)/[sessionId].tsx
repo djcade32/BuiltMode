@@ -20,6 +20,7 @@ import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { formatPastWorkoutDate } from "@/lib/utils/pastWorkoutShare";
 import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
 import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
@@ -178,7 +179,7 @@ const WorkoutHistoryDetails = () => {
       );
     } catch (error) {
       console.error("Error saving workout as template: ", error);
-      ErrorAlert(name);
+      ErrorAlert(name, error);
     }
   }
 
@@ -200,8 +201,8 @@ const WorkoutHistoryDetails = () => {
     router.back();
   };
 
-  function ErrorAlert(name?: string) {
-    return Alert.alert("Oops", "There was an error saving workout as template.", [
+  function ErrorAlert(name?: string, error?: unknown) {
+    return Alert.alert("Unable to save template", getTemplateSaveErrorMessage(error), [
       { text: "Try again", onPress: () => handleSaveAsTemplate(name) },
       {
         text: "Close",

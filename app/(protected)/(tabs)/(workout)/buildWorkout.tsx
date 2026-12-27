@@ -27,6 +27,7 @@ import {
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
+import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
 import {
   addExercisesToSuperset,
   addSupersetRound,
@@ -180,8 +181,8 @@ const BuildWorkout = () => {
 
   const handleSaveAsTemplate = useCallback(
     async function saveBuiltWorkout() {
-      function ErrorAlert() {
-        return Alert.alert("Oops", "There was an error saving workout as template.", [
+      function ErrorAlert(error?: unknown) {
+        return Alert.alert("Unable to save template", getTemplateSaveErrorMessage(error), [
           { text: "Try again", onPress: saveBuiltWorkout },
           {
             text: "Close",
@@ -211,7 +212,7 @@ const BuildWorkout = () => {
         );
       } catch (error) {
         console.error("Error saving workout as template: ", error);
-        ErrorAlert();
+        ErrorAlert(error);
       }
     },
     [

@@ -34,3 +34,14 @@ export function getSaveErrorMessage(error: unknown): string {
   if (code && !READABLE_CODES.has(code)) return FALLBACK_MESSAGE;
   return error instanceof Error && error.message ? error.message : FALLBACK_MESSAGE;
 }
+
+/** What to tell the user when a template wasn't saved. */
+export function getTemplateSaveErrorMessage(error: unknown): string {
+  const code = getFunctionsCode(error);
+  if (code === "functions/unauthenticated") {
+    return "We couldn't confirm your sign-in. Check your connection, or sign out and back in.";
+  }
+  if (isRetryableSaveError(error)) return "Please check your connection and try again.";
+  if (code && READABLE_CODES.has(code) && error instanceof Error && error.message) return error.message;
+  return "Something went wrong while saving your template. Please try again.";
+}
