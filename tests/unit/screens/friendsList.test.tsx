@@ -38,12 +38,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   jest.mocked(getUserFriends).mockImplementation(async ({ params }) => ({
-    friends: params.searchUsername === 'nomatch' ? [] : [{ uid: 'friend', usernameLower: 'djcade32' }],
-    total: params.searchUsername === 'nomatch' ? 0 : 1, nextCursor: null,
+    friends: params.searchTerm === 'nomatch' ? [] : [{ uid: 'friend', usernameLower: 'djcade32' }],
+    total: params.searchTerm === 'nomatch' ? 0 : 1, nextCursor: null,
   }));
 });
 afterEach(() => { cleanup(); client.clear(); jest.useRealTimers(); });
-const input = () => screen.getByPlaceholderText('Search by username');
+const input = () => screen.getByPlaceholderText('Search by name or username');
 const advance = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
 
 test('waits 300 ms before searching and has no search button', async () => {
@@ -53,7 +53,14 @@ test('waits 300 ms before searching and has no search button', async () => {
   await advance(299);
   expect(getUserFriends).toHaveBeenCalledTimes(1);
   await advance(1);
-  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: 'c' } });
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchTerm: 'c' } });
+});
+
+test.each(['Norman Cade', "O'Neil", 'José'])('searches for a full name like %s', async name => {
+  await show();
+  fireEvent.changeText(input(), name);
+  await advance(300);
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchTerm: name.toLowerCase() } });
 });
 
 test('rapid typing restarts the debounce and only searches the final normalized value', async () => {
@@ -67,7 +74,7 @@ test('rapid typing restarts the debounce and only searches the final normalized 
   expect(getUserFriends).toHaveBeenCalledTimes(1);
   await advance(1);
   expect(getUserFriends).toHaveBeenCalledTimes(2);
-  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: 'cade' } });
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchTerm: 'cade' } });
 });
 
 test('clearing restores the normal list immediately and cancels a queued search', async () => {
@@ -81,8 +88,8 @@ test('clearing restores the normal list immediately and cancels a queued search'
   // No debounce delay is needed to show the cached unfiltered list.
   expect(screen.getByText('djcade32')).toBeTruthy();
   await advance(300);
-  expect(getUserFriends).not.toHaveBeenCalledWith({ params: { uid: 'me', searchUsername: 'new' } });
-  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: '' } });
+  expect(getUserFriends).not.toHaveBeenCalledWith({ params: { uid: 'me', searchTerm: 'new' } });
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchTerm: '' } });
 });
 
 test('keeps the same input mounted and editable while results load', async () => {
@@ -124,9 +131,9 @@ test('users can search again after a failed request', async () => {
   await screen.findByText('djcade32');
 });
 
-test('does not submit empty or invalid searches', async () => {
+test('does not submit empty searches', async () => {
   await show();
-  for (const value of [' ', '@', 'bad!']) {
+  for (const value of [' ', '@']) {
     fireEvent.changeText(input(), value);
     await advance(300);
   }
@@ -160,19 +167,19 @@ test('hides friend requests immediately while typing and restores them when clea
 test('keeps the search input outside the scrolling friends list', async () => {
   await show();
   const list = screen.UNSAFE_getByType(FlatList);
-  expect(list.findAllByProps({ placeholder: 'Search by username' })).toHaveLength(0);
+  expect(list.findAllByProps({ placeholder: 'Search by name or username' })).toHaveLength(0);
   const originalInput = input();
   fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 200, x: 0 },
     contentSize: { height: 1000, width: 390 }, layoutMeasurement: { height: 400, width: 390 } } });
   expect(input()).toBe(originalInput);
   fireEvent.changeText(input(), 'cade');
   await advance(300);
-  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchUsername: 'cade' } });
+  expect(getUserFriends).toHaveBeenLastCalledWith({ params: { uid: 'me', searchTerm: 'cade' } });
 });
 
 test('a crew notification opens the Crews side and passes the invitation along', async () => {
   mockParams = { tab: 'crews', crewId: 'crew1' };
   render(<QueryClientProvider client={client}><FriendsList /></QueryClientProvider>);
   expect(await screen.findByText('Crews tab crew1')).toBeTruthy();
-  expect(screen.queryByPlaceholderText('Search by username')).toBeNull();
+  expect(screen.queryByPlaceholderText('Search by name or username')).toBeNull();
 });
