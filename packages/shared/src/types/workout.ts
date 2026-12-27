@@ -38,6 +38,9 @@ export type ExerciseSet = {
   rpe?: number;
 };
 
+/** The reps to aim for on every set. Logged reps stay on each set. */
+export type RepRange = { min: number; max: number };
+
 export type Exercise = {
   id: string;
   /** Stable catalog ID shared by every instance of this exercise. Older workouts lack it. */
@@ -55,6 +58,8 @@ export type Exercise = {
   units: ExerciseUnit | null;
   /** Only weight + distance exercises use this; their `units` holds the weight unit. */
   distanceUnit?: DistanceUnit;
+  /** Only exercises that count reps use this. */
+  repRange?: RepRange;
   notes?: string;
 };
 

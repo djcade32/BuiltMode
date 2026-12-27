@@ -1,3 +1,4 @@
+import { withShownReps } from "@/lib/utils/repRange";
 import { getCurrentSetIndex, type WorkoutProgressSnapshot } from "@/lib/utils/workoutProgression";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import type { ActiveWorkoutDraft, WorkoutLiveActivityState } from "@/packages/shared/src";
@@ -29,7 +30,8 @@ export const createWorkoutLiveActivityState = ({
 
   const totalSets = currentExercise?.sets.length ?? 0;
   const currentSetIndex = getCurrentSetIndex(currentExercise ?? undefined, workoutProgress);
-  const currentSet = currentExercise?.sets[currentSetIndex];
+  const plannedSet = currentExercise?.sets[currentSetIndex];
+  const currentSet = currentExercise && plannedSet ? withShownReps(currentExercise, plannedSet) : undefined;
   const displayedSetNumber = currentSetIndex >= 0 ? currentSetIndex + 1 : totalSets;
 
   const safeElapsedSeconds = Math.max(0, Math.floor(elapsedSeconds));

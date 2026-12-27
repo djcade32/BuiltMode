@@ -1,3 +1,4 @@
+import { formatRepRange } from "@/lib/utils/repRange";
 import { formatTimeInput } from "@/lib/utils/time";
 import type { Exercise, ExerciseSet } from "@builtmode/shared";
 
@@ -13,6 +14,7 @@ function getSetTarget(exercise: Exercise, set: ExerciseSet): string | null {
     case "calories":
       return set.calories ? `${set.calories} cal` : null;
     default:
+      if (exercise.repRange) return `${formatRepRange(exercise.repRange)} reps`;
       return set.reps ? `${set.reps} ${set.reps === 1 ? "rep" : "reps"}` : null;
   }
 }

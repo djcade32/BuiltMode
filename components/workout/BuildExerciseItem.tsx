@@ -4,7 +4,8 @@ import type { Workout } from "@/functions/src/types/workout";
 import { BUILD_TOUR_TARGETS } from "@/lib/tours/buildWorkoutTours";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { canUseLastSet, getLastSet, type LastSet } from "@/lib/utils/lastSession";
-import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
+import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, RepRange } from "@/packages/shared/src";
+import { countsReps } from "@/packages/shared/src/utils/exerciseUnits";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
@@ -22,6 +23,7 @@ import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
+import RepRangeSheet from "./RepRangeSheet";
 import RestTimerLabel from "./RestTimerLabel";
 import SetRow from "./SetRow";
 import SetTableHeader, { getSetLabel } from "./SetTableHeader";
@@ -67,6 +69,7 @@ type Props = {
   onChangeMetricType?: (exerciseId: string, metricType: ExerciseMetricType) => void;
   onChangeExerciseUnit?: (exerciseId: string, exerciseUnit: ExerciseUnit) => void;
   onChangeExerciseNotes?: (exerciseId: string, notes: string) => void;
+  onChangeRepRange?: (exerciseId: string, repRange: RepRange | undefined) => void;
   onExerciseInputFocus?: () => void;
   onExerciseInputBlur?: () => void;
 };
@@ -85,15 +88,17 @@ const BuildExerciseItem = ({
   onChangeMetricType,
   onChangeExerciseUnit,
   onChangeExerciseNotes,
+  onChangeRepRange,
   onExerciseInputFocus,
   onExerciseInputBlur,
 }: Props) => {
-  const { id, name, metricType, sets, notes, units } = exercise;
+  const { id, name, metricType, sets, notes, units, repRange } = exercise;
   const router = useRouter();
   const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
+  const [isRepRangeSheetVisible, setIsRepRangeSheetVisible] = useState(false);
   const [isNotesSheetVisible, setIsNotesSheetVisible] = useState(false);
   const [setUpdateTransactions, setSetUpdateTransactions] = useState<SetUpdateTransaction[] | null>(null);
 
@@ -105,11 +110,19 @@ const BuildExerciseItem = ({
   const canChangeMetric = !isCompletionOnly && allowedMetricTypes.some((type) => type !== metricType);
 
   const lastSets = useMemo(
-    () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
+    () =>
+      sets.map((_, setIndex) => {
+        const lastSet = lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null;
+        if (!exercise.repRange || !lastSet?.values) return lastSet;
+        // The range takes the place of planned reps, so only last time's weight can be used.
+        const { reps: _reps, ...values } = lastSet.values;
+        return { ...lastSet, values };
+      }),
     [lastWorkouts, exercise, sets],
   );
 
   const openNotesSheet = () => setIsNotesSheetVisible(true);
+  const openRepRangeSheet = () => setIsRepRangeSheetVisible(true);
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(() => {
     const options: DropdownMenuOption[] = [
@@ -119,6 +132,15 @@ const BuildExerciseItem = ({
               text: "Rest Timer",
               onSelect: onConfigureRest,
               icon: <MaterialCommunityIcons name="timer-outline" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
+      ...(countsReps(metricType)
+        ? [
+            {
+              text: "Rep Range",
+              onSelect: openRepRangeSheet,
+              icon: <MaterialCommunityIcons name="target" size={14} color={Colors.icon} />,
             },
           ]
         : []),
@@ -155,7 +177,7 @@ const BuildExerciseItem = ({
       (option) =>
         (canChangeUnit || option.text !== "Change Unit") && (canChangeMetric || option.text !== "Change Metric"),
     );
-  }, [hasNotes, onDeleteExercise, exercise, canChangeUnit, canChangeMetric, onCreateSuperset, onConfigureRest]);
+  }, [hasNotes, onDeleteExercise, exercise, metricType, canChangeUnit, canChangeMetric, onCreateSuperset, onConfigureRest]);
 
   const handleAddSet = () => {
     const setId = `${uuidv4()}-set`;
@@ -226,6 +248,7 @@ const BuildExerciseItem = ({
             onFocus={onExerciseInputFocus}
             onBlur={onExerciseInputBlur}
             exercise={exercise}
+            onEditRepRange={openRepRangeSheet}
             setUpdateTransactions={setUpdateTransactions}
             setSetUpdateTransactions={setSetUpdateTransactions}
           />
@@ -277,6 +300,7 @@ const BuildExerciseItem = ({
             onFocus={onExerciseInputFocus}
             onBlur={onExerciseInputBlur}
             exercise={exercise}
+            onEditRepRange={openRepRangeSheet}
             setUpdateTransactions={setUpdateTransactions}
             setSetUpdateTransactions={setSetUpdateTransactions}
           />
@@ -416,6 +440,14 @@ const BuildExerciseItem = ({
           exerciseName={exercise.name}
           onClose={() => setIsUnitSheetVisible(false)}
           onSelectUnit={handleChangeExerciseUnit}
+        />
+      )}
+      {isRepRangeSheetVisible && (
+        <RepRangeSheet
+          exerciseName={name}
+          repRange={repRange}
+          onClose={() => setIsRepRangeSheetVisible(false)}
+          onSave={(range) => onChangeRepRange?.(id, range)}
         />
       )}
       {isNotesSheetVisible && (

@@ -665,3 +665,20 @@ it("keeps the crew workout tag from start to finish, and adds none to other work
   await useWorkoutStore.getState().logWorkout(60);
   expect(request()).not.toHaveProperty("crewWorkout");
 });
+
+it("starts a rep range without planned reps, and completing a set saves the low end shown", () => {
+  resetWorkoutStore();
+  const [bench] = makeExercises();
+  const sets = [{ id: "1", weight: 135, reps: 10 }, { id: "2", weight: 135, reps: 10 }];
+  const getExercise = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises[0];
+
+  useWorkoutStore.getState().startWorkout({
+    name: "Push", sessionId: "s1", uid: "u1", workoutType: "strength",
+    exercises: [{ ...bench, sets, repRange: { min: 8, max: 12 } }],
+  });
+  expect(getExercise().sets).toEqual([{ id: "1", weight: 135 }, { id: "2", weight: 135 }]);
+
+  useWorkoutStore.getState().completeCurrentSet({ workoutId: "s1", exerciseId: bench.id, setId: "1" });
+  expect(getExercise().sets).toEqual([{ id: "1", weight: 135, reps: 8 }, { id: "2", weight: 135 }]);
+  expect(useWorkoutStore.getState().workoutProgress?.[bench.id].sets).toEqual([{ id: "1", weight: 135, reps: 8 }]);
+});

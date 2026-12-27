@@ -1,5 +1,6 @@
 /// <reference types="jest" />
 import { ExerciseMetricType, WorkoutType } from "@builtmode/shared/";
+import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
 import { handleDeleteTemplate, handleSaveAsTemplate, handleSetTemplateDays } from "../../functions/template";
@@ -72,6 +73,20 @@ describe("template handlers integration", () => {
   });
 
   describe("handleSaveAsTemplate", () => {
+    it("saves an exercise's rep range and rejects an invalid one", async () => {
+      await createTestUser();
+      const [exercise] = buildWorkoutRequest().exercises;
+      const withRange = (min: number, max: number) =>
+        saveAsTemplateRequestSchema.safeParse(buildWorkoutRequest({ exercises: [{ ...exercise, repRange: { min, max } }] }));
+
+      expect(withRange(12, 8).success).toBe(false);
+      expect(withRange(0, 8).success).toBe(false);
+
+      await handleSaveAsTemplate(TEST_UID, withRange(8, 12).data!);
+      const saved = await db.doc(`templates/${TEMPLATE_ID}`).get();
+      expect(saved.get("exercises")[0].repRange).toEqual({ min: 8, max: 12 });
+    });
+
     it("requires confirmation for a matching name and type, then replaces the same document", async () => {
       await createTestUser();
       await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest());
