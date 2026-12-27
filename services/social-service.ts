@@ -223,7 +223,8 @@ const FRIENDS_PAGE_SIZE = 20;
 type GetUserFriendsParams = {
   uid: string;
   cursor?: DocumentSnapshot;
-  searchUsername?: string;
+  /** Part of a friend's name or username. */
+  searchTerm?: string;
   limitCount?: number;
 };
 
@@ -233,8 +234,8 @@ type GetUserFriendsResponse = {
   total: number;
 };
 
-const normalizeUsername = (username: string) => {
-  return username.trim().toLowerCase().replace(/^@/, "");
+const normalizeSearchTerm = (searchTerm: string) => {
+  return searchTerm.trim().toLowerCase().replace(/^@/, "");
 };
 
 export async function getUserFriends({
@@ -242,15 +243,12 @@ export async function getUserFriends({
 }: {
   params: GetUserFriendsParams;
 }): Promise<GetUserFriendsResponse> {
-  const { uid, cursor, searchUsername, limitCount = FRIENDS_PAGE_SIZE } = params;
+  const { uid, cursor, searchTerm, limitCount = FRIENDS_PAGE_SIZE } = params;
 
-  const normalizedSearchUsername = searchUsername ? normalizeUsername(searchUsername) : "";
+  const normalizedSearchTerm = searchTerm ? normalizeSearchTerm(searchTerm) : "";
 
-  if (normalizedSearchUsername) {
-    return getUserFriendsByPartialUsername({
-      uid,
-      usernameLower: normalizedSearchUsername,
-    });
+  if (normalizedSearchTerm) {
+    return searchUserFriends(uid, normalizedSearchTerm);
   }
 
   const friendsRef = collection(db, `users/${uid}/friends`);
@@ -301,18 +299,15 @@ async function getLeaderboardEntriesForFriendIds(friendIds: string[]) {
   return friendIds.map((friendId) => profileByUid.get(friendId)).filter(Boolean);
 }
 
-async function getUserFriendsByPartialUsername({
-  uid,
-  usernameLower,
-}: {
-  uid: string;
-  usernameLower: string;
-}): Promise<GetUserFriendsResponse> {
+/** Finds friends whose name or username contains the lowercase search term. */
+async function searchUserFriends(uid: string, searchTerm: string): Promise<GetUserFriendsResponse> {
   // Search the whole circle, not just the first page already visible in the UI.
   const relationships = await getDocs(collection(db, `users/${uid}/friends`));
   const profiles = await getLeaderboardEntriesForFriendIds(relationships.docs.map((friend) => friend.id));
   const friends = profiles.filter((profile) =>
-    typeof profile?.usernameLower === "string" && profile.usernameLower.toLowerCase().includes(usernameLower),
+    [profile?.displayName, profile?.usernameLower].some(
+      (name) => typeof name === "string" && name.toLowerCase().includes(searchTerm),
+    ),
   );
 
   return { friends, nextCursor: null, total: friends.length };

@@ -596,6 +596,19 @@ const BuildWorkout = () => {
     );
   };
 
+  const workoutNoteCard = hasWorkoutNotes ? (
+    <TouchableOpacity activeOpacity={0.85} style={styles.workoutNotePreviewCard} onPress={handleOpenWorkoutNoteSheet}>
+      <View style={styles.workoutNotePreviewIcon}>
+        <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
+      </View>
+
+      <View style={styles.workoutNotePreviewCopy}>
+        <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
+        <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
+      </View>
+    </TouchableOpacity>
+  ) : null;
+
   const noExercisesView = (
     <View style={styles.noExercisesContainer}>
       <View style={styles.noExercisesIconContainer}>
@@ -694,23 +707,6 @@ const BuildWorkout = () => {
               </TourTarget>
             )}
 
-            {hasWorkoutNotes && !isExerciseEditingMode ? (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.workoutNotePreviewCard}
-                onPress={handleOpenWorkoutNoteSheet}
-              >
-                <View style={styles.workoutNotePreviewIcon}>
-                  <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
-                </View>
-
-                <View style={styles.workoutNotePreviewCopy}>
-                  <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
-                  <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
-                </View>
-              </TouchableOpacity>
-            ) : null}
-
             <View style={styles.exerciseListContainer}>
               {exercises.length ? (
                 <FlatList
@@ -728,6 +724,8 @@ const BuildWorkout = () => {
                   onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={16}
                   onScrollToIndexFailed={handleScrollToIndexFailed}
+                  // Stays in place while typing, because removing it would make the focused input jump.
+                  ListHeaderComponent={workoutNoteCard}
                   keyboardShouldPersistTaps="handled"
                   keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
                   ListFooterComponentStyle={styles.listFooterComponent}
@@ -758,7 +756,10 @@ const BuildWorkout = () => {
                   }}
                 />
               ) : (
-                noExercisesView
+                <>
+                  <View style={styles.emptyStateNote}>{workoutNoteCard}</View>
+                  {noExercisesView}
+                </>
               )}
             </View>
 
@@ -922,8 +923,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(198, 163, 74, 0.08)",
     borderWidth: 1,
     borderColor: "rgba(198, 163, 74, 0.18)",
-    marginTop: 12,
-    marginBottom: 8,
+  },
+
+  // Matches the space the exercise list leaves above its first item.
+  emptyStateNote: {
+    paddingTop: 10,
   },
 
   workoutNotePreviewIcon: {

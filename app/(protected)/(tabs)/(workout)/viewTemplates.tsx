@@ -63,20 +63,17 @@ const TemplateItem = ({ template, onPress, onSetDays, onDelete, isTourTarget }: 
 
   return (
     <TouchableOpacity style={styles.templateItemContainer} onPress={() => onPress(template)}>
-      <View style={{ alignItems: "flex-end" }}>
-        {isTourTarget ? <TourTarget id={TEMPLATE_TOUR_TARGETS.menu}>{menu}</TourTarget> : menu}
-      </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <ThemedText style={styles.templateItemTitle} ellipsizeMode="tail" numberOfLines={1}>
+      <View style={styles.templateItemHeader}>
+        <ThemedText style={styles.templateItemTitle} ellipsizeMode="tail" numberOfLines={2}>
           {name}
         </ThemedText>
-        <ThemedText style={styles.templateItemDate}>{formatFirestoreTimestamp(completedAt)}</ThemedText>
+        {isTourTarget ? <TourTarget id={TEMPLATE_TOUR_TARGETS.menu}>{menu}</TourTarget> : menu}
       </View>
       <ThemedText
         style={[styles.templateItemNumOfExercises, { marginBottom: 5, color: Colors.gray }]}
       >{`${exercises.length} ${exercises.length === 1 ? "exercise" : "exercises"}${supersetCount ? ` · ${supersetCount} superset${supersetCount === 1 ? "" : "s"}` : ""}`}</ThemedText>
       <ThemedText style={styles.templateItemNumOfExercises}>
-        {firstLetterToUpperCase(workoutType ?? "other")}
+        {`${firstLetterToUpperCase(workoutType ?? "other")} · ${formatFirestoreTimestamp(completedAt)}`}
       </ThemedText>
       {weekdays?.length ? <ThemedText style={styles.templateItemDays}>{formatWeekdays(weekdays)}</ThemedText> : null}
     </TouchableOpacity>
@@ -348,16 +345,18 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: Border.radius.md,
   },
+  templateItemHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
   templateItemTitle: {
+    // Fill the row but leave room for the menu, so long names wrap instead of pushing it out.
+    flex: 1,
     fontFamily: Typography.family.primary.bold,
     fontSize: 18,
     letterSpacing: 0.45,
     marginBottom: 4,
-  },
-  templateItemDate: {
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 10,
-    color: Colors.icon,
   },
   templateItemNumOfExercises: {
     fontSize: 12,
