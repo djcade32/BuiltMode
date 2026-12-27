@@ -19,6 +19,8 @@ const COMPLETE_CURRENT_SET_ACTION = "builtmode.complete-current-set";
 const ADJUST_TIMER_ACTION = "builtmode.adjust-timer";
 const SKIP_TIMER_ACTION = "builtmode.skip-timer";
 const TIMER_ADJUSTMENTS = [-15, 15];
+/** Opened by a Dynamic Island tap. Must match a screen in app/, or the user lands on "not found". */
+const ACTIVE_WORKOUT_URL = "builtmode://activeWorkout";
 
 let activeInstance: WorkoutLiveActivityInstance | null = null;
 let activeWorkoutId: string | null = null;
@@ -207,7 +209,7 @@ const ensureActivity = async (
 
     return existingActivity;
   }
-  const instance = WorkoutLiveActivity.start(props, `builtmode://active-workout/${state.workoutId}`);
+  const instance = WorkoutLiveActivity.start(props, ACTIVE_WORKOUT_URL);
 
   activeInstance = instance;
   activeWorkoutId = state.workoutId;
