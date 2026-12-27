@@ -1,10 +1,9 @@
-import SupersetSummary from "@/components/workout/SupersetSummary";
-import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
-import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown";
 import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
+import SupersetSummary from "@/components/workout/SupersetSummary";
+import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown";
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
@@ -20,6 +19,7 @@ import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { formatPastWorkoutDate } from "@/lib/utils/pastWorkoutShare";
 import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
 import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
@@ -67,7 +67,9 @@ const WorkoutHistoryDetails = () => {
   const calories = useWorkoutCalories(
     isOwnWorkout ? data.uid : undefined,
     sessionId,
-    completedAtMs && data?.duration ? { startedAtMs: completedAtMs - data.duration * 1000, completedAtMs } : undefined,
+    completedAtMs && data?.duration
+      ? { startedAtMs: completedAtMs - data.duration * 1000, completedAtMs }
+      : undefined,
   );
 
   const feedItemId = useMemo(() => {
@@ -110,20 +112,22 @@ const WorkoutHistoryDetails = () => {
       text: "Copy Workout",
       icon: <MaterialIcons name="content-copy" size={20} color={Colors.gray} />,
     },
+    ...(canShare
+      ? [
+          {
+            onSelect: () => void workoutShare.open(),
+            text: "Share Workout",
+            icon: <MaterialIcons name="ios-share" size={20} color={Colors.gray} />,
+            disabled: workoutShare.isPreparing,
+          },
+        ]
+      : []),
     {
       onSelect: () => setIsWorkoutNameSheetVisible(true),
       text: "Save As Template",
       icon: <MaterialIcons name="save" size={20} color={Colors.gray} />,
       disabled: !data,
     },
-    ...(canShare
-      ? [{
-          onSelect: () => void workoutShare.open(),
-          text: "Share Workout",
-          icon: <MaterialIcons name="ios-share" size={20} color={Colors.gray} />,
-          disabled: workoutShare.isPreparing,
-        }]
-      : []),
   ];
 
   const workoutName = () => {
@@ -394,9 +398,17 @@ const WorkoutHistoryDetails = () => {
         <DropdownMenu
           onOpen={() => setIsDropdownOpened(true)}
           onClose={() => setIsDropdownOpened(false)}
-          renderTriggerItem={workoutShare.isPreparing
-            ? <ActivityIndicator size="small" color={Colors.icon} accessibilityLabel="Preparing workout to share" />
-            : <MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+          renderTriggerItem={
+            workoutShare.isPreparing ? (
+              <ActivityIndicator
+                size="small"
+                color={Colors.icon}
+                accessibilityLabel="Preparing workout to share"
+              />
+            ) : (
+              <MaterialIcons name="more-horiz" size={22} color={Colors.icon} />
+            )
+          }
           options={dropDownOptions}
           menuTriggerStyle={styles.iconContainer}
         />
@@ -425,16 +437,26 @@ const WorkoutHistoryDetails = () => {
               const exerciseHref = isPostOwner ? getExerciseDetailsHref(exercise) : null;
               return (
                 <View key={exercise.id} style={styles.exerciseItemContainer}>
-                  <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise}
+                  <WorkoutHistoryExerciseBreakdown
+                    showNotes={isPostOwner}
+                    exercise={exercise}
                     supersetLabel={group.kind === "superset" ? `${group.label}${index + 1}` : undefined}
-                    onPressName={exerciseHref ? () => router.push(exerciseHref) : undefined} />
+                    onPressName={exerciseHref ? () => router.push(exerciseHref) : undefined}
+                  />
                 </View>
               );
             });
-            return group.kind === "superset"
-              ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}
-                restSeconds={group.exercises[0].supersetRestSeconds}>{rows}</SupersetSummary>
-              : <View>{rows}</View>;
+            return group.kind === "superset" ? (
+              <SupersetSummary
+                label={group.label}
+                rounds={group.exercises[0].sets.length}
+                restSeconds={group.exercises[0].supersetRestSeconds}
+              >
+                {rows}
+              </SupersetSummary>
+            ) : (
+              <View>{rows}</View>
+            );
           }}
           keyExtractor={(group) => group.id}
           ItemSeparatorComponent={() => <View style={styles.exerciseSeparator} />}
