@@ -23,7 +23,7 @@ export const logShortcutsSteps: TourStep[] = [
     targetId: T.templates,
     title: "Your templates",
     description:
-      "Tap a template to load it into the builder and adjust it before you start. Save new templates from the ⋯ menu while building.",
+      "Tap a template to load it into the builder and adjust it before you start. Save new templates from the ⋯ menu while building, and use VIEW ALL to choose which days Home offers them.",
     spotlightPadding: 6,
   },
   {

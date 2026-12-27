@@ -14,6 +14,9 @@ export type Template = {
   notes?: string;
   exercises: Exercise[];
 
+  /** Days Home offers this template on. ISO weekdays: 1 is Monday and 7 is Sunday. */
+  weekdays?: number[];
+
   // Meta
   createdAt: Timestamp;
   updatedAt: Timestamp;
