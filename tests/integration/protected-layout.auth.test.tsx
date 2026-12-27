@@ -21,7 +21,11 @@ jest.mock("expo-router", () => {
     usePathname: () => "/feed",
   };
 });
-jest.mock("@/services/legal-service", () => ({ acceptCurrentTerms: jest.fn(), hasAcceptedCurrentTerms: jest.fn() }));
+jest.mock("@/services/legal-service", () => ({
+  acceptCurrentTerms: jest.fn(),
+  hasAcceptedCurrentTerms: jest.fn(),
+  InvalidSignInError: class InvalidSignInError extends Error {},
+}));
 jest.mock("@/services/notification-service", () => ({
   registerPushToken: jest.fn(), handleInitialNotification: jest.fn(),
   subscribeToForegroundNotifications: jest.fn(() => jest.fn()), subscribeToNotificationOpens: jest.fn(() => jest.fn()), subscribeToPushTokenRefresh: jest.fn(() => jest.fn()),
@@ -80,12 +84,13 @@ test("existing users and active workouts cannot bypass missing acceptance", asyn
   expect(screen.getByText("HealthSync:alice")).toBeTruthy();
   expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
 });
-test("persisted login waits for a fresh acceptance check and fails closed", async () => {
+test("persisted login stays on the logo while the acceptance check fails", async () => {
   mockAuthState = { user: { uid: "alice" }, isAuthenticated: true, isHydrated: true };
   (hasAcceptedCurrentTerms as jest.Mock).mockRejectedValue(new Error("Unavailable"));
   render(<ProtectedLayout />);
   expect(screen.queryByText("StackRendered")).toBeNull();
-  await waitFor(() => expect(screen.getByText("TRY AGAIN")).toBeTruthy());
+  await act(async () => {});
+  expect(screen.getByLabelText("BuiltMode is loading")).toBeTruthy();
   expect(screen.queryByText("StackRendered")).toBeNull();
   expect(registerPushToken).not.toHaveBeenCalled();
 });

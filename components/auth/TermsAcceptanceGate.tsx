@@ -1,45 +1,59 @@
+import StartupLogo from "@/components/system/StartupLogo";
 import { ThemedText } from "@/components/themed-text";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
-import { acceptCurrentTerms, hasAcceptedCurrentTerms } from "@/services/legal-service";
+import { acceptCurrentTerms, hasAcceptedCurrentTerms, InvalidSignInError } from "@/services/legal-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { CURRENT_TERMS_VERSION } from "@builtmode/shared/schemas/legal";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet } from "react-native";
+import { Image, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import TermsAgreement from "./TermsAgreement";
 
 type Props = { uid: string; children: ReactNode };
-type Status = "loading" | "required" | "accepted" | "error";
+type Status = "checking" | "required" | "accepted";
+
+const RETRY_DELAY_MS = 3000;
+const SLOW_CHECK_MS = 5000;
 
 // The parent keys this component by UID so consent never crosses accounts.
 export default function TermsAcceptanceGate({ uid, children }: Props) {
-  const [status, setStatus] = useState<Status>("loading");
+  const [status, setStatus] = useState<Status>("checking");
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const [isSlow, setIsSlow] = useState(false);
   const submitting = useRef(false);
   const mounted = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
     let active = true;
-    hasAcceptedCurrentTerms(uid)
-      .then((accepted) => {
+    let retryTimer: ReturnType<typeof setTimeout>;
+
+    const check = async () => {
+      try {
+        const accepted = await hasAcceptedCurrentTerms(uid);
         if (active) setStatus(accepted ? "accepted" : "required");
-      })
-      .catch(() => {
-        if (active) {
-          setMessage("We couldn’t check your agreement. Check your connection and try again.");
-          setStatus("error");
+      } catch (error) {
+        if (!active) return;
+        // Usually there's no connection, so keep trying. Signing out would lock the user out until it returns.
+        retryTimer = setTimeout(check, RETRY_DELAY_MS);
+        if (error instanceof InvalidSignInError) {
+          useAuthStore.getState().signout().catch((e) => console.warn("Unable to sign out", e));
         }
-      });
+      }
+    };
+    void check();
+    const slowTimer = setTimeout(() => setIsSlow(true), SLOW_CHECK_MS);
+
     return () => {
       active = false;
       mounted.current = false;
+      clearTimeout(retryTimer);
+      clearTimeout(slowTimer);
     };
-  }, [uid, attempt]);
+  }, [uid]);
 
   const accept = async () => {
     if (!checked || submitting.current) return;
@@ -72,48 +86,22 @@ export default function TermsAcceptanceGate({ uid, children }: Props) {
   };
 
   if (status === "accepted") return <>{children}</>;
+  if (status === "checking") return <StartupLogo message={isSlow ? "Waiting for connection…" : undefined} />;
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={require("@/assets/images/full_logo.png")} style={styles.logo} />
         <ThemedText style={styles.title}>Before you continue</ThemedText>
-        {status === "loading" ? (
-          <ActivityIndicator accessibilityLabel="Checking terms acceptance" color={Colors.accent.primary} />
-        ) : (
-          <>
-            {status === "required" ? (
-              <>
-                <ThemedText style={styles.copy}>
-                  Please review and accept our Terms of Service to continue using BuiltMode.
-                </ThemedText>
-                <TermsAgreement checked={checked} onChange={setChecked} disabled={busy} />
-              </>
-            ) : null}
-            {message ? (
-              <ThemedText accessibilityRole="alert" style={styles.error}>
-                {message}
-              </ThemedText>
-            ) : null}
-            {status === "required" ? (
-              <ThemedButton
-                title="AGREE & CONTINUE"
-                disabled={!checked || busy}
-                isLoading={busy}
-                onPress={accept}
-              />
-            ) : (
-              <ThemedButton
-                title="TRY AGAIN"
-                disabled={busy}
-                onPress={() => {
-                  setStatus("loading");
-                  setMessage("");
-                  setAttempt((value) => value + 1);
-                }}
-              />
-            )}
-          </>
-        )}
+        <ThemedText style={styles.copy}>
+          Please review and accept our Terms of Service to continue using BuiltMode.
+        </ThemedText>
+        <TermsAgreement checked={checked} onChange={setChecked} disabled={busy} />
+        {message ? (
+          <ThemedText accessibilityRole="alert" style={styles.error}>
+            {message}
+          </ThemedText>
+        ) : null}
+        <ThemedButton title="AGREE & CONTINUE" disabled={!checked || busy} isLoading={busy} onPress={accept} />
         <ThemedButton
           title="SIGN OUT"
           disabled={busy}

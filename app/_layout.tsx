@@ -1,5 +1,6 @@
 import WorkoutNotificationLifecycle from "@/components/system/WorkoutNotificationLifecycle";
 import AppUpdateGate from "@/components/system/AppUpdateGate";
+import StartupLogo from "@/components/system/StartupLogo";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -169,7 +170,7 @@ export default function RootLayout() {
   }, [screenName]);
 
   if (!fontsLoaded) {
-    return null;
+    return <StartupLogo />;
   }
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
