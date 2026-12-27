@@ -78,3 +78,11 @@ test("shows a template's days and opens the day picker for it", () => {
   fireEvent.press(view.getAllByText("Set Days")[1]);
   expect(view.getByText("Setting days for Pull Day")).toBeTruthy();
 });
+
+test("lets a long name wrap to two lines and shows the date with the workout type", () => {
+  const name = "Monday - Full Body | Dec 28";
+  mockTemplates = [{ id: "t1", name, workoutType: "strength", exercises: [makeExercise()] }];
+  const view = render(<ViewTemplates />);
+  expect(view.getByText(name).props.numberOfLines).toBe(2);
+  expect(view.getByText("Strength · Dec 5")).toBeTruthy();
+});
