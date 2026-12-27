@@ -8,6 +8,7 @@ import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
 import HomeTimezoneSync from "@/components/system/HomeTimezoneSync";
 import PendingWorkoutPublisher from "@/components/system/PendingWorkoutPublisher";
 import PendingAppLink from "@/components/system/PendingAppLink";
+import StartupLogo from "@/components/system/StartupLogo";
 import {
   handleInitialNotification,
   registerPushToken,
@@ -24,7 +25,7 @@ import { MenuProvider } from "react-native-popup-menu";
 
 const ProtectedLayout = () => {
   const { isAuthenticated, isHydrated, user } = useAuthStore();
-  if (!isHydrated) return null;
+  if (!isHydrated) return <StartupLogo />;
   if (!isAuthenticated || !user?.uid) return <Redirect href="/(auth)/signin" />;
   return (
     <TermsAcceptanceGate key={user.uid} uid={user.uid}>
