@@ -216,6 +216,12 @@ describe("editAiTemplate", () => {
     expect(completedAt).toEqual(updatedAt);
   });
 
+  it("keeps the days the user set for the template", async () => {
+    await saveTemplate(TEMPLATE_ID, { weekdays: [1, 4] });
+    await edit({ name: "Back Day", exercises: keep("row") });
+    expect((await getTemplate()).weekdays).toEqual([1, 4]);
+  });
+
   it("swaps, adjusts, reorders and removes exercises while keeping the rest exactly as they were", async () => {
     await edit({
       exercises: [

@@ -18,5 +18,10 @@ export const saveAsTemplateResponseSchema = z.object({
   name: z.string().trim().max(100),
 });
 
+export const setTemplateDaysRequestSchema = z.object({
+  id: z.string().trim().min(1).max(1500).regex(/^[^/]+$/),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7),
+});
+
 export type SaveAsTemplateRequest = z.infer<typeof saveAsTemplateRequestSchema>;
 export type SaveAsTemplateResponse = z.infer<typeof saveAsTemplateResponseSchema>;

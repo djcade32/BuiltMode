@@ -5,6 +5,7 @@ import ModeScoreWidget from "@/components/home/ModeScoreWidget";
 import NotificationsButton from "@/components/home/NotificationsButton";
 import PerformanceSnapshotWidget from "@/components/home/PerformanceSnapshotWidget";
 import RecentFriendActivityWidget from "@/components/home/RecentFriendActivityWidget";
+import TodaysTemplateCard from "@/components/home/TodaysTemplateCard";
 import TrainingTargetWidget from "@/components/home/TrainingTargetWidget";
 import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,7 +38,11 @@ export default function HomeScreen() {
 
   const uid = user?.uid;
 
-  const { data: currentWeek, refetch: refetchCurrentWeek } = useCurrentWeekAggregate();
+  const {
+    data: currentWeek,
+    isLoading: isCurrentWeekLoading,
+    refetch: refetchCurrentWeek,
+  } = useCurrentWeekAggregate();
 
   const { data, refetch } = useQuery({
     queryKey: ["user-stats", uid],
@@ -52,6 +57,7 @@ export default function HomeScreen() {
       refetch(), refetchCurrentWeek(),
       queryClient.refetchQueries({ queryKey: ["milestones", uid], type: "active" }),
       queryClient.refetchQueries({ queryKey: ["workout-activity", uid], type: "active" }),
+      queryClient.refetchQueries({ queryKey: ["templates", uid, "scheduled"], type: "active" }),
     ]).finally(() => setRefreshing(false));
   }, [refetch, refetchCurrentWeek, queryClient, uid]);
 
@@ -200,6 +206,8 @@ export default function HomeScreen() {
               <ModeScoreWidget />
             </TourTarget>
           )}
+          {/* Home asks the user to recover during a deload week, so it does not offer a workout. */}
+          {!isCurrentWeekLoading && !currentWeek?.isDeloadWeek && <TodaysTemplateCard />}
           <TourTarget id={HOME_TOUR_TARGETS.logWorkout} style={styles.buttonTourTarget}>
             <ThemedButton
               title="LOG WORKOUT"

@@ -14,6 +14,11 @@ jest.mock("@/components/home/NotificationsButton", () => function MockNotificati
   const { Text } = require("react-native");
   return <Text>Notifications for {uid}</Text>;
 });
+jest.mock("@/components/home/TodaysTemplateCard", () => function MockTodaysTemplateCard() {
+  const { Text } = require("react-native");
+  return <Text>Today's template</Text>;
+});
+jest.mock("@/components/ui/DeloadWeekBadge", () => () => null);
 const mockPush = jest.fn();
 const mockSetInitialWorkout = jest.fn();
 const mockRefetchActivity = jest.fn().mockResolvedValue(undefined);
@@ -319,6 +324,15 @@ describe("HomeScreen", () => {
 
     expect(mockSetInitialWorkout).toHaveBeenCalledWith(null);
     expect(mockPush).toHaveBeenCalledWith("/(protected)/(tabs)/(workout)/log");
+  });
+
+  it("offers today's template except during a deload week", () => {
+    const view = render(<HomeScreen />);
+    expect(view.getByText("Today's template")).toBeTruthy();
+
+    mockQueryResponses.currentWeekAggregate.data.isDeloadWeek = true;
+    view.rerender(<HomeScreen />);
+    expect(view.queryByText("Today's template")).toBeNull();
   });
 
   it("does not render ModeScoreWidget during practice week", () => {

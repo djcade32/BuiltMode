@@ -1,4 +1,4 @@
-import { SaveAsTemplateRequest, SaveAsTemplateResponse } from "@builtmode/shared/types/template";
+import { SaveAsTemplateRequest, SaveAsTemplateResponse, SetTemplateDaysRequest } from "@builtmode/shared/types/template";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
 import { createTemplate, deleteTemplate, getTemplate } from "../firestore/template.js";
@@ -48,6 +48,7 @@ export async function handleSaveAsTemplate(
       }
     }
 
+    const weekdays: number[] | undefined = existing?.get("weekdays");
     const templateDoc: Template = {
       id: templateId,
       uid,
@@ -58,6 +59,8 @@ export async function handleSaveAsTemplate(
       createdAt: existing?.get("createdAt") ?? now,
       updatedAt: now,
       name,
+      // Saving replaces the whole document, so carry over the days the user set.
+      ...(weekdays && { weekdays }),
     };
 
     createTemplate(tx, templateDoc);
@@ -71,6 +74,30 @@ export async function handleSaveAsTemplate(
       notes: templateDoc.notes,
       workoutType: templateDoc.workoutType,
     } as SaveAsTemplateResponse;
+  });
+}
+
+/** Sets the days Home offers a template on. Each day holds one template, so a day used by another one moves here. */
+export async function handleSetTemplateDays(uid: string, { id, weekdays }: SetTemplateDaysRequest): Promise<void> {
+  const newDays = [...new Set(weekdays)].sort();
+
+  await db.runTransaction(async (tx) => {
+    const templates = await tx.get(db.collection("templates").where("uid", "==", uid));
+    const template = templates.docs.find((doc) => doc.id === id);
+    if (!template) {
+      throw new HttpsError("not-found", "Template not found.");
+    }
+
+    // updatedAt stays the same because the workout itself did not change.
+    tx.update(template.ref, { weekdays: newDays });
+
+    for (const other of templates.docs) {
+      const otherDays: number[] = other.get("weekdays") ?? [];
+      const remainingDays = otherDays.filter((day) => !newDays.includes(day));
+      if (other.id !== id && remainingDays.length < otherDays.length) {
+        tx.update(other.ref, { weekdays: remainingDays });
+      }
+    }
   });
 }
 
