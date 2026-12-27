@@ -4,9 +4,9 @@ import { makeExercise, makeInitialWorkout } from "../../test-utils/workout-fixtu
 import { v4 as uuidv4 } from "uuid";
 import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, FlatList, TextInput } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
@@ -198,6 +198,35 @@ describe("BuildWorkout", () => {
       fireEvent.press(view.getByText("110 × 40"));
       fireEvent.press(view.getByText("120 × 40"));
       expect(savedSets(view)).toEqual([[120, 40], [110, 40], [110, 40]]);
+    });
+  });
+
+  describe("workout note", () => {
+    const setupNote = (exercises = [makeExercise({ metricType: "weight_distance", distanceUnit: "yd" })]) => {
+      useWorkoutStore.getState().setInitialWorkout({ ...makeInitialWorkout({ exercises }), notes: "Warm up first" });
+      return render(<BuildWorkout />);
+    };
+
+    it("scrolls with the exercises and opens the note editor", () => {
+      const view = setupNote();
+      const list = within(view.UNSAFE_getByType(FlatList));
+      expect(list.getByText("Warm up first")).toBeTruthy();
+      fireEvent.press(list.getByText("Warm up first"));
+      expect(view.getByDisplayValue("Warm up first")).toBeTruthy();
+    });
+
+    it("stays in place while a set is being edited", () => {
+      const view = setupNote();
+      const list = within(view.UNSAFE_getByType(FlatList));
+      fireEvent(list.UNSAFE_getAllByType(TextInput)[0], "focus");
+      expect(view.queryByText("WORKOUT TYPE")).toBeNull();
+      expect(view.getByText("Warm up first")).toBeTruthy();
+    });
+
+    it("still shows when there are no exercises", () => {
+      const view = setupNote([]);
+      expect(view.getByText("Start empty or build first")).toBeTruthy();
+      expect(view.getByText("Warm up first")).toBeTruthy();
     });
   });
 
