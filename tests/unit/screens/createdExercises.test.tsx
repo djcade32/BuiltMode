@@ -51,7 +51,7 @@ test('successful deletion updates the list and the picker cache together', async
   await screen.findByText('Custom Carry');
   fireEvent.press(screen.getByLabelText('Delete Custom Carry, Distance'));
   confirm();
-  await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Custom Carry')).not.toBeOnTheScreen());
   expect(screen.getByText('Picker: ')).toBeTruthy();
   expect(screen.getByText(/You haven’t created any saved exercises yet/)).toBeTruthy();
   expect(deleteCustomExercise).toHaveBeenCalledWith(saved.id);
@@ -67,7 +67,7 @@ test('failed deletion retains the item and supports retry', async () => {
   const retry = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find(button => button.text === 'Retry')!;
   act(() => retry.onPress!());
   await waitFor(() => expect(deleteCustomExercise).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Custom Carry')).not.toBeOnTheScreen());
   expect(deleteCustomExercise).toHaveBeenCalledTimes(2);
 });
 test('repeated confirmation sends one request and leaves item visible until success', async () => {
@@ -85,7 +85,7 @@ test('repeated confirmation sends one request and leaves item visible until succ
     await new Promise(resolve => setTimeout(resolve, 50));
   });
   await waitFor(() => expect(client.getQueryData(['custom-exercises', 'owner'])).toEqual([]));
-  await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Custom Carry')).not.toBeOnTheScreen());
 });
 test('stale confirmation after account switch cannot delete for the new account', async () => {
   show();
@@ -94,7 +94,7 @@ test('stale confirmation after account switch cannot delete for the new account'
   act(() => useUserStore.setState({ user: { uid: 'another-owner' } as any }));
   confirm();
   expect(deleteCustomExercise).not.toHaveBeenCalled();
-  await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Custom Carry')).not.toBeOnTheScreen());
 });
 test('failed loading can be retried', async () => {
   jest.mocked(getCustomExercises).mockRejectedValueOnce(new Error('Offline'));
@@ -115,5 +115,5 @@ test('an older in-flight library read cannot restore a deleted exercise', async 
   await waitFor(() => expect(client.getQueryData(['custom-exercises', 'owner'])).toEqual([]));
   await act(async () => release([saved]));
   expect(client.getQueryData(['custom-exercises', 'owner'])).toEqual([]);
-  await waitFor(() => expect(screen.queryByText('Custom Carry')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Custom Carry')).not.toBeOnTheScreen());
 });

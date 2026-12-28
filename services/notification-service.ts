@@ -224,6 +224,10 @@ export async function handleInitialNotification(): Promise<void> {
 }
 
 export function subscribeToForegroundNotifications(): () => void {
+  // Expo shows system banners while the app is open by default. BuiltMode shows its own below,
+  // so turn Expo's off to avoid showing both.
+  Notifications.setNotificationHandler(null);
+
   const app = getApp();
   const messaging = getMessaging(app);
 

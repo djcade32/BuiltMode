@@ -36,7 +36,7 @@
         "source": "/login*",
         "headers": [
           { "key": "Cache-Control", "value": "no-store" },
-          { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
+          { "key": "Content-Security-Policy", "value": "frame-ancestors \u0027none\u0027" },
           { "key": "Referrer-Policy", "value": "no-referrer" }
         ]
       }

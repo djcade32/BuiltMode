@@ -6,7 +6,8 @@
     "paths": {
       "@/*": ["./*"]
     },
-    "types": ["jest"]
+    "types": ["jest"],
+    "customConditions": ["react-native", "react-native-legacy-deep-imports"]
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "jest.client.config.js"]
 }

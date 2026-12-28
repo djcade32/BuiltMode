@@ -69,7 +69,7 @@ test('offline preserves a cached required policy; a successful removal clears it
   expect(screen.getByText('Update Required')).toBeTruthy();
   jest.mocked(fetchVersionPolicy).mockResolvedValue(null);
   fireEvent.press(screen.getByText('Check Again'));
-  await waitFor(() => expect(screen.queryByText('Update Required')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Update Required')).not.toBeOnTheScreen());
 });
 test('no cached policy and failed read leave the app usable', async () => {
   jest.mocked(fetchVersionPolicy).mockRejectedValue(new Error('permission denied'));
@@ -127,7 +127,7 @@ test('required policy is refreshed on returning from the store, even within an h
   jest.mocked(fetchVersionPolicy).mockResolvedValue(null);
   act(() => onAppState('active'));
   await waitFor(() => expect(fetchVersionPolicy).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.queryByText('Update Required')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Update Required')).not.toBeOnTheScreen());
 });
 test('a cached policy that the installed app satisfies does not prompt', async () => {
   useAppVersionStore.getState().setPolicy('ios', { ...optional, latestVersion: '1.0.0', minimumSupportedVersion: '0.9.0' });
