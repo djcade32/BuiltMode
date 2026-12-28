@@ -8,6 +8,7 @@ import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from "react-native";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import Avatar from "../ui/Avatar";
 
 type Props = {
@@ -81,9 +82,7 @@ const RespectUsersContent = ({ respectTotalCount, feedItemId, onDone }: ContentP
           ) : null}
         </View>
 
-        <TouchableOpacity style={styles.headerSide} onPress={onDone} hitSlop={12}>
-          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-        </TouchableOpacity>
+        <SheetCloseButton onPress={onDone} />
       </View>
 
       <View style={styles.privacyNote}>
@@ -156,8 +155,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   headerSide: {
-    width: 54,
-    alignItems: "flex-end",
+    width: SHEET_CLOSE_BUTTON_SIZE,
   },
   headerTitleContainer: {
     flexDirection: "row",
@@ -184,11 +182,6 @@ const styles = StyleSheet.create({
     color: Colors.accent.primary,
     fontFamily: Typography.family.secondary.bold,
     fontSize: 10,
-  },
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
-    textAlign: "right",
   },
   privacyNote: {
     minHeight: 34,

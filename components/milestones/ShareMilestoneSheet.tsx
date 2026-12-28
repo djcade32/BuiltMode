@@ -1,10 +1,11 @@
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRef } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
 import { Milestone } from "@/packages/shared/src/schemas/milestone";
@@ -43,9 +44,7 @@ export default function ShareMilestoneSheet({
                 : "Share your accomplishment with your BuiltMode friends."}
             </ThemedText>
           </View>
-          <Pressable onPress={handleClose} disabled={isPending} accessibilityRole="button" hitSlop={12} style={styles.closeButton}>
-            <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={handleClose} disabled={isPending} />
         </View>
         <BottomSheetScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <ThemedText style={styles.label}>{shared ? "SHARED WITH FRIENDS" : "POST PREVIEW"}</ThemedText>
@@ -82,8 +81,6 @@ const styles = StyleSheet.create({
   headerText: { flex: 1 },
   title: { fontSize: 20, lineHeight: 26, fontFamily: Typography.family.primary.bold, color: Colors.text.primary },
   subtitle: { marginTop: 8, fontSize: 14, lineHeight: 20, color: Colors.icon, fontFamily: Typography.family.primary.regular },
-  closeButton: { width: 54, alignItems: "flex-end" },
-  closeText: { color: Colors.accent.primary, fontSize: Typography.size.xs, textAlign: "right" },
   content: { gap: 16, paddingBottom: 16 },
   label: { color: Colors.icon, fontSize: 11, letterSpacing: 1.5, fontFamily: Typography.family.primary.semibold },
   privacyNote: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6 },

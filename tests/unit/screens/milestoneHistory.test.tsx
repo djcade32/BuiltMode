@@ -9,7 +9,7 @@ import { Milestone } from "@/packages/shared/src/schemas/milestone";
 import { useUserStore } from "@/stores/user-store";
 
 jest.unmock("@/components/ui/ThemedButton");
-jest.mock("@expo/vector-icons", () => ({ Feather: "Feather", FontAwesome6: "FontAwesome6" }));
+jest.mock("@expo/vector-icons", () => ({ Feather: "Feather", FontAwesome6: "FontAwesome6", MaterialIcons: "MaterialIcons" }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: require("react-native").View,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

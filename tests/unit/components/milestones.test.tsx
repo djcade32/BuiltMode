@@ -10,7 +10,7 @@ import { useUserStore } from "@/stores/user-store";
 import { Milestone } from "@/packages/shared/src/schemas/milestone";
 
 jest.unmock("@/components/ui/ThemedButton");
-jest.mock("@expo/vector-icons", () => ({ Feather: "Feather", FontAwesome6: "FontAwesome6" }));
+jest.mock("@expo/vector-icons", () => ({ Feather: "Feather", FontAwesome6: "FontAwesome6", MaterialIcons: "MaterialIcons" }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("@/services/milestone-service", () => ({ getMilestones: jest.fn(), updateMilestone: jest.fn() }));
 jest.mock("@/services/social-service", () => ({ getFeedItemRespectInfo: jest.fn(), respectFeedPost: jest.fn() }));
@@ -58,7 +58,7 @@ test("shows a dismissible announcement and a caption-free share preview", async 
   expect(getFeedItemRespectInfo).not.toHaveBeenCalled();
   expect(screen.getByText("Visible to friends only")).toBeTruthy();
   expect(screen.queryByText("CAPTION")).toBeNull();
-  fireEvent.press(screen.getByText("CLOSE"));
+  fireEvent.press(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByText("POST PREVIEW")).toBeNull();
   expect(updateMilestone).not.toHaveBeenCalled();
 });

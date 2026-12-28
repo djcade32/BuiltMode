@@ -2,6 +2,7 @@ import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { DistanceUnit, ExerciseMetricType, ExerciseUnit } from "@builtmode/shared";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import { MaterialIcons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRef } from "react";
@@ -110,9 +111,7 @@ const ChangeExerciseUnitSheet = ({
             <ThemedText style={styles.subtitle}>{exerciseName}</ThemedText>
           </View>
 
-          <TouchableOpacity onPress={close} hitSlop={10}>
-            <MaterialIcons name="close" size={22} color={Colors.icon} />
-          </TouchableOpacity>
+          <SheetCloseButton onPress={close} />
         </View>
 
         <View style={styles.optionsContainer}>

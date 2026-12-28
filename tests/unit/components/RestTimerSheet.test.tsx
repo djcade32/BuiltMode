@@ -22,7 +22,7 @@ it("stops decreasing at 15 seconds and cancels without saving", () => {
   fireEvent.press(view.getByLabelText("Decrease rest by 15 seconds"));
   fireEvent.press(view.getByLabelText("Decrease rest by 15 seconds"));
   expect(view.getByText("0:15")).toBeTruthy();
-  fireEvent.press(view.getByText("CLOSE"));
+  fireEvent.press(view.getByRole("button", { name: "Close" }));
   expect(onSave).not.toHaveBeenCalled();
   expect(onClose).toHaveBeenCalledTimes(1);
 });

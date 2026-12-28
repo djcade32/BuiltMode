@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Colors, Typography } from "@/constants/theme";
 import { Template } from "@/functions/src/types/template";
@@ -75,14 +76,7 @@ export default function TemplateDaysSheet({ template, onClose }: Props) {
       <BottomSheetScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <View style={styles.header}>
           <ThemedText style={styles.title}>Set Days</ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            disabled={isPending}
-            onPress={() => sheetRef.current?.dismiss()}
-            hitSlop={12}
-          >
-            <ThemedText style={[styles.close, styles.gold]}>CLOSE</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={() => sheetRef.current?.dismiss()} disabled={isPending} />
         </View>
         <ThemedText type="defaultSemiBold" numberOfLines={1}>{template.name}</ThemedText>
         <ThemedText style={styles.muted}>Home will offer this template on these days.</ThemedText>
@@ -106,7 +100,6 @@ const styles = StyleSheet.create({
   content: { gap: 14, paddingHorizontal: 20, paddingTop: 12 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   title: { fontSize: 20, fontFamily: Typography.family.primary.bold },
-  close: { fontSize: 12 },
   gold: { color: Colors.accent.primary },
   muted: { color: Colors.icon, fontSize: 12 },
   day: {

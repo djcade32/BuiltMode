@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
@@ -73,9 +74,7 @@ const WorkoutNameContent = ({
           </ThemedText>
         </View>
 
-        <TouchableOpacity onPress={onDone} style={{ width: 50 }} hitSlop={10}>
-          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-        </TouchableOpacity>
+        <SheetCloseButton onPress={onDone} />
       </View>
 
       <Input
@@ -143,11 +142,6 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 28,
     gap: 16,
-  },
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
-    textAlign: "right",
   },
   title: {
     fontSize: 20,

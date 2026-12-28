@@ -7,7 +7,6 @@ import {
   Linking,
   PixelRatio,
   Platform,
-  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -20,6 +19,7 @@ import { captureRef, releaseCapture } from "react-native-view-shot";
 import Svg, { Defs, Pattern, Rect } from "react-native-svg";
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "@/components/ui/ThemedButton";
 import StickerShareCard, { STICKER_CARD_HEIGHT } from "@/components/workout/StickerShareCard";
 import TargetShareCard from "@/components/workout/TargetShareCard";
@@ -273,9 +273,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <ThemedText style={styles.title}>Share Workout</ThemedText>
-          <Pressable onPress={handleClose} disabled={!!pending} accessibilityRole="button" hitSlop={12}>
-            <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={handleClose} disabled={!!pending} />
         </View>
 
         {canSwipe ? (
@@ -351,7 +349,6 @@ const styles = StyleSheet.create({
   container: { paddingTop: 6, paddingHorizontal: 20 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
   title: { fontSize: 20, lineHeight: 26, fontFamily: Typography.family.primary.bold, color: Colors.text.primary },
-  closeText: { color: Colors.accent.primary, fontSize: Typography.size.xs },
   preview: {
     alignSelf: "center", overflow: "hidden", borderWidth: 1, borderColor: Colors.inputBorder,
   },

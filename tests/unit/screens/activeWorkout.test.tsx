@@ -243,7 +243,7 @@ describe("activeWorkout", () => {
     fireEvent.press(view.getAllByText("Create Superset")[0]);
     expect(view.queryByRole("checkbox", { name: "Add Pull Ups to superset" })).toBeNull();
     expect(view.getByText(/Only ungrouped exercises with no completed sets/)).toBeTruthy();
-    fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
+    fireEvent.press(view.getByRole("button", { name: "Close" }));
     expect(useWorkoutStore.getState().activeWorkoutDraft?.exercises[0].supersetId).toBeUndefined();
   });
 

@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { getTimezoneOptions, TimezoneOption } from "@/constants/timezones";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -61,9 +62,7 @@ const TimezonePickerContent = ({ selectedTimezone, onSelect, onDone }: ContentPr
         <ThemedText type="defaultSemiBold" style={styles.title}>
           Select timezone
         </ThemedText>
-        <TouchableOpacity onPress={onDone}>
-          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-        </TouchableOpacity>
+        <SheetCloseButton onPress={onDone} />
       </View>
 
       <Input
@@ -131,10 +130,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: Typography.size.md,
-  },
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
   },
   listContent: {
     paddingBottom: 44,

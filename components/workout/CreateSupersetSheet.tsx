@@ -6,6 +6,7 @@ import type { Exercise } from "@/packages/shared/src/types/workout";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { ThemedText } from "../themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import ThemedButton from "../ui/ThemedButton";
 
 type Props = {
@@ -49,9 +50,7 @@ export default function CreateSupersetSheet({ members, exercises, onClose, onCon
         <View style={styles.header}>
           <View style={styles.headerSide} />
           <ThemedText type="defaultSemiBold" style={styles.title}>{action}</ThemedText>
-          <TouchableOpacity onPress={close} accessibilityRole="button" style={styles.headerSide} hitSlop={10}>
-            <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-          </TouchableOpacity>
+          <SheetCloseButton onPress={close} />
         </View>
         <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <ThemedText style={styles.description}>
@@ -108,9 +107,8 @@ export default function CreateSupersetSheet({ members, exercises, onClose, onCon
 const styles = StyleSheet.create({
   container: { flex: 1, paddingTop: 6, paddingHorizontal: 20 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  headerSide: { width: 50 },
+  headerSide: { width: SHEET_CLOSE_BUTTON_SIZE },
   title: { textAlign: "center", flex: 1 },
-  closeText: { color: Colors.accent.primary, fontSize: Typography.size.xs, textAlign: "right" },
   content: { paddingBottom: 28, gap: 16 },
   label: { color: Colors.accent.primary, fontSize: 12, fontFamily: Typography.family.primary.semibold },
   description: { color: Colors.icon, fontSize: 13, lineHeight: 20 },

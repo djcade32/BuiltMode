@@ -3,9 +3,10 @@ import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import type { WorkoutGroup } from "@/lib/utils/workoutGroups";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import DraggableFlatList from "react-native-draggable-flatlist";
 import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,9 +31,7 @@ export default function ReorderExercisesSheet({ groups, onClose, onSave }: Props
       <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <View style={styles.header}>
           <ThemedText type="defaultSemiBold">REORDER EXERCISES</ThemedText>
-          <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Cancel reordering" hitSlop={10}>
-            <ThemedText style={styles.cancel}>CANCEL</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={close} />
         </View>
         <ThemedText style={styles.hint}>Hold a handle and drag. Supersets move together.</ThemedText>
         <DraggableFlatList
@@ -75,7 +74,6 @@ export default function ReorderExercisesSheet({ groups, onClose, onSave }: Props
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 20, paddingTop: 6 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  cancel: { color: Colors.accent.primary, fontSize: Typography.size.xs },
   hint: { color: Colors.icon, fontSize: 13, marginTop: 12, marginBottom: 16 },
   list: { flex: 1, marginBottom: 16 },
   listContent: { gap: 8, paddingBottom: 8 },

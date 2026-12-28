@@ -282,7 +282,7 @@ describe("BuildWorkout", () => {
     const view = render(<BuildWorkout />);
     fireEvent.press(view.getAllByText("Create Superset")[0]);
     fireEvent.press(view.getByRole("checkbox", { name: "Add Row to superset" }));
-    fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
+    fireEvent.press(view.getByRole("button", { name: "Close" }));
     fireEvent.press(view.getByText("COMPLETE BUILD"));
     expect(savedExercises()).toEqual(original);
   });
@@ -334,7 +334,7 @@ describe("BuildWorkout", () => {
 
   // The sheet library calls onDismiss when the user swipes the sheet down or taps the backdrop.
   it.each([
-    ["Cancel", (view: ReturnType<typeof render>) => fireEvent.press(view.getByLabelText("Cancel reordering"))],
+    ["Close", (view: ReturnType<typeof render>) => fireEvent.press(view.getByLabelText("Close"))],
     ["swipe or backdrop", (view: ReturnType<typeof render>) =>
       act(() => view.UNSAFE_getByType(BottomSheetModal).props.onDismiss())],
   ])("discards draft changes via %s", (_, dismiss) => {
