@@ -13,6 +13,7 @@ import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from "react-nati
 import { v4 as uuidv4 } from "uuid";
 import { ThemedView } from "../themed-view";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import Input from "../ui/Input";
 import ThemedButton from "../ui/ThemedButton";
 
@@ -320,14 +321,16 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
       ) : (
         <>
           <View style={styles.header}>
-            <TouchableOpacity style={{ width: 50 }} onPress={() => setShowAddExerciseView(true)}>
+            <TouchableOpacity
+              style={{ width: SHEET_CLOSE_BUTTON_SIZE }}
+              hitSlop={11}
+              onPress={() => setShowAddExerciseView(true)}
+            >
               <Entypo name="plus" size={20} color={Colors.accent.primary} />
             </TouchableOpacity>
 
             <ThemedText type="defaultSemiBold">ADD EXERCISE</ThemedText>
-            <TouchableOpacity onPress={handleClose} style={{ width: 50 }}>
-              <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-            </TouchableOpacity>
+            <SheetCloseButton onPress={handleClose} />
           </View>
 
           <Input
@@ -456,11 +459,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
 
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
-    textAlign: "right",
-  },
   listContent: {
     paddingBottom: 20,
   },

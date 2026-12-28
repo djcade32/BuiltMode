@@ -2,6 +2,7 @@ import { ThemedText } from "@/components/themed-text";
 import { Border, Colors, Typography } from "@/constants/theme";
 import type { FriendRequest } from "@builtmode/shared/types/social";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import React, { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -70,9 +71,7 @@ const FriendRequestsContent = ({
           <ThemedText style={styles.subtitle}>{subtitle}</ThemedText>
         </View>
 
-        <TouchableOpacity onPress={onDone} style={styles.closeButton} hitSlop={10}>
-          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-        </TouchableOpacity>
+        <SheetCloseButton onPress={onDone} />
       </View>
 
       <View style={styles.tabContainer}>
@@ -263,17 +262,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.icon,
     fontFamily: Typography.family.primary.regular,
-  },
-  closeButton: {
-    width: 54,
-    alignItems: "flex-end",
-  },
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
-    textAlign: "right",
-    fontFamily: Typography.family.primary.semibold,
-    letterSpacing: 1,
   },
   tabContainer: {
     flexDirection: "row",

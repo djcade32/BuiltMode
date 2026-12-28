@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemedText } from "../themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "../ui/ThemedButton";
 
 const DEFAULT_RANGE: RepRange = { min: 8, max: 12 };
@@ -48,9 +49,7 @@ const RepRangeSheet = ({ exerciseName, repRange, onSave, onClose }: Props) => {
       <BottomSheetScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <View style={styles.row}>
           <ThemedText style={styles.title}>Rep Range</ThemedText>
-          <Pressable accessibilityRole="button" onPress={close} hitSlop={12}>
-            <ThemedText style={styles.accent}>CLOSE</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={close} />
         </View>
         <ThemedText type="defaultSemiBold">{exerciseName}</ThemedText>
         <ThemedText style={styles.muted}>The reps to aim for on every set.</ThemedText>

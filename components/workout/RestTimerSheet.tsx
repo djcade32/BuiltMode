@@ -6,6 +6,7 @@ import { Border, Colors, Typography } from "@/constants/theme";
 import { formatRestDuration } from "@/lib/utils/restTimer";
 import { ThemedText } from "../themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "../ui/ThemedButton";
 
 type Props = {
@@ -32,9 +33,7 @@ export default function RestTimerSheet({ mode = "configure", name, seconds, isSu
       <BottomSheetScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <View style={styles.header}>
           <ThemedText style={styles.title}>{mode === "manual" ? "Workout Timer" : "Rest Timer"}</ThemedText>
-          <Pressable accessibilityRole="button" onPress={close} hitSlop={12}>
-            <ThemedText style={styles.accent}>CLOSE</ThemedText>
-          </Pressable>
+          <SheetCloseButton onPress={close} />
         </View>
         <ThemedText type="defaultSemiBold">{name}</ThemedText>
         <ThemedText style={styles.muted}>{mode === "manual" ? "Choose a duration to start your timer." : `Configure rest between ${isSuperset ? "rounds" : "sets"}.`}</ThemedText>

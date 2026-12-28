@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { ThemedText } from "../themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
+import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import ThemedButton from "../ui/ThemedButton";
 
 type WorkoutNoteSheetProps = {
@@ -54,15 +55,13 @@ const WorkoutNoteContent = ({ workoutName, initialValue = "", onSave, onDone }: 
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.sheetHeader}>
-        <View style={{ width: 50 }} />
+        <View style={{ width: SHEET_CLOSE_BUTTON_SIZE }} />
 
         <ThemedText type="defaultSemiBold" style={styles.sheetHeaderTitle}>
           {hasExistingNote ? "EDIT NOTE" : "ADD NOTE"}
         </ThemedText>
 
-        <TouchableOpacity onPress={onDone} style={{ width: 50 }}>
-          <ThemedText style={styles.closeText}>CLOSE</ThemedText>
-        </TouchableOpacity>
+        <SheetCloseButton onPress={onDone} />
       </View>
 
       <View style={styles.workoutContextCard}>
@@ -121,12 +120,6 @@ const styles = StyleSheet.create({
 
   sheetHeaderTitle: {
     textAlign: "center",
-  },
-
-  closeText: {
-    color: Colors.accent.primary,
-    fontSize: Typography.size.xs,
-    textAlign: "right",
   },
 
   sheetScrollContent: {

@@ -45,7 +45,7 @@ test("cancel and no eligible partners never create a pair", () => {
   const close = jest.fn();
   const view = render(<CreateSupersetSheet members={[first]} exercises={[first]} onClose={close} onConfirm={create} />);
   expect(view.getByText(/Add another ungrouped exercise/)).toBeTruthy();
-  fireEvent.press(view.getByRole("button", { name: "CLOSE" }));
+  fireEvent.press(view.getByRole("button", { name: "Close" }));
   expect(close).toHaveBeenCalledTimes(1);
   expect(create).not.toHaveBeenCalled();
 });
