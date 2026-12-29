@@ -8,22 +8,22 @@ import RecentFriendActivityWidget from "@/components/home/RecentFriendActivityWi
 import TodaysTemplateCard from "@/components/home/TodaysTemplateCard";
 import TrainingTargetWidget from "@/components/home/TrainingTargetWidget";
 import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
-import { useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/themed-text";
 import DeloadWeekBadge from "@/components/ui/DeloadWeekBadge";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { useQuery } from "@/hooks/useQuery";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useQuery } from "@/hooks/useQuery";
+import { useCurrentWeekAggregate } from "@/hooks/user/useCurrentWeekAggregate";
 import { getHomeSteps, HOME_TOUR_TARGETS } from "@/lib/tours/homeTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
-import { TourTarget } from "@wrack/react-native-tour-guide";
-import { useCurrentWeekAggregate } from "@/hooks/user/useCurrentWeekAggregate";
 import { fetchUserStats } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { FontAwesome5 } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -54,7 +54,8 @@ export default function HomeScreen() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     Promise.allSettled([
-      refetch(), refetchCurrentWeek(),
+      refetch(),
+      refetchCurrentWeek(),
       queryClient.refetchQueries({ queryKey: ["milestones", uid], type: "active" }),
       queryClient.refetchQueries({ queryKey: ["workout-activity", uid], type: "active" }),
       queryClient.refetchQueries({ queryKey: ["templates", uid, "scheduled"], type: "active" }),

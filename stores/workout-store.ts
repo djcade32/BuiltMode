@@ -18,7 +18,7 @@ import {
 } from "@/packages/shared/src";
 import { cancelDurationTimerNotification } from "@/services/notification-service";
 import { saveAsTemplate } from "@/services/template-service";
-import { createCompleteWorkout } from "@/services/workout-service";
+import { createCompleteWorkout, isDemoMode } from "@/services/workout-service";
 import type { ActiveWorkoutDraft, CrewWorkoutLink } from "@builtmode/shared/types/workout";
 import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
@@ -565,7 +565,9 @@ export const useWorkoutStore = create<WorkoutState>()(
           if (response) {
             // Apple Health is secondary: even local queue failures cannot undo completion.
             try {
-              queueCompletedWorkoutForAppleHealth(activeWorkoutDraft, finishedDurationSec, finishedAtMs);
+              if (!isDemoMode) {
+                queueCompletedWorkoutForAppleHealth(activeWorkoutDraft, finishedDurationSec, finishedAtMs);
+              }
             } catch (error) {
               console.warn("Unable to queue Apple Health export:", error);
             }

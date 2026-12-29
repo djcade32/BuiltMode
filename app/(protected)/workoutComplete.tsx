@@ -1,50 +1,42 @@
-import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
-import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import WorkoutPledgesSection from "@/components/crews/WorkoutPledgesSection";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
+import ThemedButton from "@/components/ui/ThemedButton";
 import NewRecordsSection from "@/components/workout/NewRecordsSection";
 import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
 import SupersetSummary from "@/components/workout/SupersetSummary";
-import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import ThemedButton from "@/components/ui/ThemedButton";
+import WorkoutMilestoneAnnouncements from "@/components/workout/WorkoutMilestoneAnnouncements";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { useQuery } from "@/hooks/useQuery";
-import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
-import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useQuery } from "@/hooks/useQuery";
+import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
+import { uploadImageAsync } from "@/lib/firestorage";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { getWorkoutCompleteSteps, WORKOUT_COMPLETE_TOUR_TARGETS } from "@/lib/tours/workoutCompleteTours";
-import { uploadImageAsync } from "@/lib/firestorage";
 import { buildSharedWorkoutUrl } from "@/lib/utils/appLinks";
-import { breakdownSeconds } from "@/lib/utils/conversions";
 import { buildWorkoutShareCard } from "@/lib/utils/buildWorkoutShareCard";
+import { breakdownSeconds } from "@/lib/utils/conversions";
 import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { ExerciseMetricType } from "@/packages/shared/src";
 import { retryAppleHealthExport } from "@/services/apple-health-service";
 import { getHealthAppName, isHealthExportPlatform } from "@/services/health-platform";
 import { fetchUserStats } from "@/services/user-service";
-import { publishCompletedWorkoutToFeed } from "@/services/workout-service";
+import { isDemoMode, publishCompletedWorkoutToFeed } from "@/services/workout-service";
+import { useAppReviewStore } from "@/stores/app-review-store";
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { useUserStore } from "@/stores/user-store";
-import { useAppReviewStore } from "@/stores/app-review-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { TourTarget } from "@wrack/react-native-tour-guide";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useQueryClient } from "@tanstack/react-query";
+import { TourTarget } from "@wrack/react-native-tour-guide";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Image,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 const WorkoutComplete = () => {
   const router = useRouter();
@@ -53,15 +45,28 @@ const WorkoutComplete = () => {
   const queryClient = useQueryClient();
 
   // Refresh crews on the way out, once the server has had time to count this workout.
-  useEffect(() => () => {
-    queryClient.invalidateQueries({ queryKey: ["crew-details"] });
-  }, [queryClient]);
+  useEffect(
+    () => () => {
+      queryClient.invalidateQueries({ queryKey: ["crew-details"] });
+    },
+    [queryClient],
+  );
   useEffect(() => {
-    if (user?.uid && activeWorkoutDraft?.uid === user.uid && activeWorkoutDraft.status === "finishing"
-      && completeWorkoutResponse?.sessionId === activeWorkoutDraft.sessionId) {
+    if (
+      user?.uid &&
+      activeWorkoutDraft?.uid === user.uid &&
+      activeWorkoutDraft.status === "finishing" &&
+      completeWorkoutResponse?.sessionId === activeWorkoutDraft.sessionId
+    ) {
       useAppReviewStore.getState().queue(user.uid, completeWorkoutResponse.sessionId);
     }
-  }, [user?.uid, activeWorkoutDraft?.uid, activeWorkoutDraft?.status, activeWorkoutDraft?.sessionId, completeWorkoutResponse?.sessionId]);
+  }, [
+    user?.uid,
+    activeWorkoutDraft?.uid,
+    activeWorkoutDraft?.status,
+    activeWorkoutDraft?.sessionId,
+    completeWorkoutResponse?.sessionId,
+  ]);
   const healthExport = useAppleHealthExportStore((state) =>
     user && completeWorkoutResponse
       ? state.jobs[appleHealthExportKey(user.uid, completeWorkoutResponse.sessionId)]
@@ -107,7 +112,8 @@ const WorkoutComplete = () => {
 
   /** The original text share, now one of the two options in the share sheet. */
   const handleShareWorkoutText = async (anchorView: View | null) => {
-    if (!activeWorkoutDraft || !canShareWorkout || !workoutLink || sharingWorkout.current || isPublishingWorkout) return;
+    if (!activeWorkoutDraft || !canShareWorkout || !workoutLink || sharingWorkout.current || isPublishingWorkout)
+      return;
     sharingWorkout.current = true;
     try {
       // Closing the share sheet doesn't reliably indicate delivery. Keep the
@@ -222,7 +228,7 @@ const WorkoutComplete = () => {
     setIsPublishingWorkout(true);
     try {
       let convertedUrl = null;
-      if (workoutPhotoUri) {
+      if (workoutPhotoUri && !isDemoMode) {
         convertedUrl =
           (await uploadImageAsync(workoutPhotoUri, `workouts/${uid}_${completeWorkoutResponse.sessionId}`)) ??
           null;
@@ -512,8 +518,11 @@ const WorkoutComplete = () => {
               const rows = group.exercises.map((exercise, index) => (
                 <View key={exercise.id} style={styles.exerciseContainer}>
                   <View style={styles.listNumContainer}>
-                    <ThemedText style={styles.listNumText}>{group.kind === "superset" ? `${group.label}${index + 1}`
-                      : (activeWorkoutDraft?.exercises.findIndex((item) => item.id === exercise.id) ?? 0) + 1}</ThemedText>
+                    <ThemedText style={styles.listNumText}>
+                      {group.kind === "superset"
+                        ? `${group.label}${index + 1}`
+                        : (activeWorkoutDraft?.exercises.findIndex((item) => item.id === exercise.id) ?? 0) + 1}
+                    </ThemedText>
                   </View>
                   <View style={{ flex: 1 }}>
                     <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
@@ -525,9 +534,13 @@ const WorkoutComplete = () => {
                   </View>
                 </View>
               ));
-              return group.kind === "superset"
-                ? <SupersetSummary key={group.id} label={group.label} rounds={group.exercises[0].sets.length}>{rows}</SupersetSummary>
-                : <View key={group.id}>{rows}</View>;
+              return group.kind === "superset" ? (
+                <SupersetSummary key={group.id} label={group.label} rounds={group.exercises[0].sets.length}>
+                  {rows}
+                </SupersetSummary>
+              ) : (
+                <View key={group.id}>{rows}</View>
+              );
             })}
           </View>
         </View>

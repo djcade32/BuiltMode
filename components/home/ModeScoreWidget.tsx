@@ -5,7 +5,7 @@ import { fetchUserStats, fetchUserWeekAggregate } from "@/services/user-service"
 import { useUserStore } from "@/stores/user-store";
 import { getWeekId } from "@builtmode/shared";
 import { FontAwesome6 } from "@expo/vector-icons";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { ThemedText } from "../themed-text";
 
@@ -23,10 +23,7 @@ const ModeScoreWidget = () => {
   });
 
   const { data: lastWeek } = useQuery({
-    queryKey: [
-      "user-week-aggregate",
-      getWeekId(dayjs(Date()).subtract(7, "days").toDate(), homeTimezone ?? ""),
-    ],
+    queryKey: ["user-week-aggregate", getWeekId(dayjs(Date()).subtract(7, "days").toDate(), homeTimezone ?? "")],
     queryFn: fetchUserWeekAggregate,
     params: {
       uid: uid ?? "",
@@ -57,9 +54,7 @@ const ModeScoreWidget = () => {
         </View>
       ) : error ? (
         <View style={styles.loading}>
-          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-            Error loading mode score
-          </ThemedText>
+          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>Error loading mode score</ThemedText>
         </View>
       ) : (
         <>

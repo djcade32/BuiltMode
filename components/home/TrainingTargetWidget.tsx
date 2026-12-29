@@ -7,7 +7,7 @@ import { fetchUserWeekAggregate } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { getWeekId } from "@builtmode/shared";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import WeeklyProgressBar from "../feed/feedItems/WeeklyProgressBar";
 import { ThemedText } from "../themed-text";
@@ -25,18 +25,17 @@ const TrainingTargetWidget = ({ isRefreshing }: { isRefreshing?: boolean }) => {
   });
 
   const getDaysLeftUntilNextOfficialWeek = (officialStartAt: firestoreTimestampV2 | firestoreTimestamp) => {
-    let seconds = null
-    let nanoseconds = null
-    if("_seconds" in officialStartAt){
-      seconds = officialStartAt._seconds
-      nanoseconds = officialStartAt._nanoseconds
-    }else {
-      seconds = officialStartAt.seconds,
-      nanoseconds = officialStartAt.nanoseconds
+    let seconds = null;
+    let nanoseconds = null;
+    if ("_seconds" in officialStartAt) {
+      seconds = officialStartAt._seconds;
+      nanoseconds = officialStartAt._nanoseconds;
+    } else {
+      ((seconds = officialStartAt.seconds), (nanoseconds = officialStartAt.nanoseconds));
     }
 
     const now = dayjs();
-    const start = dayjs(formatFirestoreDateTimeISO({seconds, nanoseconds}));
+    const start = dayjs(formatFirestoreDateTimeISO({ seconds, nanoseconds }));
 
     /**
      * If official week has not started yet, count down to officialStartAt.
@@ -68,9 +67,7 @@ const TrainingTargetWidget = ({ isRefreshing }: { isRefreshing?: boolean }) => {
         </View>
       ) : error ? (
         <View style={styles.loading}>
-          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-            Error loading training metrics
-          </ThemedText>
+          <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>Error loading training metrics</ThemedText>
         </View>
       ) : (
         <>
@@ -82,9 +79,7 @@ const TrainingTargetWidget = ({ isRefreshing }: { isRefreshing?: boolean }) => {
           </View>
 
           <View style={styles.infoTextContainer}>
-            <ThemedText style={styles.targetDaysText}>
-              {user.weeklyTargetDays} Days / Week
-            </ThemedText>
+            <ThemedText style={styles.targetDaysText}>{user.weeklyTargetDays} Days / Week</ThemedText>
 
             {user.isPracticeWeek ? (
               <ThemedText

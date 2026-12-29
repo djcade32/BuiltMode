@@ -1,9 +1,3 @@
-import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
-import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
-import RestTimerSheet from "@/components/workout/RestTimerSheet";
-import { reportError, trackEvent } from "@/lib/analytics";
-import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
@@ -15,7 +9,9 @@ import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import CreateSupersetSheet from "@/components/workout/CreateSupersetSheet";
 import CurrentWorkoutCard from "@/components/workout/CurrentWorkoutCard";
 import ExerciseNoteSheet from "@/components/workout/ExerciseNoteSheet";
+import FloatingWorkoutTimer from "@/components/workout/FloatingWorkoutTimer";
 import NextExerciseItem from "@/components/workout/NextExerciseItem";
+import RestTimerSheet from "@/components/workout/RestTimerSheet";
 import { StopwatchDisplay } from "@/components/workout/StopwatchDisplay";
 import WorkoutKeyboardToolbar, {
   WORKOUT_KEYBOARD_TOOLBAR_SPACE,
@@ -24,21 +20,25 @@ import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
-import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
 import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
+import { useWorkoutTimer } from "@/hooks/useWorkoutTimer";
+import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
+import { reportError, trackEvent } from "@/lib/analytics";
 import { ACTIVE_WORKOUT_TOUR_TARGETS, activeWorkoutSteps } from "@/lib/tours/activeWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { configureRestTimer } from "@/lib/utils/restTimer";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { durationTimeString } from "@/lib/utils/time";
-import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getSupersetProgress, getUpcomingExerciseIndex } from "@/lib/utils/workoutProgression";
+import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { Exercise, ExerciseMetricType, ExerciseUnit } from "@/packages/shared/src";
-import { getExerciseId, withExerciseUnit, withMetricType } from "@builtmode/shared";
 import { useUserStore } from "@/stores/user-store";
 import type { ActiveWorkoutEdit } from "@/stores/workout-store";
 import { useWorkoutStore } from "@/stores/workout-store";
+import { getExerciseId, withExerciseUnit, withMetricType } from "@builtmode/shared";
 import { Entypo, FontAwesome5, FontAwesome6, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -65,8 +65,7 @@ import { useStopwatch } from "react-timer-hook";
 import { v4 as uuidv4 } from "uuid";
 
 // Android uses keyboard animation progress so spacing resets when the keyboard closes.
-const KeyboardAvoidingView =
-  Platform.OS === "android" ? AndroidKeyboardAvoidingView : NativeKeyboardAvoidingView;
+const KeyboardAvoidingView = Platform.OS === "android" ? AndroidKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 const SAVE_RETRY_INTERVAL_MS = 20_000;
 
@@ -253,9 +252,7 @@ const ActiveWorkout = () => {
       if (!response) return;
 
       // Lock-screen cleanup is optional and must not delay a saved workout.
-      void endWorkoutLiveActivity().catch((error) =>
-        console.warn("Unable to end Workout Live Activity:", error),
-      );
+      void endWorkoutLiveActivity().catch((error) => console.warn("Unable to end Workout Live Activity:", error));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
       router.replace("/(protected)/workoutComplete");
@@ -383,7 +380,9 @@ const ActiveWorkout = () => {
   }
 
   const groups = getWorkoutGroups(activeWorkoutDraft.exercises);
-  const restGroup = groups.find((group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId);
+  const restGroup = groups.find(
+    (group) => group.kind === "superset" && group.supersetId === restExercise?.supersetId,
+  );
   const isUnstarted = (exercise: Exercise) =>
     !workoutProgress?.[exercise.id]?.sets.length &&
     !workoutProgress?.[exercise.id]?.completed &&
@@ -423,10 +422,18 @@ const ActiveWorkout = () => {
   );
 
   const handleRemoveRound = (supersetId: string) => {
-    Alert.alert("Remove Last Round?", "This removes the last set and its values from every exercise in the superset.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove Round", style: "destructive", onPress: () => runEdit({ kind: "removeRound", supersetId }) },
-    ]);
+    Alert.alert(
+      "Remove Last Round?",
+      "This removes the last set and its values from every exercise in the superset.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove Round",
+          style: "destructive",
+          onPress: () => runEdit({ kind: "removeRound", supersetId }),
+        },
+      ],
+    );
   };
   const handleDeleteGroup = (supersetId: string) => {
     Alert.alert(
@@ -973,9 +980,15 @@ const ActiveWorkout = () => {
         )}
 
         {isManualTimerSheetVisible && !isWorkoutComplete && (
-          <RestTimerSheet mode="manual" name="Manual timer" isSuperset={false}
-            onSave={(seconds) => { if (seconds !== undefined) useWorkoutStore.getState().startManualTimer(seconds); }}
-            onClose={() => setIsManualTimerSheetVisible(false)} />
+          <RestTimerSheet
+            mode="manual"
+            name="Manual timer"
+            isSuperset={false}
+            onSave={(seconds) => {
+              if (seconds !== undefined) useWorkoutStore.getState().startManualTimer(seconds);
+            }}
+            onClose={() => setIsManualTimerSheetVisible(false)}
+          />
         )}
         {restExercise && (
           <RestTimerSheet
@@ -985,8 +998,11 @@ const ActiveWorkout = () => {
             onSave={(seconds) => {
               const draft = useWorkoutStore.getState().activeWorkoutDraft;
               if (!draft || draft.sessionId !== activeWorkoutDraft.sessionId) return;
-              updateWorkout({ sessionId: draft.sessionId, uid: draft.uid,
-                exercises: configureRestTimer(draft.exercises, restExercise.id, seconds) });
+              updateWorkout({
+                sessionId: draft.sessionId,
+                uid: draft.uid,
+                exercises: configureRestTimer(draft.exercises, restExercise.id, seconds),
+              });
             }}
             onClose={() => setRestExerciseId(null)}
           />
@@ -1008,15 +1024,24 @@ const ActiveWorkout = () => {
           />
         )}
       </KeyboardAvoidingView>
-      {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
-        && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
-        <FloatingWorkoutTimer timer={timer} remainingSeconds={remainingSeconds}
-          onStart={() => setIsManualTimerSheetVisible(true)}
-          onAdjust={useWorkoutStore.getState().adjustWorkoutTimer}
-          onPause={useWorkoutStore.getState().pauseWorkoutTimer}
-          onResume={useWorkoutStore.getState().resumeWorkoutTimer}
-          onStop={useWorkoutStore.getState().stopWorkoutTimer} />
-      )}
+      {!isWorkoutComplete &&
+        !isLoggingWorkout &&
+        !isManualTimerSheetVisible &&
+        !restExerciseId &&
+        !supersetSourceId &&
+        !isAddExerciseSheetOpen &&
+        !isNotesSheetVisible &&
+        !isWorkoutNoteSheetVisible && (
+          <FloatingWorkoutTimer
+            timer={timer}
+            remainingSeconds={remainingSeconds}
+            onStart={() => setIsManualTimerSheetVisible(true)}
+            onAdjust={useWorkoutStore.getState().adjustWorkoutTimer}
+            onPause={useWorkoutStore.getState().pauseWorkoutTimer}
+            onResume={useWorkoutStore.getState().resumeWorkoutTimer}
+            onStop={useWorkoutStore.getState().stopWorkoutTimer}
+          />
+        )}
       <WorkoutKeyboardToolbar />
     </View>
   );

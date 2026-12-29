@@ -1,4 +1,7 @@
-import { db, functions } from "@/lib/firebase";
+import dayjs from "@/lib/dayjs";
+import { auth, db, functions } from "@/lib/firebase";
+import { handleGetWeekId } from "@/lib/utils/weekId";
+import { getDemoProgress, isDemoMode } from "@/services/workout-service";
 import {
   CreateUserProfileRequest,
   CreateUserProfileResponse,
@@ -30,6 +33,34 @@ import {
   query,
   where,
 } from "firebase/firestore";
+
+/** Demo numbers replace only the signed-in user's own, never a friend's. */
+const shouldShowDemoNumbers = (uid: string) => isDemoMode && auth.currentUser?.uid === uid;
+
+/** Puts the demo numbers on this week, and the starting score on last week. Other weeks are unchanged. */
+const withDemoWeek = (week: UserWeekAggregate): UserWeekAggregate => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { activeDaysThisWeek, weeklyTargetDays, streakWeeks, modeScore, lastWeekModeScore } = getDemoProgress();
+
+  if (week.weekId === handleGetWeekId(new Date(), timezone)) {
+    const metTargetThisWeek = activeDaysThisWeek >= weeklyTargetDays;
+    return { ...week, activeDaysThisWeek, weeklyTargetDays, streakWeeks, modeScore, metTargetThisWeek };
+  }
+  if (week.weekId === handleGetWeekId(dayjs().subtract(7, "days").toDate(), timezone)) {
+    return { ...week, modeScore: lastWeekModeScore };
+  }
+  return week;
+};
+
+const withDemoStats = (stats: UserStats): UserStats => {
+  const { streakWeeks, modeScore } = getDemoProgress();
+  return {
+    ...stats,
+    modeScore,
+    currentWeekStreak: streakWeeks,
+    bestWeekStreak: Math.max(stats.bestWeekStreak, streakWeeks),
+  };
+};
 
 export const checkForUserProfile = async (
   uid: string,
@@ -159,7 +190,8 @@ export const fetchUserWeekAggregate = async ({
       return null;
     }
 
-    return snapshot.data() as UserWeekAggregate;
+    const week = snapshot.data() as UserWeekAggregate;
+    return shouldShowDemoNumbers(uid) ? withDemoWeek(week) : week;
   } catch (error: any) {
     throw error;
   }
@@ -239,7 +271,8 @@ export const fetchUserStats = async ({ params }: { params: { uid: string } }): P
       return null;
     }
 
-    return snapshot.data() as UserStats;
+    const stats = snapshot.data() as UserStats;
+    return shouldShowDemoNumbers(uid) ? withDemoStats(stats) : stats;
   } catch (error: any) {
     console.error("error: ", error);
     throw error;

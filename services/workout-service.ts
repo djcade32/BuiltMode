@@ -1,15 +1,19 @@
 import { Workout } from "@/functions/src/types/workout";
 import { InfinitePage } from "@/hooks/useInfiniteQuery";
+import dayjs from "@/lib/dayjs";
 import { db, functions } from "@/lib/firebase";
+import { handleGetWeekId } from "@/lib/utils/weekId";
 import { getWorkoutHistoryMonth, getWorkoutHistoryMonthStart } from "@/lib/utils/workoutHistoryMonths";
 import {
   CompleteWorkoutRequest,
   CompleteWorkoutResponse,
   PublishCompletedWorkoutToFeedResponse,
   SharedWorkout,
+  WeeklyTargetDays,
 } from "@/packages/shared/src";
-import { completeWorkoutRequestSchema, workoutTypeSchema } from "@builtmode/shared/schemas/workout";
+import { getExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 import type { WorkoutType } from "@builtmode/shared/schemas/workout";
+import { completeWorkoutRequestSchema, workoutTypeSchema } from "@builtmode/shared/schemas/workout";
 import {
   collection,
   doc,
@@ -26,6 +30,87 @@ import {
   where,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+
+/**
+ * Demo mode lets you finish and share a workout without saving anything. It only works in
+ * development builds, and is turned on with EXPO_PUBLIC_DEMO_MODE=true in .env.
+ */
+export const isDemoMode = __DEV__ && process.env.EXPO_PUBLIC_DEMO_MODE === "true";
+
+// console.log rather than console.warn, which would also show a yellow banner in the app.
+if (isDemoMode) {
+  console.log("⚠️  DEMO MODE IS ON: finished and shared workouts will NOT be saved.");
+}
+
+/** The sample numbers shown in demo mode once a workout is finished. Change them to suit the demo. */
+const DEMO_RESULTS = {
+  isOfficialWeek: true,
+  activeDaysThisWeek: 4,
+  weeklyTargetDays: 4 as WeeklyTargetDays,
+  streakWeeks: 7,
+  modeScore: 81,
+  modeScoreDifference: 3,
+};
+
+// Reloading the app resets this, so the demo can be repeated.
+let hasFinishedDemoWorkout = false;
+
+/** The demo numbers for the home screen: DEMO_RESULTS, minus the workout's effect until it is finished. */
+export const getDemoProgress = () => {
+  const { activeDaysThisWeek, weeklyTargetDays, streakWeeks, modeScore, modeScoreDifference } = DEMO_RESULTS;
+  const startingScore = modeScore - modeScoreDifference;
+  // Like the real app, the streak goes up on the workout that reaches the weekly target.
+  const reachesTarget = activeDaysThisWeek === weeklyTargetDays;
+  const startingStreak = reachesTarget ? Math.max(0, streakWeeks - 1) : streakWeeks;
+
+  return {
+    activeDaysThisWeek: hasFinishedDemoWorkout ? activeDaysThisWeek : Math.max(0, activeDaysThisWeek - 1),
+    modeScore: hasFinishedDemoWorkout ? modeScore : startingScore,
+    // Home compares the score with last week's to show the change.
+    lastWeekModeScore: startingScore,
+    streakWeeks: hasFinishedDemoWorkout ? streakWeeks : startingStreak,
+    weeklyTargetDays,
+  };
+};
+
+/** Shows the first weighted set in the workout as a new max weight PR. */
+const getDemoRecords = (exercises: CompleteWorkoutRequest["exercises"]): CompleteWorkoutResponse["newRecords"] => {
+  for (const exercise of exercises) {
+    const exerciseId = getExerciseId(exercise);
+    const set = exercise.sets.find(({ weight, reps }) => weight && reps);
+    if (exercise.metricType !== "weight_reps" || !exerciseId || !set?.weight) continue;
+
+    const units = exercise.units ?? "lbs";
+    // Record scores are stored in kilograms.
+    const score = units === "kg" ? set.weight : set.weight * 0.45359237;
+    return [{ exerciseId, name: exercise.name, recordType: "maxWeight", record: { score, set, units } }];
+  }
+  return [];
+};
+
+/** Builds the response the server would normally send, dated in the phone's timezone. */
+const buildDemoCompleteResponse = ({ sessionId, exercises }: CompleteWorkoutRequest): CompleteWorkoutResponse => {
+  const workoutTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = dayjs().tz(workoutTimezone);
+
+  return {
+    ...DEMO_RESULTS,
+    sessionId,
+    weekId: handleGetWeekId(now.toDate(), workoutTimezone),
+    lockedAt: now.add(5, "minute").format(),
+    localDate: now.format(),
+    workoutTimezone,
+    workoutLocalDate: now.format("YYYY-MM-DD"),
+    workoutLocalTime: now.format("HH:mm"),
+    workoutLocalDateTimeISO: now.format(),
+    workoutLocalDisplayDate: now.format("dddd, MMM D"),
+    workoutLocalDisplayTime: now.format("h:mm A"),
+    workoutUtcOffsetMinutes: now.utcOffset(),
+    photoUrl: null,
+    respectCount: 0,
+    newRecords: getDemoRecords(exercises),
+  };
+};
 
 /**
  * The function `createCompleteWorkout` sends a request to complete a workout using Firebase Cloud
@@ -47,6 +132,11 @@ export const createCompleteWorkout = async (workout: CompleteWorkoutRequest): Pr
     const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))].join(", ");
     throw new Error(`Please check these workout fields before completing: ${fields}.`);
   }
+  if (isDemoMode) {
+    hasFinishedDemoWorkout = true;
+    return buildDemoCompleteResponse(parsed.data);
+  }
+
   const workoutResponse = await createWorkoutFunction(parsed.data);
   return workoutResponse.data;
 };
@@ -56,6 +146,8 @@ export const publishCompletedWorkoutToFeed = async (
   photoUrl: string | null,
   caption: string | null,
 ): Promise<PublishCompletedWorkoutToFeedResponse> => {
+  if (isDemoMode) return { sessionId, feedStatus: "published", alreadyPublished: false, photoUrl: null };
+
   const publishCompletedWorkoutToFeedFunction = httpsCallable<
     { sessionId: string; photoUrl: string | null; caption: string | null },
     PublishCompletedWorkoutToFeedResponse
@@ -66,7 +158,10 @@ export const publishCompletedWorkoutToFeed = async (
 
 /** Loads a workout someone shared by link. Works for non-friends, unlike reading the workout directly. */
 export const getSharedWorkout = async (sessionId: string): Promise<SharedWorkout> => {
-  const getSharedWorkoutFunction = httpsCallable<{ sessionId: string }, SharedWorkout>(functions, "getSharedWorkout");
+  const getSharedWorkoutFunction = httpsCallable<{ sessionId: string }, SharedWorkout>(
+    functions,
+    "getSharedWorkout",
+  );
   const response = await getSharedWorkoutFunction({ sessionId });
   return response.data;
 };
@@ -139,13 +234,15 @@ export async function getUserWorkoutMonths(uid: string, signal?: AbortSignal): P
   let before: Date | undefined;
   while (true) {
     if (signal?.aborted) throw new Error("Month discovery cancelled.");
-    const snapshot = await getDocs(query(
-      collection(db, "workouts"),
-      where("uid", "==", uid),
-      ...(before ? [where("completedAt", "<", Timestamp.fromDate(before))] : []),
-      orderBy("completedAt", "desc"),
-      limit(1),
-    ));
+    const snapshot = await getDocs(
+      query(
+        collection(db, "workouts"),
+        where("uid", "==", uid),
+        ...(before ? [where("completedAt", "<", Timestamp.fromDate(before))] : []),
+        orderBy("completedAt", "desc"),
+        limit(1),
+      ),
+    );
     if (signal?.aborted) throw new Error("Month discovery cancelled.");
     if (!snapshot.docs.length) return months;
     const month = getWorkoutHistoryMonth(snapshot.docs[0].data().completedAt);
