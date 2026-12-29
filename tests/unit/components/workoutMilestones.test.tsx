@@ -62,6 +62,15 @@ test("manual sharing uses the existing sheet and removes the handled announcemen
   fireEvent.press(screen.getByText("Done"));
   await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
 });
+test("leaves no gap when the workout earned no milestone", async () => {
+  let finishLoading: (milestones: Milestone[]) => void = () => {};
+  jest.mocked(getWorkoutMilestones).mockReturnValue(new Promise((resolve) => { finishLoading = resolve; }));
+  const view = show();
+  const expectNothingShown = () => expect(view.toJSON()).toMatchObject({ props: { style: false }, children: null });
+  expectNothingShown();
+  await act(async () => { finishLoading([]); });
+  expectNothingShown();
+});
 test("lookup failure offers retry without blocking completion", async () => {
   jest.mocked(getWorkoutMilestones).mockRejectedValue(new Error("offline"));
   show();

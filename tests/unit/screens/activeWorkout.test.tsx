@@ -187,6 +187,34 @@ describe("activeWorkout", () => {
     expect(view.getByLabelText("Start workout timer")).toBeTruthy();
   });
 
+  describe("renaming the workout", () => {
+    const openNameSheet = () => {
+      useWorkoutStore.setState({ activeWorkoutDraft: { ...makeActiveWorkoutDraft(), name: "Push Day" } as any });
+      const view = render(<ActiveWorkout />);
+      fireEvent.press(view.getByText("Edit Name"));
+      fireEvent.changeText(view.getByDisplayValue("Push Day"), "Upper Body");
+      return view;
+    };
+
+    it("shows and stores the new name without changing progress", () => {
+      const { workoutProgress } = useWorkoutStore.getState();
+      const view = openNameSheet();
+      fireEvent.press(view.getByText("SAVE NAME"));
+
+      expect(view.getByText("Upper Body")).toBeTruthy();
+      expect(view.queryByText("Push Day")).toBeNull();
+      expect(useWorkoutStore.getState().activeWorkoutDraft?.name).toBe("Upper Body");
+      expect(useWorkoutStore.getState().workoutProgress).toEqual(workoutProgress);
+    });
+
+    it("keeps the old name when cancelled", () => {
+      const view = openNameSheet();
+      fireEvent.press(view.getByText("CANCEL"));
+
+      expect(useWorkoutStore.getState().activeWorkoutDraft?.name).toBe("Push Day");
+    });
+  });
+
   it.each([false, true])("persists rest without changing progress (superset: %s)", (grouped) => {
     setupPair(grouped);
     const before = useWorkoutStore.getState();

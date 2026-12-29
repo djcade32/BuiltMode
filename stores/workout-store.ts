@@ -91,7 +91,13 @@ export interface WorkoutState {
     notes?: string;
     crewWorkout?: CrewWorkoutLink;
   }) => void;
-  updateWorkout: (payload: { sessionId: string; uid: string; exercises: Exercise[]; notes?: string }) => void;
+  updateWorkout: (payload: {
+    sessionId: string;
+    uid: string;
+    exercises: Exercise[];
+    name?: string;
+    notes?: string;
+  }) => void;
   updateWorkoutProgress: (payload: { exerciseId: string; sets: ExerciseSet[]; completed?: boolean }) => void;
   completeCurrentSet: (payload: CompleteCurrentSetPayload) => CompleteCurrentSetResult;
   removeExerciseFromWorkoutProgress: (exerciseId: string) => void;
@@ -334,7 +340,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         });
       },
 
-      updateWorkout: ({ sessionId, uid, exercises, notes }) => {
+      updateWorkout: ({ sessionId, uid, exercises, name, notes }) => {
         set({
           activeWorkoutDraft: {
             ...get().activeWorkoutDraft,
@@ -344,6 +350,7 @@ export const useWorkoutStore = create<WorkoutState>()(
             startedAtMs: get().activeWorkoutDraft?.startedAtMs ?? Date.now(),
             status: "active",
             lastEditedAtMs: Date.now(),
+            name: name === undefined ? get().activeWorkoutDraft?.name : name,
             notes: notes === undefined ? get().activeWorkoutDraft?.notes : notes,
           },
         });

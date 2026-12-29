@@ -55,8 +55,9 @@ function Announcements({ uid, sessionId }: Props) {
   const visible = (query.data ?? []).filter((item) => item.workoutSessionId === sessionId &&
     item.earnedVia === "workout" && item.type !== "week_streak_milestone" &&
     !item.dismissedAt && item.expiresAt > now && (!item.sharedAt || item.sharedVia === "automatic"));
-  return <View style={{ gap: 12 }}>
-    {query.isPending && <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>Checking milestones…</ThemedText>}
+  // Most workouts earn no milestone, so leave no gap on the screen when there is nothing to show.
+  const hasContent = query.isError || visible.length > 0;
+  return <View style={hasContent && { gap: 12, paddingTop: 32, paddingHorizontal: 24 }}>
     {query.isError && <Pressable accessibilityRole="button" onPress={() => void refetch()}>
       <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>Unable to load milestones. Tap to retry.</ThemedText>
     </Pressable>}

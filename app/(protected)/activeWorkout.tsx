@@ -20,6 +20,7 @@ import { StopwatchDisplay } from "@/components/workout/StopwatchDisplay";
 import WorkoutKeyboardToolbar, {
   WORKOUT_KEYBOARD_TOOLBAR_SPACE,
 } from "@/components/workout/WorkoutKeyboardToolbar";
+import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
@@ -110,6 +111,7 @@ const ActiveWorkout = () => {
   const [restExerciseId, setRestExerciseId] = useState<string | null>(null);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
   const restExercise = activeWorkoutDraft?.exercises.find((exercise) => exercise.id === restExerciseId);
+  const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
   const [isDropdownOpened, setIsDropdownOpened] = useState<boolean>(false);
   const [workoutNotes, setWorkoutNotes] = useState<string>(activeWorkoutDraft?.notes ?? "");
@@ -143,6 +145,7 @@ const ActiveWorkout = () => {
       !supersetSourceId &&
       !isAddExerciseSheetOpen &&
       !isNotesSheetVisible &&
+      !isWorkoutNameSheetVisible &&
       !isWorkoutNoteSheetVisible,
     scrollRef: scrollViewRef,
     getCurrentScrollOffset,
@@ -323,6 +326,11 @@ const ActiveWorkout = () => {
         onSelect: () => (isRunning ? pause() : start()),
         text: isRunning ? "Pause" : "Resume",
         icon: <FontAwesome6 name={isRunning ? "pause" : "play"} size={14} color={Colors.icon} />,
+      },
+      {
+        onSelect: () => setIsWorkoutNameSheetVisible(true),
+        text: "Edit Name",
+        icon: <MaterialIcons name="edit" size={14} color={Colors.icon} />,
       },
       {
         onSelect: () => setIsWorkoutNoteSheetVisible(true),
@@ -590,6 +598,16 @@ const ActiveWorkout = () => {
     });
   };
 
+  const handleChangeWorkoutName = (name: string) => {
+    if (!user?.uid || !activeWorkoutDraft) return;
+    updateWorkout({
+      sessionId: activeWorkoutDraft.sessionId,
+      uid: user.uid,
+      exercises: activeWorkoutDraft.exercises,
+      name,
+    });
+  };
+
   const handleChangeWorkoutNotes = (note: string) => {
     if (!user?.uid || !activeWorkoutDraft) return;
     setWorkoutNotes(note);
@@ -636,8 +654,8 @@ const ActiveWorkout = () => {
               borderBottomColor: Colors.cardBorder,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <View style={{ gap: 3 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+              <View style={{ flex: 1, gap: 3 }}>
                 <ThemedText
                   style={{
                     fontFamily: Typography.family.secondary.regular,
@@ -648,7 +666,7 @@ const ActiveWorkout = () => {
                 >
                   ACTIVE WORKOUT
                 </ThemedText>
-                <ThemedText style={{ fontFamily: Typography.family.primary.bold, fontSize: 14 }}>
+                <ThemedText style={{ fontFamily: Typography.family.primary.bold, fontSize: 14 }} numberOfLines={1}>
                   {displayWorkoutName}
                 </ThemedText>
               </View>
@@ -999,6 +1017,14 @@ const ActiveWorkout = () => {
             onAdd={handleAddExercises}
           />
         )}
+        {isWorkoutNameSheetVisible && (
+          <WorkoutNameSheet
+            title="Edit Workout Name"
+            initialValue={displayWorkoutName}
+            onClose={() => setIsWorkoutNameSheetVisible(false)}
+            onSave={handleChangeWorkoutName}
+          />
+        )}
         {isWorkoutNoteSheetVisible && (
           <WorkoutNoteSheet
             workoutName={displayWorkoutName}
@@ -1009,7 +1035,8 @@ const ActiveWorkout = () => {
         )}
       </KeyboardAvoidingView>
       {!isWorkoutComplete && !isLoggingWorkout && !isManualTimerSheetVisible && !restExerciseId
-        && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible && !isWorkoutNoteSheetVisible && (
+        && !supersetSourceId && !isAddExerciseSheetOpen && !isNotesSheetVisible
+        && !isWorkoutNameSheetVisible && !isWorkoutNoteSheetVisible && (
         <FloatingWorkoutTimer timer={timer} remainingSeconds={remainingSeconds}
           onStart={() => setIsManualTimerSheetVisible(true)}
           onAdjust={useWorkoutStore.getState().adjustWorkoutTimer}
