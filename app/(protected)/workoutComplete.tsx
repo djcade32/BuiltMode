@@ -269,9 +269,6 @@ const WorkoutComplete = () => {
             Workout Complete
           </ThemedText>
           <ThemedText style={[styles.subtitle, { textAlign: "center" }]}>SESSION LOGGED.</ThemedText>
-          {user?.uid && activeWorkoutDraft?.uid === user.uid && canShareWorkout && (
-            <WorkoutMilestoneAnnouncements uid={user.uid} sessionId={completeWorkoutResponse.sessionId} />
-          )}
           {isHealthExportPlatform() && healthExport ? (
             <View style={{ alignItems: "center", gap: 8 }}>
               <ThemedText style={{ fontSize: 12, color: Colors.text.secondary, textAlign: "center" }}>
@@ -310,6 +307,10 @@ const WorkoutComplete = () => {
             ) : null}
           </View>
         </View>
+
+        {user?.uid && activeWorkoutDraft?.uid === user.uid && canShareWorkout && (
+          <WorkoutMilestoneAnnouncements uid={user.uid} sessionId={completeWorkoutResponse.sessionId} />
+        )}
 
         <NewRecordsSection newRecords={completeWorkoutResponse.newRecords} />
 
