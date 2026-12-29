@@ -197,6 +197,31 @@ describe("workout-store", () => {
     expect(useWorkoutStore.getState().isLoggingWorkout).toBe(false);
   });
 
+  it("saves a renamed workout with its sets, notes, and crew link intact", async () => {
+    (createCompleteWorkout as jest.Mock).mockResolvedValue(makeCompleteWorkoutResponse());
+    const draft = {
+      ...makeActiveWorkoutDraft(),
+      name: "Push Day",
+      notes: "Felt strong",
+      crewWorkout: { crewId: "crew-1", weekId: "2026-12-28", pickId: "pick-1" },
+    };
+    const workoutProgress = { [draft.exercises[0].id]: { sets: draft.exercises[0].sets, completed: true } };
+    useWorkoutStore.setState({ activeWorkoutDraft: draft as any, workoutProgress: workoutProgress as any });
+
+    const { updateWorkout } = useWorkoutStore.getState();
+    updateWorkout({ sessionId: draft.sessionId, uid: draft.uid, exercises: draft.exercises as any, name: "Upper Body" });
+    // A later edit that leaves the name out must not undo the rename.
+    updateWorkout({ sessionId: draft.sessionId, uid: draft.uid, exercises: draft.exercises as any });
+
+    expect(useWorkoutStore.getState().workoutProgress).toEqual(workoutProgress);
+    expect(useWorkoutStore.getState().activeWorkoutDraft?.startedAtMs).toBe(draft.startedAtMs);
+
+    await useWorkoutStore.getState().logWorkout(420);
+    expect(createCompleteWorkout).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Upper Body", notes: "Felt strong", crewWorkout: draft.crewWorkout }),
+    );
+  });
+
   it("clears workout state", () => {
     useWorkoutStore.setState({
       initialWorkout: makeInitialWorkout(),
