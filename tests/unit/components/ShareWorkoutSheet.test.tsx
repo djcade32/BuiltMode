@@ -3,6 +3,8 @@ import { Alert, Linking } from "react-native";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import RNShare from "react-native-share";
 import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
+import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
+import { getWorkoutMuscles } from "@/lib/utils/workoutMuscles";
 
 jest.mock("react-native-share", () => ({
   __esModule: true,
@@ -35,12 +37,28 @@ jest.mock("@/components/workout/StickerShareCard", () => {
   return { __esModule: true, default: Card, STICKER_CARD_HEIGHT: 240 };
 });
 
-const data = { title: "Push Day", stats: [], rows: [], moreCount: 0 };
+jest.mock("@/components/workout/MuscleShareCard", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const Card = React.forwardRef(({ chart, onReady }: any, ref: any) => {
+    React.useEffect(() => onReady?.(), []); // eslint-disable-line react-hooks/exhaustive-deps
+    return <View ref={ref} testID={`chart-${chart}`} />;
+  });
+  Card.displayName = "MuscleShareCard";
+  return { __esModule: true, default: Card };
+});
 
-const renderSheet = (photoUri?: string) =>
+const data: WorkoutShareCardData = { title: "Push Day", stats: [], rows: [], moreCount: 0 };
+
+const getCardWithMuscles = (exerciseIds: string[]): WorkoutShareCardData => ({
+  ...data,
+  muscles: getWorkoutMuscles(exerciseIds.map((exerciseId) => ({ exerciseId, setCount: 3 })))!,
+});
+
+const renderSheet = (photoUri?: string, cardData = data) =>
   render(
     <ShareWorkoutSheet
-      data={data}
+      data={cardData}
       link="https://example.com/w/1"
       photoUri={photoUri}
       onShareText={jest.fn()}
@@ -95,6 +113,47 @@ test("puts the see-through card last", async () => {
     "Workout photo preview: Push Day",
     "See-through workout image preview: Push Day",
   ]);
+});
+
+test("puts the muscle card right after the workout card", async () => {
+  jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+  const view = renderSheet("file:///photo.jpg", getCardWithMuscles(["bench-press"]));
+  await waitFor(() => expect(Linking.canOpenURL).toHaveBeenCalled());
+  expect(view.getAllByLabelText(/preview:/).map((preview) => preview.props.accessibilityLabel)).toEqual([
+    "Workout image preview: Push Day",
+    "Muscles trained image preview: Push Day",
+    "Workout photo preview: Push Day",
+    "See-through workout image preview: Push Day",
+  ]);
+});
+
+test("tapping the muscle card goes through the charts, and shortens the hint", async () => {
+  jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+  const view = renderSheet(undefined, getCardWithMuscles(["bench-press", "leg-extension", "tricep-pushdown"]));
+  await waitFor(() => expect(Linking.canOpenURL).toHaveBeenCalled());
+  const tapCard = () => fireEvent.press(view.getByLabelText("Muscles trained image preview: Push Day"));
+
+  expect(view.getByTestId("chart-body")).toBeTruthy();
+  expect(view.getByText("Tap to change")).toBeTruthy();
+  tapCard();
+  expect(view.getByTestId("chart-bars")).toBeTruthy();
+  expect(view.queryByText("Tap to change")).toBeNull();
+  tapCard();
+  expect(view.getByTestId("chart-radar")).toBeTruthy();
+  tapCard();
+  expect(view.getByTestId("chart-body")).toBeTruthy();
+});
+
+test("skips the radar chart when too few body areas were trained", async () => {
+  jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+  const view = renderSheet(undefined, getCardWithMuscles(["leg-extension"]));
+  await waitFor(() => expect(Linking.canOpenURL).toHaveBeenCalled());
+  const tapCard = () => fireEvent.press(view.getByLabelText("Muscles trained image preview: Push Day"));
+
+  tapCard();
+  expect(view.getByTestId("chart-bars")).toBeTruthy();
+  tapCard();
+  expect(view.getByTestId("chart-body")).toBeTruthy();
 });
 
 test("puts the see-through card over the workout photo in the Story", async () => {

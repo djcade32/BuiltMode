@@ -377,8 +377,8 @@ describe("workoutComplete", () => {
     prepareSharing();
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByLabelText("Share workout"));
-    // The workout card and the see-through card both show the title.
-    expect(view.getAllByText("UPPER BODY")).toHaveLength(2);
+    // The workout, muscle and see-through cards all show the title.
+    expect(view.getAllByText("UPPER BODY")).toHaveLength(3);
     expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
     fireEvent(view.getAllByLabelText("BuiltMode")[0], "load");
     fireEvent.press(view.getByText("SHARE IMAGE"));
@@ -405,8 +405,8 @@ describe("workoutComplete", () => {
     };
     const swipeTo = (view: ReturnType<typeof render>, x: number) =>
       fireEvent.scroll(view.getByTestId("share-previews"), { nativeEvent: { contentOffset: { x, y: 0 } } });
-    // Pages: workout graphic, photo, see-through card.
-    const PHOTO_PAGE_X = 400;
+    // Pages: workout graphic, muscles, photo, see-through card.
+    const PHOTO_PAGE_X = 750;
     // The photo is the captured card's first child; the graphic has none there.
     const capturedPhoto = () => (captureRef as jest.Mock).mock.calls[0][0].current.props.children[0];
 
@@ -420,7 +420,7 @@ describe("workoutComplete", () => {
     it("shares the photo version after swiping, once the photo has loaded", async () => {
       const view = await openWithPhoto();
       swipeTo(view, PHOTO_PAGE_X);
-      fireEvent(view.getAllByLabelText("BuiltMode")[1], "load");
+      fireEvent(view.getAllByLabelText("BuiltMode")[2], "load");
       expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
       fireEvent(view.getByLabelText("Workout photo"), "load");
       fireEvent.press(view.getByText("SHARE IMAGE"));
@@ -458,6 +458,7 @@ describe("workoutComplete", () => {
       expect(view.getAllByLabelText(/preview:/).map((preview) => preview.props.accessibilityLabel)).toEqual([
         "Weekly target image preview: Upper Body",
         "Workout image preview: Upper Body",
+        "Muscles trained image preview: Upper Body",
         "See-through workout image preview: Upper Body",
       ]);
       fireEvent(view.getAllByLabelText("BuiltMode")[0], "load");
@@ -467,14 +468,14 @@ describe("workoutComplete", () => {
         url: "file:///workout-card.png",
       }, expect.any(Object)));
     });
-    it("offers all four images when there is also a photo", async () => {
+    it("offers all five images when there is also a photo", async () => {
       const view = reachTarget();
       fireEvent.press(view.getByText("TAKE PHOTO"));
       await waitFor(() => expect(view.getByText("RETAKE")).toBeTruthy());
       fireEvent.press(view.getByLabelText("Share workout"));
-      expect(view.getAllByLabelText(/preview:/)).toHaveLength(4);
+      expect(view.getAllByLabelText(/preview:/)).toHaveLength(5);
       // Only the see-through card is ready, so sharing is enabled only on the last page.
-      fireEvent(view.getAllByLabelText("BuiltMode")[3], "load");
+      fireEvent(view.getAllByLabelText("BuiltMode")[4], "load");
       expect(view.getByRole("button", { name: "SHARE IMAGE", disabled: true })).toBeTruthy();
       // Far past the end, as when iOS bounces.
       fireEvent.scroll(view.getByTestId("share-previews"), { nativeEvent: { contentOffset: { x: 5000, y: 0 } } });
@@ -487,12 +488,13 @@ describe("workoutComplete", () => {
       expect(view.queryByLabelText(/Weekly target image preview/)).toBeNull();
     });
   });
-  it("offers the workout and see-through images when there is no photo", () => {
+  it("offers the workout, muscle and see-through images when there is no photo", () => {
     prepareSharing();
     const view = render(<WorkoutComplete />);
     fireEvent.press(view.getByLabelText("Share workout"));
     expect(view.getAllByLabelText(/preview:/).map((preview) => preview.props.accessibilityLabel)).toEqual([
       "Workout image preview: Upper Body",
+      "Muscles trained image preview: Upper Body",
       "See-through workout image preview: Upper Body",
     ]);
   });

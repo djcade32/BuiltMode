@@ -1,5 +1,5 @@
 import { Colors, Typography } from "@/constants/theme";
-import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
+import type { ShareCardWeek, WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 import { forwardRef, useRef } from "react";
 import { Image, StyleSheet, Text, TextProps, TextStyle, View } from "react-native";
 import Svg, { Defs, Line, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -44,6 +44,39 @@ export const ShareCardFooter = ({
     ) : null}
   </View>
 );
+
+/** Weekly target progress and streak, just above the footer. */
+export const ShareCardWeekRow = ({ week, onPhoto = false }: { week: ShareCardWeek; onPhoto?: boolean }) => {
+  const mutedStyle = [styles.weekMuted, onPhoto && styles.mutedOnPhoto];
+  return (
+    <View style={styles.week}>
+      {week.kind === "official" ? (
+        <>
+          <View style={styles.dots}>
+            {Array.from({ length: week.targetDays }, (_, index) => (
+              <View
+                key={index}
+                style={[styles.dot, onPhoto && styles.dotOnPhoto, index < week.activeDays && styles.dotOn]}
+              />
+            ))}
+          </View>
+          <CardText style={styles.weekText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {week.activeDays >= week.targetDays
+              ? "TARGET MET"
+              : `${week.activeDays} / ${week.targetDays} WEEKLY TARGET`}
+            {week.streakWeeks > 0 ? (
+              <CardText style={mutedStyle}> · {week.streakWeeks}-WK STREAK</CardText>
+            ) : null}
+          </CardText>
+        </>
+      ) : (
+        <CardText style={styles.weekText}>
+          PRACTICE WEEK <CardText style={mutedStyle}>· BUILDING THE HABIT</CardText>
+        </CardText>
+      )}
+    </View>
+  );
+};
 
 type Props = {
   data: WorkoutShareCardData;
@@ -172,34 +205,7 @@ const WorkoutShareCard = forwardRef<View, Props>(({ data, photoUri, onReady }, r
         </CardText>
       ) : null}
 
-      {week ? (
-        <View style={styles.week}>
-          {week.kind === "official" ? (
-            <>
-              <View style={styles.dots}>
-                {Array.from({ length: week.targetDays }, (_, index) => (
-                  <View
-                    key={index}
-                    style={[styles.dot, photoUri && styles.dotOnPhoto, index < week.activeDays && styles.dotOn]}
-                  />
-                ))}
-              </View>
-              <CardText style={styles.weekText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                {week.activeDays >= week.targetDays
-                  ? "TARGET MET"
-                  : `${week.activeDays} / ${week.targetDays} WEEKLY TARGET`}
-                {week.streakWeeks > 0 ? (
-                  <CardText style={[styles.weekMuted, mutedOnPhoto]}> · {week.streakWeeks}-WK STREAK</CardText>
-                ) : null}
-              </CardText>
-            </>
-          ) : (
-            <CardText style={styles.weekText}>
-              PRACTICE WEEK <CardText style={[styles.weekMuted, mutedOnPhoto]}>· BUILDING THE HABIT</CardText>
-            </CardText>
-          )}
-        </View>
-      ) : null}
+      {week ? <ShareCardWeekRow week={week} onPhoto={!!photoUri} /> : null}
 
       <ShareCardFooter handle={data.handle} handleStyle={mutedOnPhoto} onReady={() => markLoaded("logo")} />
     </View>

@@ -1,6 +1,8 @@
 import dayjs from "@/lib/dayjs";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
+import { getWorkoutMuscles, type WorkoutMuscles } from "@/lib/utils/workoutMuscles";
 import type { Exercise, ExerciseSet, NewExerciseRecord } from "@/packages/shared/src/types/workout";
+import { getExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 
 /** Rows the card has room for, including the "+N more" line. */
 export const MAX_SHARE_CARD_ROWS = 5;
@@ -41,6 +43,8 @@ export type WorkoutShareCardData = {
   week?: ShareCardWeek;
   /** Set only when this workout was on the day the weekly target was reached. */
   target?: ShareCardTarget;
+  /** Missing when no main muscle is known, as for a run. */
+  muscles?: WorkoutMuscles;
   handle?: string;
 };
 
@@ -171,6 +175,9 @@ export function buildWorkoutShareCard({
   const when = displayDate && displayTime ? `${displayDate} · ${displayTime}` : displayDate || displayTime;
   const handle = username?.trim();
   const target = buildTarget(week, name, displayDate);
+  const muscles = getWorkoutMuscles(
+    exercises.map((exercise) => ({ exerciseId: getExerciseId(exercise), setCount: countLoggedSets(exercise) })),
+  );
 
   return {
     title: name?.trim() || "Workout",
@@ -185,6 +192,7 @@ export function buildWorkoutShareCard({
     moreCount: allRows.length - visible,
     ...(week ? { week } : {}),
     ...(target ? { target } : {}),
+    ...(muscles ? { muscles } : {}),
     ...(handle ? { handle: `@${handle}` } : {}),
   };
 }
