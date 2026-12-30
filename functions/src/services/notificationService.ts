@@ -10,6 +10,7 @@ type NotificationType =
   | "official_week_started"
   | "milestone_achieved"
   | "weekly_plan_reminder"
+  | "year_recap"
   | "crew_invite"
   | "crew_invite_accepted"
   | "crew_removed"
