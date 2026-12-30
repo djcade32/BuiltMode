@@ -1,21 +1,8 @@
 import { FontAwesome } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import {
-  Alert,
-  findNodeHandle,
-  Linking,
-  PixelRatio,
-  Platform,
-  ScrollView,
-  Share,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Alert, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import RNShare, { Social } from "react-native-share";
-import { captureRef, releaseCapture } from "react-native-view-shot";
 import Svg, { Defs, Pattern, Rect } from "react-native-svg";
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
@@ -24,14 +11,9 @@ import ThemedButton from "@/components/ui/ThemedButton";
 import StickerShareCard, { STICKER_CARD_HEIGHT } from "@/components/workout/StickerShareCard";
 import TargetShareCard from "@/components/workout/TargetShareCard";
 import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
-import { META_APP_ID } from "@/constants/social";
 import { Colors, Typography } from "@/constants/theme";
 import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
-
-/** Exported image width. The cards are 4:5 portrait (1080 × 1350), the largest size feeds and messages show uncropped. */
-const IMAGE_WIDTH = 1080;
-/** Cards are drawn at 360 points wide and exported at 1080 pixels. */
-const EXPORT_SCALE = IMAGE_WIDTH / SHARE_CARD_WIDTH;
+import { isInstagramInstalled, shareImage as openShareSheet, shareToInstagramStory } from "@/lib/utils/shareImage";
 
 /** Space between previews when there is more than one. */
 const PREVIEW_GAP = 12;
@@ -58,76 +40,6 @@ type Props = {
   onShareText: (anchor: View | null) => Promise<void>;
   onClose: () => void;
 };
-
-/**
- * iOS sizes the capture in points and multiplies by the screen scale; Android sizes it in
- * pixels. Both end up 1080 pixels wide, e.g. a 1080 × 1350 image for the full cards.
- */
-const captureSize = (height: number) => {
-  const scale = Platform.OS === "ios" ? PixelRatio.get() : 1;
-  return { width: IMAGE_WIDTH / scale, height: (height * EXPORT_SCALE) / scale };
-};
-
-/**
- * Opens the system share sheet with the image and its link together. Some apps, such as
- * Instagram, keep only the image.
- */
-async function shareImageWithLink(card: RefObject<View | null>, height: number, link: string, anchorView: View | null) {
-  const message = `Check out my workout! 💪\nTry it in BuiltMode: ${link}`;
-
-  if (Platform.OS === "ios") {
-    const uri = await captureRef(card, { format: "png", quality: 1, result: "tmpfile", ...captureSize(height) });
-    try {
-      const anchor = findNodeHandle(anchorView);
-      await Share.share({ message, url: uri }, anchor ? { anchor } : {});
-    } finally {
-      releaseCapture(uri);
-    }
-    return;
-  }
-
-  // React Native's Share can't attach an image on Android. The image is passed as data, so
-  // react-native-share keeps its own copy for the other app to read after this returns.
-  const url = await captureRef(card, { format: "png", quality: 1, result: "data-uri", ...captureSize(height) });
-  await RNShare.open({
-    message,
-    url,
-    type: "image/png",
-    filename: "builtmode-workout",
-    useInternalStorage: true,
-    title: "Share workout",
-    failOnCancel: false,
-  });
-}
-
-/** Checks whether the Instagram app is on the phone, so the Story button only shows when it can work. */
-async function isInstagramInstalled() {
-  try {
-    if (Platform.OS === "ios") return await Linking.canOpenURL("instagram-stories://share");
-    const { isInstalled } = await RNShare.isPackageInstalled("com.instagram.android");
-    return isInstalled;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Opens Instagram's Story editor with the card as a sticker, over the photo when one is given and
- * otherwise on a dark background. The user can move or resize it before posting. The card is
- * passed as data on both platforms.
- */
-async function shareToInstagramStory(card: RefObject<View | null>, height: number, backgroundImage?: string) {
-  const stickerImage = await captureRef(card, { format: "png", quality: 1, result: "data-uri", ...captureSize(height) });
-  await RNShare.shareSingle({
-    social: Social.InstagramStories,
-    appId: META_APP_ID,
-    stickerImage,
-    backgroundImage,
-    backgroundTopColor: Colors.background.secondary,
-    backgroundBottomColor: Colors.background.primary,
-    useInternalStorage: true,
-  });
-}
 
 /** The usual "this is see-through" pattern, behind the see-through card's preview. */
 const Checkerboard = () => (
@@ -207,7 +119,14 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const shareImage = () => run("image", async () => {
     try {
-      await shareImageWithLink(cardRefs[selected], cardHeight(selected), link, imageButtonRef.current);
+      await openShareSheet({
+        card: cardRefs[selected],
+        height: cardHeight(selected),
+        message: `Check out my workout! 💪\nTry it in BuiltMode: ${link}`,
+        filename: "builtmode-workout",
+        title: "Share workout",
+        anchorView: imageButtonRef.current,
+      });
     } catch {
       Alert.alert("Unable to share image", "We couldn’t create the workout image. Please try again.");
     }

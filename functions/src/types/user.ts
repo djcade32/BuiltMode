@@ -42,6 +42,8 @@ export type UserDoc = {
   /** Sunday reminder to plan the week. Missing means on. */
   weeklyPlanReminderEnabled?: boolean;
   crewRecapEnabled?: boolean;
+  /** The latest year this user was told their recap is ready. Prevents repeat notifications. */
+  yearRecapNotifiedYear?: number;
 
   // Meta
   createdAt: Timestamp;

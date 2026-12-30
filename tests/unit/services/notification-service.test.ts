@@ -289,6 +289,16 @@ test("a crew invitation tapped on the lock screen opens it for the correct accou
   expect(router.push).toHaveBeenCalledWith(crewsList("crew1"), { withAnchor: true });
 });
 
+test("tapping the year recap opens it for the correct account, not Home", () => {
+  subscribeToNotificationOpens();
+  const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+  open({ data: { type: "year_recap", screen: "home", recipientUid: "bob" } });
+  expect(router.push).not.toHaveBeenCalled();
+  open({ data: { type: "year_recap", screen: "home", recipientUid: "alice" } });
+  expect(router.push).toHaveBeenCalledTimes(1);
+  expect(router.push).toHaveBeenCalledWith("/(protected)/yearRecap");
+});
+
 test("tapping the weekly plan reminder opens Settings for the correct account", () => {
   subscribeToNotificationOpens();
   const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];

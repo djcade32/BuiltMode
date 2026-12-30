@@ -447,6 +447,12 @@ function handleNotificationNavigation(data?: NotificationData): void {
     return;
   }
 
+  // Sent with screen "home" too, so app versions without the recap still open somewhere useful.
+  if (type === "year_recap") {
+    router.push("/(protected)/yearRecap");
+    return;
+  }
+
   if (type === "official_week_started" || screen === "home") {
     router.push("/(protected)/(tabs)");
     return;
