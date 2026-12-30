@@ -1,27 +1,33 @@
 import { ThemedText } from "@/components/themed-text";
 import { Colors } from "@/constants/theme";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
-// Matches expo-splash-screen's imageWidth in app.json, so the logo doesn't move when the launch screen goes away.
-const LOGO_SIZE = 200;
+export const LOGO_IMAGE = require("@/assets/images/full_logo.png");
+
+/** The size StartupAnimation finishes at, so the logo doesn't jump when this takes over from it. */
+export function useStartupLogoSize() {
+  const { width: screenWidth } = useWindowDimensions();
+  const width = screenWidth * 0.787;
+  return { width, height: width * (893 / 5270) };
+}
 
 type Props = { message?: string };
 
-/** Looks like the native launch screen, to cover the app while it gets ready. */
-const StartupLogo = ({ message }: Props) => (
-  <View style={styles.screen}>
-    <Image
-      source={require("@/assets/images/full_logo.png")}
-      style={styles.logo}
-      accessibilityLabel="BuiltMode is loading"
-    />
-    {message ? (
-      <ThemedText accessibilityLiveRegion="polite" style={styles.message}>
-        {message}
-      </ThemedText>
-    ) : null}
-  </View>
-);
+/** Covers the app with the logo while it gets ready. */
+const StartupLogo = ({ message }: Props) => {
+  const logoSize = useStartupLogoSize();
+
+  return (
+    <View style={styles.screen}>
+      <Image source={LOGO_IMAGE} style={logoSize} fadeDuration={0} accessibilityLabel="BuiltMode is loading" />
+      {message ? (
+        <ThemedText accessibilityLiveRegion="polite" style={styles.message}>
+          {message}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+};
 
 export default StartupLogo;
 
@@ -32,7 +38,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: Colors.background.primary,
   },
-  logo: { width: LOGO_SIZE, height: LOGO_SIZE, resizeMode: "contain" },
   // Positioned on its own so showing it doesn't push the logo up.
   message: { position: "absolute", top: "50%", marginTop: 48, color: Colors.text.secondary, fontSize: 14 },
 });

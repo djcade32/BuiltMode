@@ -1,5 +1,6 @@
 import WorkoutNotificationLifecycle from "@/components/system/WorkoutNotificationLifecycle";
 import AppUpdateGate from "@/components/system/AppUpdateGate";
+import StartupAnimation from "@/components/system/StartupAnimation";
 import StartupLogo from "@/components/system/StartupLogo";
 import { ThemedView } from "@/components/themed-view";
 import { Colors, Typography } from "@/constants/theme";
@@ -139,6 +140,17 @@ const toastConfig = {
 };
 
 export default function RootLayout() {
+  const [isOpening, setIsOpening] = useState(true);
+  return (
+    <View style={{ flex: 1, backgroundColor: Colors.background.primary }}>
+      <App />
+      {/* The app loads underneath while this plays. */}
+      {isOpening && <StartupAnimation onFinish={() => setIsOpening(false)} />}
+    </View>
+  );
+}
+
+function App() {
   const [queryClient] = useState(() => new QueryClient());
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
