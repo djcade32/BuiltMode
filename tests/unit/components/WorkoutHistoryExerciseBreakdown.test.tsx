@@ -33,6 +33,17 @@ test("leaves a superset member's rest to its superset summary", () => {
   expect(screen.queryByText(/Rest between/)).toBeNull();
 });
 
+test.each([undefined, "A1"])("shows the exercise's rep range (superset label: %s)", (supersetLabel) => {
+  render(<WorkoutHistoryExerciseBreakdown showNotes={false} supersetLabel={supersetLabel}
+    exercise={bench({ repRange: { min: 8, max: 12 } })} />);
+  expect(screen.getByText("Rep range: 8–12 reps")).toBeTruthy();
+});
+
+test("shows no rep range when none was set", () => {
+  render(<WorkoutHistoryExerciseBreakdown exercise={bench()} showNotes={false} />);
+  expect(screen.queryByText(/Rep range/)).toBeNull();
+});
+
 test("shows a completion-only activity as completed", () => {
   render(<WorkoutHistoryExerciseBreakdown showNotes={false}
     exercise={bench({ name: "Yoga", metricType: "completion", units: null, sets: [{ id: "s1" }] })} />);
