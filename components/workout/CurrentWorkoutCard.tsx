@@ -515,7 +515,7 @@ const CurrentWorkoutCard = ({
                 {activeSetIndex >= 0 ? `Round ${activeSetIndex + 1} of ${sets.length}` : "Exercise complete"}
               </ThemedText>
             </View>
-            <RestTimerLabel seconds={exercise.supersetRestSeconds} isSuperset />
+            <RestTimerLabel seconds={exercise.supersetRestSeconds} isSuperset onPress={onConfigureRest} />
           </View>
         )}
         <View style={styles.headerContainer}>
@@ -571,7 +571,7 @@ const CurrentWorkoutCard = ({
               </ThemedText>
             </TouchableOpacity>
           )}
-          {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
+          {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} onPress={onConfigureRest} />}
           {hasNotes ? (
             <TouchableOpacity
               activeOpacity={0.85}

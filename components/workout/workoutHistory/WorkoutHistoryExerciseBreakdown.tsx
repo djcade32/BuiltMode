@@ -2,9 +2,10 @@ import { ThemedText } from "@/components/themed-text";
 import RestTimerLabel from "@/components/workout/RestTimerLabel";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { breakdownSeconds } from "@/lib/utils/conversions";
+import { formatRepRange } from "@/lib/utils/repRange";
 import { formatTimeInput } from "@/lib/utils/time";
 import { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src";
-import { FontAwesome } from "@expo/vector-icons";
+import { FontAwesome, MaterialCommunityIcons } from "@expo/vector-icons";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 type Props = {
@@ -16,7 +17,7 @@ type Props = {
 };
 
 const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, supersetLabel, onPressName }: Props) => {
-  const { name, metricType, notes, units } = exercise;
+  const { name, metricType, notes, units, repRange } = exercise;
 
   const SetItem = ({ set, order, type }: { set: ExerciseSet; order: number; type: ExerciseMetricType }) => {
     const formatNumber = (value?: number, suffix = "") =>
@@ -124,9 +125,17 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
           <SetItem key={set.id} set={set} order={index + 1} type={exercise.metricType} />
         ))}
       </View>
+      {repRange && (
+        <View style={[styles.targetContainer, styles.repRange]}>
+          <MaterialCommunityIcons name="target" size={14} color={Colors.accent.primary} />
+          <ThemedText style={styles.repRangeText}>
+            Rep range: <ThemedText style={styles.repRangeValue}>{formatRepRange(repRange)} reps</ThemedText>
+          </ThemedText>
+        </View>
+      )}
       {/* A superset's shared rest shows once, on its SupersetSummary. */}
       {!supersetLabel && exercise.restSeconds !== undefined && (
-        <View style={styles.restContainer}>
+        <View style={styles.targetContainer}>
           <RestTimerLabel seconds={exercise.restSeconds} />
         </View>
       )}
@@ -162,9 +171,23 @@ const styles = StyleSheet.create({
     marginTop: 12,
     gap: 8,
   },
-  restContainer: {
+  targetContainer: {
     paddingLeft: 10,
     marginTop: 10,
+  },
+  repRange: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  repRangeText: {
+    color: Colors.icon,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  repRangeValue: {
+    color: Colors.accent.primary,
+    fontSize: 12,
   },
   exerciseSetContainer: {
     backgroundColor: Colors.background.secondary,

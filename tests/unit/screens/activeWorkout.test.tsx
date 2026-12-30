@@ -232,6 +232,25 @@ describe("activeWorkout", () => {
     expect(view.getAllByText(`Rest between ${grouped ? "rounds" : "sets"}: 1:30`).length).toBeGreaterThan(0);
   });
 
+  it.each([false, true])("edits the rest timer by tapping it (superset: %s)", (grouped) => {
+    setupPair(grouped);
+    const field = grouped ? "supersetRestSeconds" : "restSeconds";
+    const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft,
+      exercises: draft.exercises.map((exercise) => ({ ...exercise, [field]: 90 })) } });
+    const view = render(<ActiveWorkout />);
+
+    fireEvent.press(view.getByRole("button", {
+      name: `Rest between ${grouped ? "rounds" : "sets"}, 1:30. Edit rest timer`,
+    }));
+    fireEvent.press(view.getByLabelText("Set rest to 5:00"));
+    fireEvent.press(view.getByText("SAVE REST TIMER"));
+
+    const { exercises } = useWorkoutStore.getState().activeWorkoutDraft!;
+    expect(exercises[0][field]).toBe(300);
+    expect(exercises[1][field]).toBe(grouped ? 300 : 90);
+  });
+
   it("pairs unstarted exercises and shows round progress after both sets complete", () => {
     setupPair(false);
     const view = render(<ActiveWorkout />);
