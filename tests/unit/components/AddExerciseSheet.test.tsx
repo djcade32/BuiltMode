@@ -97,6 +97,40 @@ test("clears the selection and hides the add button", () => {
   expect(screen.queryByRole("button", { name: "ADD 1 EXERCISE" })).toBeNull();
 });
 
+test("filters by main muscle, together with the search, and keeps the selection", () => {
+  render(sheet());
+  const search = screen.getByPlaceholderText("Search exercises");
+  fireEvent.changeText(search, "Decline Bench");
+  fireEvent.press(screen.getByText("Decline Bench Press"));
+
+  // Bench presses only help the triceps, so they aren't triceps exercises.
+  fireEvent.changeText(search, "Bench");
+  fireEvent.press(screen.getByRole("button", { name: "Triceps exercises" }));
+  expect(screen.queryByText("Bench Press")).toBeNull();
+  expect(screen.getByRole("button", { name: "Triceps exercises", selected: true })).toBeTruthy();
+  expect(screen.getByText("1 selected")).toBeTruthy();
+
+  fireEvent.press(screen.getByRole("button", { name: "Chest exercises" }));
+  expect(screen.getByText("Bench Press")).toBeTruthy();
+});
+
+test("lists the muscles under an exercise's name", () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Incline Bench Press");
+  expect(screen.getByText("Chest · also Triceps, Shoulders")).toBeTruthy();
+});
+
+test("offers to show all muscles before creating an exercise when the filter hides every match", () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Leg Extension");
+  fireEvent.press(screen.getByRole("button", { name: "Chest exercises" }));
+  expect(screen.getByText("No chest exercises match")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "CREATE EXERCISE" })).toBeNull();
+
+  fireEvent.press(screen.getByRole("button", { name: "SHOW ALL MUSCLES" }));
+  expect(screen.getByText("Leg Extension")).toBeTruthy();
+});
+
 test("adds a custom exercise together with the ones already selected", async () => {
   render(sheet());
   const search = screen.getByPlaceholderText("Search exercises");
