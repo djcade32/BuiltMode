@@ -373,6 +373,10 @@ jest.mock("react-native-reanimated", () => {
       View: AnimatedView,
     },
     View: AnimatedView,
+    Easing: { out: (easing: any) => easing, cubic: (value: number) => value },
+    useAnimatedProps: (updater: () => object) => updater(),
+    // Screens render in their finished state, so tests don't wait for animations.
+    useReducedMotion: () => true,
     useAnimatedStyle: (updater?: () => object) => (typeof updater === "function" ? updater() : {}),
     useSharedValue: (value: any) => ({ value }),
     withRepeat: (value: any) => value,

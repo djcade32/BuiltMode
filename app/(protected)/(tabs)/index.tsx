@@ -8,6 +8,7 @@ import RecentFriendActivityWidget from "@/components/home/RecentFriendActivityWi
 import TodaysTemplateCard from "@/components/home/TodaysTemplateCard";
 import TrainingTargetWidget from "@/components/home/TrainingTargetWidget";
 import WorkoutActivityWidget from "@/components/home/WorkoutActivityWidget";
+import YearRecapCard from "@/components/home/YearRecapCard";
 import { useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/themed-text";
 import DeloadWeekBadge from "@/components/ui/DeloadWeekBadge";
@@ -189,6 +190,7 @@ export default function HomeScreen() {
 
         {/* WIDGETS */}
         <View style={styles.widgetsContainer}>
+          <YearRecapCard />
           <MilestoneAnnouncement />
           {currentWeek?.isDeloadWeek && (
             <View style={styles.deloadReminder}>

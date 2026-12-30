@@ -132,6 +132,14 @@ const AcceptedApp = () => {
         <Stack.Screen name="exercise/[exerciseId]" options={{ headerShown: false }} />
         <Stack.Screen name="personalRecords" options={{ headerShown: false }} />
         <Stack.Screen name="notificationInbox" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="yearRecap"
+          options={{
+            headerShown: false,
+            presentation: "fullScreenModal",
+            animation: "fade",
+          }}
+        />
       </Stack>
     </MenuProvider>
   );
