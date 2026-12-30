@@ -38,3 +38,16 @@ test("allowed metrics come from the catalog, the custom exercise, or every metri
   expect(getAllowedMetricTypes({ metricType: "reps_only" })).toContain("weight_distance");
   expect(getAllowedMetricTypes({ exerciseId: "retired-exercise", metricType: "reps_only" })).toHaveLength(5);
 });
+
+test("every strength exercise has a main muscle", () => {
+  const untagged = EXERCISES.filter(({ type, mainMuscles }) => type === "strength" && !mainMuscles?.length);
+  expect(untagged.map(({ id }) => id)).toEqual([]);
+});
+
+test("no exercise lists a muscle twice, or supporting muscles without a main one", () => {
+  for (const { id, mainMuscles = [], supportingMuscles = [] } of EXERCISES) {
+    const muscles = [...mainMuscles, ...supportingMuscles];
+    expect({ id, unique: new Set(muscles).size === muscles.length }).toEqual({ id, unique: true });
+    if (supportingMuscles.length) expect({ id, hasMain: mainMuscles.length > 0 }).toEqual({ id, hasMain: true });
+  }
+});

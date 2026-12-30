@@ -3,6 +3,7 @@ import {
   getCatalogExercise,
   getDefaultUnits,
   getSupersetValidationIssues,
+  type MuscleGroup,
   toCustomExerciseId,
 } from "@builtmode/shared";
 import {
@@ -35,6 +36,9 @@ export type AvailableExercise = {
   type: ExerciseType;
   metricTypes: ExerciseMetricType[];
   defaultMetricType: ExerciseMetricType;
+  /** Missing for custom exercises and most cardio. */
+  mainMuscles?: MuscleGroup[];
+  supportingMuscles?: MuscleGroup[];
 };
 
 type SetValue = keyof AiTemplateSet;

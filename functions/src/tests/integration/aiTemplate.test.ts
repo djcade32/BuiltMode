@@ -46,6 +46,8 @@ describe("searchExercises", () => {
       type: "strength",
       metricTypes: ["weight_reps"],
       defaultMetricType: "weight_reps",
+      mainMuscles: ["chest"],
+      supportingMuscles: ["triceps", "shoulders"],
     });
     expect(results.length).toBeLessThanOrEqual(20);
   });
