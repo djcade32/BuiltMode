@@ -8,8 +8,10 @@ import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 const SHOWN_COUNT = 3;
+/** Loads extra, so recent completion-only activities such as yoga don't leave the section short. */
+const LOADED_COUNT = 20;
 
-/** The 3 most recently trained exercises and their PRs. Hidden until the user has any. */
+/** The 3 most recently trained exercises that can have PRs. Hidden until the user has any. */
 export default function PersonalRecordsSection() {
   const uid = useUserStore((state) => state.user?.uid);
   return uid ? <RecordsSection key={uid} uid={uid} /> : null;
@@ -17,8 +19,10 @@ export default function PersonalRecordsSection() {
 
 function RecordsSection({ uid }: { uid: string }) {
   const router = useRouter();
-  const query = useExerciseStatsListInfinite(uid, SHOWN_COUNT);
-  const items = query.data?.pages[0]?.items ?? [];
+  const query = useExerciseStatsListInfinite(uid, LOADED_COUNT);
+  const items = (query.data?.pages[0]?.items ?? [])
+    .filter((stats) => stats.metricType !== "completion")
+    .slice(0, SHOWN_COUNT);
   if (!query.isPending && !query.isError && !items.length) return null;
 
   return (

@@ -17,12 +17,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 /** What a row needs. Exercises the user has never logged have no records. */
 type ExerciseListItem = Pick<ExerciseStats, "exerciseId" | "name" | "records"> & {
   metricType: ExerciseMetricType;
-  isLogged: boolean;
+  /** Replaces the line under the name when there is no PR to describe. */
+  detail?: string;
 };
+
+const formatSessions = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
 /**
  * Every exercise the user has logged with its headline PR, most recently trained first.
  * Searching also finds built-in and custom exercises not logged yet, listed after the logged ones.
+ * Completion-only activities such as yoga never set PRs, so they appear only in a search, once logged.
  * Opened from Profile and the Progress tab. `search=true` opens it with the keyboard up.
  */
 export default function PersonalRecords() {
@@ -34,9 +38,9 @@ export default function PersonalRecords() {
   const [searchText, setSearchText] = useState("");
 
   const items = useMemo((): ExerciseListItem[] => {
-    const logged = (query.data ?? []).map((stats) => ({ ...stats, isLogged: true }));
+    const logged = query.data ?? [];
     const term = searchText.trim().toLowerCase();
-    if (!term) return logged;
+    if (!term) return logged.filter((stats) => stats.metricType !== "completion");
 
     const matches = (name: string) => name.toLowerCase().includes(term);
     const loggedIds = new Set(logged.map((item) => item.exerciseId));
@@ -48,11 +52,20 @@ export default function PersonalRecords() {
         metricType: exercise.metricType,
       })),
     ]
-      .filter((exercise) => !loggedIds.has(exercise.exerciseId) && matches(exercise.name))
+      .filter(
+        (exercise) =>
+          exercise.metricType !== "completion" && !loggedIds.has(exercise.exerciseId) && matches(exercise.name),
+      )
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((exercise) => ({ ...exercise, records: {}, isLogged: false }));
+      .map((exercise) => ({ ...exercise, records: {}, detail: "Not logged yet" }));
 
-    return [...logged.filter((item) => matches(item.name)), ...library];
+    const loggedMatches = logged
+      .filter((stats) => matches(stats.name))
+      .map((stats) => ({
+        ...stats,
+        detail: stats.metricType === "completion" ? formatSessions(stats.totalSessions) : undefined,
+      }));
+    return [...loggedMatches, ...library];
   }, [query.data, customExercises, searchText]);
 
   const emptyMessage = searchText.trim()
@@ -71,9 +84,7 @@ export default function PersonalRecords() {
       <FlatList
         data={items}
         keyExtractor={(stats) => stats.exerciseId}
-        renderItem={({ item }) => (
-          <ExerciseRecordRow stats={item} detail={item.isLogged ? undefined : "Not logged yet"} />
-        )}
+        renderItem={({ item }) => <ExerciseRecordRow stats={item} detail={item.detail} />}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
