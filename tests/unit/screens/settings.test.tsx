@@ -35,9 +35,9 @@ jest.mock("@/components/settings/MilestoneSharingSetting", () => {
   const { Text } = require("react-native");
   return ({ uid }: { uid: string }) => <Text>{`Automatically Share Milestones: ${uid}`}</Text>;
 });
-jest.mock("@/components/settings/NotificationSetting", () => {
+jest.mock("@/components/settings/NotificationSettingsRow", () => {
   const { Text } = require("react-native");
-  return ({ uid }: { uid: string }) => <Text>{`Allow Notifications: ${uid}`}</Text>;
+  return ({ uid }: { uid: string }) => <Text>{`Notifications: ${uid}`}</Text>;
 });
 jest.mock("@/components/settings/ChangeEmailModal", () => () => null);
 jest.mock("@/components/settings/ChangePasswordModal", () => () => null);
@@ -109,13 +109,8 @@ describe("Settings deload refresh", () => {
 
   test("shows the installed app version as informational text", () => {
     renderSettings();
-    const versionRow = screen.getByRole("text", { name: "App Version, 0.1.1" });
-    expect(screen.getByText("App Version")).toBeTruthy();
-    expect(screen.getByText("0.1.1")).toBeTruthy();
+    expect(screen.getByText("App Version 0.1.1")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /App Version/ })).toBeNull();
-    expect(versionRow.props.onPress).toBeUndefined();
-    fireEvent.press(versionRow);
-    expect(mockPush).not.toHaveBeenCalled();
   });
 
   test("shows milestone sharing for the signed-in account", () => {
@@ -180,9 +175,39 @@ describe("Settings deload refresh", () => {
     ));
   });
 
-  test("shows notification preferences for the signed-in profile", () => {
+  test("shows the notifications row for the signed-in profile, without the separate switches", () => {
     renderSettings();
-    expect(screen.getByText("Allow Notifications: u1")).toBeTruthy();
+    expect(screen.getByText("Notifications: u1")).toBeTruthy();
+    expect(screen.queryByText("Weekly Planning Reminder")).toBeNull();
+    expect(screen.queryByText("Weekly Target Reminder")).toBeNull();
+    expect(screen.queryByText("Weekly Crew Recap")).toBeNull();
+  });
+
+  test("groups the settings with the weekly commitment first", () => {
+    renderSettings();
+    expect(screen.getAllByRole("header").map((header) => header.props.children)).toEqual([
+      "YOUR WEEK", "ACCOUNT", "WORKOUTS", "NOTIFICATIONS", "PRIVACY & SHARING", "HELP & LEGAL",
+    ]);
+  });
+
+  test("shows every row in order", () => {
+    useAppVersionStore.getState().setPolicy("ios", updatePolicy);
+    renderSettings();
+    const rows = [
+      "Update Available", "Weekly Target", "Deload Week", "Home Timezone",
+      "Profile Picture", "Email Address", "Password", "Birthday", "Body Metrics",
+      "Created Exercises", "Apple Health: u1", "Notifications: u1",
+      "Automatically Share Milestones: u1", "Blocked Users",
+      "Replay Tips", "Terms of Service", "Privacy Policy", "Sign Out", "Delete Account", "App Version 0.1.1",
+    ];
+    const shown = screen.getAllByText(/./).map((text) => text.props.children);
+    expect(shown.filter((text) => rows.includes(text))).toEqual(rows);
+  });
+
+  test("opens blocked users from Settings", () => {
+    renderSettings();
+    fireEvent.press(screen.getByText("Blocked Users"));
+    expect(mockPush).toHaveBeenLastCalledWith("/(protected)/(tabs)/(profile)/blockedUsers");
   });
 
   test("opens created exercises from Settings", () => {

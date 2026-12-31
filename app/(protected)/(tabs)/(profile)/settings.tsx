@@ -4,12 +4,10 @@ import { getUpdateStatus, parseVersionPolicy } from "@/lib/app-version";
 import { getVersionPlatform, useAppVersionStore } from "@/stores/app-version-store";
 import AppleHealthSetting from "@/components/settings/AppleHealthSetting";
 import { isHealthExportPlatform } from "@/services/health-platform";
-import NotificationSetting from "@/components/settings/NotificationSetting";
+import NotificationSettingsRow from "@/components/settings/NotificationSettingsRow";
 import SettingsRow from "@/components/settings/SettingsRow";
+import SettingsSection from "@/components/settings/SettingsSection";
 import HomeTimezoneSetting from "@/components/settings/HomeTimezoneSetting";
-import WeeklyPlanReminderSetting from "@/components/settings/WeeklyPlanReminderSetting";
-import WeeklyTargetReminderSetting from "@/components/settings/WeeklyTargetReminderSetting";
-import CrewRecapSetting from "@/components/settings/CrewRecapSetting";
 import ChangeBirthdayModal from "@/components/settings/ChangeBirthdayModal";
 import ChangeEmailSheet from "@/components/settings/ChangeEmailModal";
 import ChangeMetricsModal from "@/components/settings/ChangeMetricsModal";
@@ -443,260 +441,184 @@ const Settings = () => {
         contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: 24, gap: 20 }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ gap: 8 }}>
-          <ThemedText style={styles.settingsSectionTitle}>ACCOUNT</ThemedText>
-          <View style={styles.settingsSection}>
-            <TouchableOpacity
-              style={styles.settingsSectionRow}
-              onPress={handleChangeProfilePicture}
-              disabled={isChangingAvatar}
-              activeOpacity={0.8}
-            >
-              <View style={{ gap: 12, alignItems: "center", flexDirection: "row" }}>
-                <Avatar uid={uid} avatarUrl={user?.avatarUrl} displayName={user?.displayName} size={40} />
-                <View style={{ gap: 5 }}>
-                  <ThemedText style={styles.settingsRowTitle}>Profile Picture</ThemedText>
-                  <ThemedText style={styles.settingsRowSubtitle}>
-                    {isChangingAvatar ? "Saving profile picture..." : "Change profile picture"}
-                  </ThemedText>
-                </View>
-              </View>
-
-              {isChangingAvatar ? (
-                <ActivityIndicator size="small" color={Colors.accent.primary} />
-              ) : (
-                <Entypo name="chevron-right" size={24} color={Colors.gray} />
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.separator} />
-
+        {hasAppUpdate && versionPolicy ? (
+          <SettingsSection>
             <SettingsRow
-              title="Email Address"
-              subtitle={authUser?.email ?? ""}
-              preIcon={{
-                familyIcon: FontAwesome,
-                name: "envelope",
-              }}
-              onPress={() => setIsChangeEmailVisible(true)}
+              title="Update Available"
+              subtitle={`Version ${versionPolicy.latestVersion} • Tap to update BuiltMode`}
+              preIcon={{ familyIcon: Feather, name: "download", color: Colors.accent.primary }}
+              titleStyle={{ color: Colors.accent.primary }}
+              onPress={openAppUpdate}
             />
+          </SettingsSection>
+        ) : null}
 
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title="Password"
-              subtitle="Change password"
-              preIcon={{
-                familyIcon: FontAwesome,
-                name: "lock",
-              }}
-              onPress={() => setIsChangePasswordVisible(true)}
-            />
-
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title="Birthday"
-              subtitle={user?.birthday ? dayjs(user.birthday).format("MMMM D, YYYY") : "Add your birthday"}
-              preIcon={{
-                familyIcon: FontAwesome5,
-                name: "birthday-cake",
-              }}
-              onPress={() => setIsChangeBirthdayVisible(true)}
-            />
-
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title="Body Metrics"
-              subtitle={formatMetricsSummary(user?.metrics)}
-              preIcon={{
-                familyIcon: FontAwesome5,
-                name: "weight",
-              }}
-              onPress={() => setIsChangeMetricsVisible(true)}
-            />
-          </View>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <ThemedText style={styles.settingsSectionTitle}>APP PREFERENCES</ThemedText>
-          <View style={styles.settingsSection}>
-            {hasAppUpdate && versionPolicy ? (
-              <>
-                <SettingsRow
-                  title="Update Available"
-                  subtitle={`Version ${versionPolicy.latestVersion} • Tap to update BuiltMode`}
-                  preIcon={{ familyIcon: Feather, name: "download", color: Colors.accent.primary }}
-                  titleStyle={{ color: Colors.accent.primary }}
-                  onPress={openAppUpdate}
-                />
-                <View style={styles.separator} />
-              </>
-            ) : null}
-            <SettingsRow
-              title="Created Exercises"
-              subtitle="Manage your saved exercises"
-              preIcon={{ familyIcon: FontAwesome6, name: "dumbbell" }}
-              onPress={() => router.push("/(protected)/(tabs)/(profile)/createdExercises")}
-            />
-            <View style={styles.separator} />
-            <MilestoneSharingSetting uid={uid} />
-            <View style={styles.separator} />
-            <NotificationSetting key={uid} uid={uid} />
-            <View style={styles.separator} />
-            <WeeklyPlanReminderSetting key={`weekly-plan-${uid}`} uid={uid} />
-            <View style={styles.separator} />
-            <WeeklyTargetReminderSetting key={`weekly-target-${uid}`} uid={uid} />
-            <View style={styles.separator} />
-            <CrewRecapSetting key={`crew-recap-${uid}`} uid={uid} />
-            <View style={styles.separator} />
-            {isHealthExportPlatform() ? (
-              <>
-                <AppleHealthSetting key={uid} uid={uid} />
-                <View style={styles.separator} />
-              </>
-            ) : null}
-            <HomeTimezoneSetting />
-            <View style={styles.separator} />
-            <SettingsRow
-              title="Weekly Target"
-              subtitle={`Change weekly target from ${currentWeeklyTarget} days`}
-              preIcon={{
-                familyIcon: Feather,
-                name: "target",
-              }}
-              onPress={() => setIsChangeWeeklyTargetVisible(true)}
-            />
-
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title={
-                hasPendingDeloadWeek
-                  ? "Deload Week Scheduled"
-                  : isDeloadWeekOnCooldown
-                    ? "Deload Week Cooldown"
-                    : "Deload Week"
-              }
-              subtitle={
-                hasPendingDeloadWeek
-                  ? "Your deload week starts next Monday at 4:00 AM. Tap to cancel."
-                  : isDeloadWeekOnCooldown
-                    ? deloadCooldownLabel
-                    : "Declare next week a deload week for recovery"
-              }
-              preIcon={{
-                familyIcon: MaterialIcons,
-                name: "restore",
-              }}
-              postIcon={
-                hasPendingDeloadWeek
-                  ? { familyIcon: Feather, name: "clock" }
-                  : isDeloadWeekOnCooldown
-                    ? { familyIcon: Feather, name: "lock" }
-                    : undefined
-              }
-              onPress={
-                hasPendingDeloadWeek ? showCancelDeloadWeekConfirmationModal : showDeloadWeekConfirmationModal
-              }
-              disabled={
-                isStartingDeloadWeek || isCancelingDeloadWeek || (!hasPendingDeloadWeek && !isDeloadWeekEligible)
-              }
-            />
-          </View>
-
-          <View
-            style={{
-              flexDirection: "row",
-              gap: 5,
-              borderColor: Colors.cardBorder,
-              backgroundColor: "#15181c49",
-              padding: 16,
-              borderRadius: Border.radius.md,
-              borderWidth: 1,
+        <SettingsSection
+          title="YOUR WEEK"
+          note="Weekly target changes and Deload week take effect the following Monday at 4:00 AM"
+        >
+          <SettingsRow
+            title="Weekly Target"
+            subtitle={`Change weekly target from ${currentWeeklyTarget} days`}
+            preIcon={{
+              familyIcon: Feather,
+              name: "target",
             }}
-          >
-            <FontAwesome5 name="info-circle" size={12} color={Colors.accent.secondary} />
-            <ThemedText style={styles.settingsInfoText}>
-              Weekly target changes and Deload week take effect the following Monday at 4:00 AM
-            </ThemedText>
-          </View>
-        </View>
+            onPress={() => setIsChangeWeeklyTargetVisible(true)}
+          />
+          <SettingsRow
+            title={
+              hasPendingDeloadWeek
+                ? "Deload Week Scheduled"
+                : isDeloadWeekOnCooldown
+                  ? "Deload Week Cooldown"
+                  : "Deload Week"
+            }
+            subtitle={
+              hasPendingDeloadWeek
+                ? "Your deload week starts next Monday at 4:00 AM. Tap to cancel."
+                : isDeloadWeekOnCooldown
+                  ? deloadCooldownLabel
+                  : "Declare next week a deload week for recovery"
+            }
+            preIcon={{
+              familyIcon: MaterialIcons,
+              name: "restore",
+            }}
+            postIcon={
+              hasPendingDeloadWeek
+                ? { familyIcon: Feather, name: "clock" }
+                : isDeloadWeekOnCooldown
+                  ? { familyIcon: Feather, name: "lock" }
+                  : undefined
+            }
+            onPress={
+              hasPendingDeloadWeek ? showCancelDeloadWeekConfirmationModal : showDeloadWeekConfirmationModal
+            }
+            disabled={
+              isStartingDeloadWeek || isCancelingDeloadWeek || (!hasPendingDeloadWeek && !isDeloadWeekEligible)
+            }
+          />
+          <HomeTimezoneSetting />
+        </SettingsSection>
 
-        <View style={{ gap: 8 }}>
-          <ThemedText style={styles.settingsSectionTitle}>HELP</ThemedText>
-          <View style={styles.settingsSection}>
-            <SettingsRow
-              title="Replay Tips"
-              subtitle="Show the app walkthroughs again"
-              onPress={handleReplayTips}
-              preIcon={{ familyIcon: MaterialIcons, name: "lightbulb-outline" }}
-            />
-          </View>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <ThemedText style={styles.settingsSectionTitle}>LEGAL & DATA</ThemedText>
-          <View style={styles.settingsSection}>
-            <SettingsRow
-              title="Blocked Users"
-              onPress={() => router.push("/(protected)/(tabs)/(profile)/blockedUsers")}
-              postIcon={{ familyIcon: Entypo, name: "chevron-right", color: Colors.icon }}
-            />
-            <View style={styles.separator} />
-            <SettingsRow
-              title="Terms of Service"
-              onPress={() => router.push("/terms-of-service")}
-              titleStyle={{ color: Colors.text.secondary }}
-              postIcon={{
-                familyIcon: MaterialIcons,
-                name: "open-in-new",
-                color: Colors.icon,
-              }}
-            />
-
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title="Privacy Policy"
-              onPress={() => router.push("/privacy-policy")}
-              titleStyle={{ color: Colors.text.secondary }}
-              postIcon={{
-                familyIcon: MaterialIcons,
-                name: "open-in-new",
-                color: Colors.icon,
-              }}
-            />
-
-            <View style={styles.separator} />
-
-            <SettingsRow
-              title="Delete Account"
-              onPress={showDeleteAccountWarning}
-              titleStyle={{ color: Colors.error }}
-              postIcon={{
-                familyIcon: Entypo,
-                name: "chevron-right",
-                color: Colors.error,
-              }}
-            />
-          </View>
-        </View>
-
-        <View style={styles.settingsSection}>
-          <View
+        <SettingsSection title="ACCOUNT">
+          <TouchableOpacity
             style={styles.settingsSectionRow}
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={`App Version, ${nativeApplicationVersion ?? "Unavailable"}`}
+            onPress={handleChangeProfilePicture}
+            disabled={isChangingAvatar}
+            activeOpacity={0.8}
           >
-            <ThemedText style={styles.settingsRowTitle}>App Version</ThemedText>
-            <ThemedText style={styles.settingsInfoText}>{nativeApplicationVersion ?? "Unavailable"}</ThemedText>
-          </View>
-        </View>
+            <View style={{ gap: 12, alignItems: "center", flexDirection: "row" }}>
+              <Avatar uid={uid} avatarUrl={user?.avatarUrl} displayName={user?.displayName} size={40} />
+              <View style={{ gap: 5 }}>
+                <ThemedText style={styles.settingsRowTitle}>Profile Picture</ThemedText>
+                <ThemedText style={styles.settingsRowSubtitle}>
+                  {isChangingAvatar ? "Saving profile picture..." : "Change profile picture"}
+                </ThemedText>
+              </View>
+            </View>
 
-        <View style={styles.settingsSection}>
+            {isChangingAvatar ? (
+              <ActivityIndicator size="small" color={Colors.accent.primary} />
+            ) : (
+              <Entypo name="chevron-right" size={24} color={Colors.gray} />
+            )}
+          </TouchableOpacity>
+          <SettingsRow
+            title="Email Address"
+            subtitle={authUser?.email ?? ""}
+            preIcon={{
+              familyIcon: FontAwesome,
+              name: "envelope",
+            }}
+            onPress={() => setIsChangeEmailVisible(true)}
+          />
+          <SettingsRow
+            title="Password"
+            subtitle="Change password"
+            preIcon={{
+              familyIcon: FontAwesome,
+              name: "lock",
+            }}
+            onPress={() => setIsChangePasswordVisible(true)}
+          />
+          <SettingsRow
+            title="Birthday"
+            subtitle={user?.birthday ? dayjs(user.birthday).format("MMMM D, YYYY") : "Add your birthday"}
+            preIcon={{
+              familyIcon: FontAwesome5,
+              name: "birthday-cake",
+            }}
+            onPress={() => setIsChangeBirthdayVisible(true)}
+          />
+          <SettingsRow
+            title="Body Metrics"
+            subtitle={formatMetricsSummary(user?.metrics)}
+            preIcon={{
+              familyIcon: FontAwesome5,
+              name: "weight",
+            }}
+            onPress={() => setIsChangeMetricsVisible(true)}
+          />
+        </SettingsSection>
+
+        <SettingsSection title="WORKOUTS">
+          <SettingsRow
+            title="Created Exercises"
+            subtitle="Manage your saved exercises"
+            preIcon={{ familyIcon: FontAwesome6, name: "dumbbell" }}
+            onPress={() => router.push("/(protected)/(tabs)/(profile)/createdExercises")}
+          />
+          {isHealthExportPlatform() ? <AppleHealthSetting key={uid} uid={uid} /> : null}
+        </SettingsSection>
+
+        <SettingsSection title="NOTIFICATIONS">
+          <NotificationSettingsRow uid={uid} />
+        </SettingsSection>
+
+        <SettingsSection title="PRIVACY & SHARING">
+          <MilestoneSharingSetting uid={uid} />
+          <SettingsRow
+            title="Blocked Users"
+            preIcon={{ familyIcon: MaterialIcons, name: "block" }}
+            onPress={() => router.push("/(protected)/(tabs)/(profile)/blockedUsers")}
+            postIcon={{ familyIcon: Entypo, name: "chevron-right", color: Colors.icon }}
+          />
+        </SettingsSection>
+
+        <SettingsSection title="HELP & LEGAL">
+          <SettingsRow
+            title="Replay Tips"
+            subtitle="Show the app walkthroughs again"
+            onPress={handleReplayTips}
+            preIcon={{ familyIcon: MaterialIcons, name: "lightbulb-outline" }}
+          />
+          <SettingsRow
+            title="Terms of Service"
+            preIcon={{ familyIcon: Feather, name: "file-text" }}
+            onPress={() => router.push("/terms-of-service")}
+            titleStyle={{ color: Colors.text.secondary }}
+            postIcon={{
+              familyIcon: MaterialIcons,
+              name: "open-in-new",
+              color: Colors.icon,
+            }}
+          />
+          <SettingsRow
+            title="Privacy Policy"
+            preIcon={{ familyIcon: Feather, name: "shield" }}
+            onPress={() => router.push("/privacy-policy")}
+            titleStyle={{ color: Colors.text.secondary }}
+            postIcon={{
+              familyIcon: MaterialIcons,
+              name: "open-in-new",
+              color: Colors.icon,
+            }}
+          />
+        </SettingsSection>
+
+        <SettingsSection>
           <SettingsRow
             title="Sign Out"
             onPress={signout}
@@ -705,7 +627,20 @@ const Settings = () => {
               name: "logout",
             }}
           />
-        </View>
+          <SettingsRow
+            title="Delete Account"
+            preIcon={{ familyIcon: Feather, name: "trash-2", color: Colors.error }}
+            onPress={showDeleteAccountWarning}
+            titleStyle={{ color: Colors.error }}
+            postIcon={{
+              familyIcon: Entypo,
+              name: "chevron-right",
+              color: Colors.error,
+            }}
+          />
+        </SettingsSection>
+
+        <ThemedText style={styles.appVersion}>{`App Version ${nativeApplicationVersion ?? "Unavailable"}`}</ThemedText>
       </ScrollView>
 
       <ChangeEmailSheet visible={isChangeEmailVisible} onClose={() => setIsChangeEmailVisible(false)} />
@@ -780,34 +715,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-
-  signOutButtonContainer: {
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
-    borderRadius: Border.radius.md,
-    padding: 16,
-    marginHorizontal: 24,
-  },
-  signOutButton: {
-    fontFamily: Typography.family.primary.semibold,
-    fontSize: 12,
-    color: Colors.gray,
-    textAlign: "center",
-    letterSpacing: 1.2,
-  },
-
-  settingsSection: {
-    borderRadius: Border.radius.md,
-    backgroundColor: Colors.background.secondary,
-    borderColor: Colors.cardBorder,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  settingsSectionTitle: {
-    fontFamily: Typography.family.secondary.medium,
-    fontSize: 10,
-    color: Colors.icon,
-  },
   settingsSectionRow: {
     flexDirection: "row",
     gap: 12,
@@ -825,16 +732,9 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.secondary.regular,
     color: Colors.icon,
   },
-  separator: {
-    backgroundColor: Colors.cardBorder,
-    height: 1,
-    width: "90%",
-  },
-
-  settingsInfoText: {
+  appVersion: {
     fontSize: 10,
     color: Colors.icon,
-    flexShrink: 1,
-    lineHeight: 18,
+    textAlign: "center",
   },
 });
