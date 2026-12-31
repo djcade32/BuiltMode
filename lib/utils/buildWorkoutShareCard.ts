@@ -1,6 +1,9 @@
 import dayjs from "@/lib/dayjs";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
+import { getWorkoutMuscles, type WorkoutMuscles } from "@/lib/utils/workoutMuscles";
+import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
 import type { Exercise, ExerciseSet, NewExerciseRecord } from "@/packages/shared/src/types/workout";
+import { getExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 
 /** Rows the card has room for, including the "+N more" line. */
 export const MAX_SHARE_CARD_ROWS = 5;
@@ -41,6 +44,8 @@ export type WorkoutShareCardData = {
   week?: ShareCardWeek;
   /** Set only when this workout was on the day the weekly target was reached. */
   target?: ShareCardTarget;
+  /** Missing when no main muscle is known, as for a run. */
+  muscles?: WorkoutMuscles;
   handle?: string;
 };
 
@@ -53,7 +58,7 @@ const isLogged = (set: ExerciseSet) =>
   || recorded(set.timeSeconds) || recorded(set.calories);
 
 /** A completion-only activity has no values, so its one entry always counts. */
-const countLoggedSets = ({ metricType, sets }: Exercise) =>
+export const countLoggedSets = ({ metricType, sets }: Exercise) =>
   metricType === "completion" ? sets.length : sets.filter(isLogged).length;
 
 const formatNumber = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -133,6 +138,7 @@ export function buildWorkoutShareCard({
   newRecords = [],
   week,
   username,
+  customExercises,
 }: {
   name?: string;
   durationSeconds?: number;
@@ -145,6 +151,8 @@ export function buildWorkoutShareCard({
   newRecords?: (Pick<NewExerciseRecord, "exerciseId" | "name"> & Partial<NewExerciseRecord>)[];
   week?: ShareCardWeek;
   username?: string;
+  /** The user's saved exercises, for the muscles they picked. */
+  customExercises?: CustomExercise[];
 }): WorkoutShareCardData {
   const prIds = new Set(newRecords.map((record) => record.exerciseId));
   const prNames = new Set(newRecords.map((record) => record.name.trim().toLowerCase()));
@@ -171,6 +179,10 @@ export function buildWorkoutShareCard({
   const when = displayDate && displayTime ? `${displayDate} · ${displayTime}` : displayDate || displayTime;
   const handle = username?.trim();
   const target = buildTarget(week, name, displayDate);
+  const muscles = getWorkoutMuscles(
+    exercises.map((exercise) => ({ exerciseId: getExerciseId(exercise), setCount: countLoggedSets(exercise) })),
+    customExercises,
+  );
 
   return {
     title: name?.trim() || "Workout",
@@ -185,6 +197,7 @@ export function buildWorkoutShareCard({
     moreCount: allRows.length - visible,
     ...(week ? { week } : {}),
     ...(target ? { target } : {}),
+    ...(muscles ? { muscles } : {}),
     ...(handle ? { handle: `@${handle}` } : {}),
   };
 }

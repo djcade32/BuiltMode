@@ -1,6 +1,7 @@
 import type { Workout } from "@/functions/src/types/workout";
 import { buildWorkoutShareCard, type WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 import { formatPastWorkoutDate, getPastWorkoutRecords, getWeekAtWorkout } from "@/lib/utils/pastWorkoutShare";
+import { getCustomExercises } from "@/services/custom-exercise-service";
 import { getRecordHistory } from "@/services/exercise-stats-service";
 import { fetchActiveDateKeys, fetchUserWeekAggregate } from "@/services/user-service";
 import { getExerciseId } from "@builtmode/shared";
@@ -62,10 +63,11 @@ export function usePastWorkoutShare(workout: PastWorkout | null | undefined, use
     if (!workout || isPreparing) return;
     setIsPreparing(true);
     try {
-      const [week, newRecords, photoUri] = await Promise.all([
+      const [week, newRecords, photoUri, customExercises] = await Promise.all([
         loadOr(loadWeek(workout), null),
         loadOr(loadRecords(workout), []),
         loadOr(loadPhoto(workout.photoUrl), null),
+        loadOr(getCustomExercises(workout.uid), []),
       ]);
       const data = buildWorkoutShareCard({
         name: workout.name,
@@ -76,6 +78,7 @@ export function usePastWorkoutShare(workout: PastWorkout | null | undefined, use
         newRecords,
         week: week ?? undefined,
         username,
+        customExercises,
       });
       setShare({ data, photoUri });
     } finally {

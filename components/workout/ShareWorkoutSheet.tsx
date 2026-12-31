@@ -1,34 +1,39 @@
-import { FontAwesome } from "@expo/vector-icons";
+import { FontAwesome, Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Alert, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Pattern, Rect } from "react-native-svg";
 import { ThemedText } from "@/components/themed-text";
 import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomSheet";
 import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "@/components/ui/ThemedButton";
+import MuscleShareCard from "@/components/workout/MuscleShareCard";
 import StickerShareCard, { STICKER_CARD_HEIGHT } from "@/components/workout/StickerShareCard";
 import TargetShareCard from "@/components/workout/TargetShareCard";
 import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
 import { Colors, Typography } from "@/constants/theme";
 import type { WorkoutShareCardData } from "@/lib/utils/buildWorkoutShareCard";
 import { isInstagramInstalled, shareImage as openShareSheet, shareToInstagramStory } from "@/lib/utils/shareImage";
+import { getMuscleCharts, type MuscleChart } from "@/lib/utils/workoutMuscles";
 
 /** Space between previews when there is more than one. */
 const PREVIEW_GAP = 12;
 
-type CardKind = "target" | "workout" | "sticker" | "photo";
+type CardKind = "target" | "workout" | "muscles" | "sticker" | "photo";
 
 const PREVIEW_LABELS: Record<CardKind, string> = {
   target: "Weekly target image preview",
   workout: "Workout image preview",
+  muscles: "Muscles trained image preview",
   sticker: "See-through workout image preview",
   photo: "Workout photo preview",
 };
 
 /** The see-through card is shorter than the others, so it isn't shared with empty space. */
 const cardHeight = (kind: CardKind) => (kind === "sticker" ? STICKER_CARD_HEIGHT : SHARE_CARD_HEIGHT);
+
+const CHART_LABELS: Record<MuscleChart, string> = { body: "Body map", bars: "Bar chart", radar: "Radar chart" };
 
 type Props = {
   data: WorkoutShareCardData;
@@ -61,6 +66,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const cardRefs: Record<CardKind, RefObject<View | null>> = {
     target: useRef<View>(null),
     workout: useRef<View>(null),
+    muscles: useRef<View>(null),
     sticker: useRef<View>(null),
     photo: useRef<View>(null),
   };
@@ -71,11 +77,14 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const [ready, setReady] = useState<Record<CardKind, boolean>>({
     target: false,
     workout: false,
+    muscles: false,
     sticker: false,
     photo: false,
   });
   const [page, setPage] = useState(0);
   const [pending, setPending] = useState<"image" | "story" | "text" | null>(null);
+  const [muscleChart, setMuscleChart] = useState<MuscleChart>("body");
+  const [hasChangedChart, setHasChangedChart] = useState(false);
   const [canShareToStory, setCanShareToStory] = useState(false);
 
   useEffect(() => {
@@ -92,6 +101,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const kinds: CardKind[] = [
     ...(data.target ? ["target" as const] : []),
     "workout",
+    ...(data.muscles ? ["muscles" as const] : []),
     ...(photoUri ? ["photo" as const] : []),
     // Always last: it's the one to place over another picture, not a finished image.
     "sticker",
@@ -144,6 +154,13 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const shareText = () => run("text", () => onShareText(textButtonRef.current));
 
+  const showNextChart = () => {
+    if (!data.muscles) return;
+    const charts = getMuscleCharts(data.muscles);
+    setMuscleChart(charts[(charts.indexOf(muscleChart) + 1) % charts.length]);
+    setHasChangedChart(true);
+  };
+
   const handleClose = () => { if (!busy.current) sheetRef.current?.dismiss(); };
 
   const renderCard = (kind: CardKind) => {
@@ -153,6 +170,17 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
     }
     if (kind === "target" && data.target) {
       return <TargetShareCard ref={cardRefs.target} target={data.target} handle={data.handle} onReady={onReady} />;
+    }
+    if (kind === "muscles" && data.muscles) {
+      return (
+        <MuscleShareCard
+          ref={cardRefs.muscles}
+          data={data}
+          muscles={data.muscles}
+          chart={muscleChart}
+          onReady={onReady}
+        />
+      );
     }
     return (
       <WorkoutShareCard
@@ -164,24 +192,39 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
     );
   };
 
-  const renderPreview = (kind: CardKind) => (
-    <View
-      key={kind}
-      style={[styles.preview, {
-        width: previewWidth,
-        height: cardHeight(kind) * previewScale,
-        borderRadius: SHARE_CARD_RADIUS * previewScale,
-      }]}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`${PREVIEW_LABELS[kind]}: ${data.title}`}
-    >
-      {kind === "sticker" ? <Checkerboard /> : null}
-      <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
-        {renderCard(kind)}
-      </View>
-    </View>
-  );
+  const renderPreview = (kind: CardKind) => {
+    const isMuscleCard = kind === "muscles";
+    return (
+      <Pressable
+        key={kind}
+        style={[styles.preview, {
+          width: previewWidth,
+          height: cardHeight(kind) * previewScale,
+          borderRadius: SHARE_CARD_RADIUS * previewScale,
+        }]}
+        // Only the muscle card changes when tapped, and not while its image is being made.
+        onPress={isMuscleCard ? showNextChart : undefined}
+        disabled={!isMuscleCard || !!pending}
+        accessible
+        accessibilityRole={isMuscleCard ? "button" : "image"}
+        accessibilityLabel={`${PREVIEW_LABELS[kind]}: ${data.title}`}
+        accessibilityValue={isMuscleCard ? { text: CHART_LABELS[muscleChart] } : undefined}
+        accessibilityHint={isMuscleCard ? "Shows the next chart" : undefined}
+      >
+        {kind === "sticker" ? <Checkerboard /> : null}
+        <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
+          {renderCard(kind)}
+        </View>
+        {/* Outside the card, so it isn't in the shared image. Shrinks to the icon after the first tap. */}
+        {isMuscleCard ? (
+          <View style={styles.tapHint}>
+            <Ionicons name="repeat" size={13} color={Colors.text.primary} />
+            {hasChangedChart ? null : <ThemedText style={styles.tapHintText}>Tap to change</ThemedText>}
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  };
 
   return (
     // The sheet can't be closed while an image or text share is being prepared. Swiping
@@ -270,6 +313,14 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, lineHeight: 26, fontFamily: Typography.family.primary.bold, color: Colors.text.primary },
   preview: {
     alignSelf: "center", overflow: "hidden", borderWidth: 1, borderColor: Colors.inputBorder,
+  },
+  tapHint: {
+    position: "absolute", top: 12, right: 12, height: 26, minWidth: 26, paddingHorizontal: 6, borderRadius: 13,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    backgroundColor: Colors.inputBorder, borderWidth: 1, borderColor: "#4B515A",
+  },
+  tapHintText: {
+    fontSize: 11, lineHeight: 14, fontFamily: Typography.family.primary.semibold, color: Colors.text.primary,
   },
   carousel: { flexGrow: 0, marginHorizontal: -20 },
   dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 14 },

@@ -1,4 +1,5 @@
 import ExerciseProgressSection from "@/components/progress/ExerciseProgressSection";
+import MusclesTrainedCard from "@/components/progress/MusclesTrainedCard";
 import RecentRecordsSection from "@/components/progress/RecentRecordsSection";
 import TrainingBreakdownCard from "@/components/progress/TrainingBreakdownCard";
 import { fireEvent, render, screen } from "@testing-library/react-native";
@@ -8,6 +9,7 @@ const mockPush = jest.fn();
 const mockRecent = jest.fn();
 const mockMostTrained = jest.fn();
 const mockBreakdown = jest.fn();
+const mockMuscles = jest.fn();
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/hooks/workouts/useExerciseStats", () => ({
@@ -16,6 +18,9 @@ jest.mock("@/hooks/workouts/useExerciseStats", () => ({
 }));
 jest.mock("@/hooks/progress/useTrainingBreakdown", () => ({
   useTrainingBreakdown: (...args: any[]) => mockBreakdown(...args),
+}));
+jest.mock("@/hooks/progress/useMusclesTrained", () => ({
+  useMusclesTrained: (...args: any[]) => mockMuscles(...args),
 }));
 
 const at = { seconds: new Date("2026-12-09T18:00:00Z").getTime() / 1000, nanoseconds: 0 };
@@ -82,4 +87,30 @@ test("Training Breakdown has an empty state for a range with no workouts", () =>
   mockBreakdown.mockReturnValue(loaded({ total: 0, rows: [] }));
   render(<TrainingBreakdownCard range="4W" />);
   expect(screen.getByText("No workouts in this range yet.")).toBeTruthy();
+});
+
+test("Muscles Trained lists the top six until Show all is tapped", () => {
+  const muscles = ["chest", "back", "shoulders", "quads", "triceps", "glutes", "calves"];
+  mockMuscles.mockReturnValue(loaded(muscles.map((muscle, index) => ({ muscle, workoutCount: 7 - index }))));
+  render(<MusclesTrainedCard range="12W" />);
+  expect(mockMuscles).toHaveBeenCalledWith("12W");
+  expect(screen.getByLabelText("Chest: 7 workouts")).toBeTruthy();
+  expect(screen.queryByText("Calves")).toBeNull();
+
+  fireEvent.press(screen.getByText("Show all 7"));
+  expect(screen.getByLabelText("Calves: 1 workout")).toBeTruthy();
+  fireEvent.press(screen.getByText("Show less"));
+  expect(screen.queryByText("Calves")).toBeNull();
+});
+
+test("Muscles Trained has an empty state and a retry", () => {
+  mockMuscles.mockReturnValue(loaded([]));
+  const { rerender } = render(<MusclesTrainedCard range="4W" />);
+  expect(screen.getByText("No muscles trained in this range yet.")).toBeTruthy();
+
+  const failed = { ...loaded([]), isError: true };
+  mockMuscles.mockReturnValue(failed);
+  rerender(<MusclesTrainedCard range="4W" />);
+  fireEvent.press(screen.getByText("Unable to load your muscles trained. Tap to retry."));
+  expect(failed.refetch).toHaveBeenCalled();
 });

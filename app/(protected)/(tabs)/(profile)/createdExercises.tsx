@@ -1,11 +1,13 @@
 import { ThemedText } from "@/components/themed-text";
+import EditMusclesSheet from "@/components/workout/EditMusclesSheet";
 import { Colors, Typography } from "@/constants/theme";
 import { useCustomExercises } from "@/hooks/workouts/useCustomExercises";
+import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
 import { useUserStore } from "@/stores/user-store";
 import { FontAwesome6 } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, SectionList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -27,6 +29,7 @@ function CreatedExercisesContent({ uid }: { uid: string }) {
   const library = useCustomExercises(uid, true);
   const router = useRouter();
   const mounted = useRef(true);
+  const [editing, setEditing] = useState<CustomExercise | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -80,10 +83,20 @@ function CreatedExercisesContent({ uid }: { uid: string }) {
           renderSectionHeader={({ section }) => <ThemedText style={styles.section}>{section.title}</ThemedText>}
           renderItem={({ item }) => (
             <View style={styles.row}>
-              <View style={styles.identity}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityHint="Changes its main muscles"
+                onPress={() => setEditing(item)}
+                style={styles.identity}
+              >
                 <ThemedText>{item.name}</ThemedText>
-                <ThemedText style={styles.metric}>{metricLabels[item.metricType]}</ThemedText>
-              </View>
+                <ThemedText style={styles.metric}>
+                  {`${metricLabels[item.metricType]} · `}
+                  {item.mainMuscles?.length
+                    ? item.mainMuscles.map(firstLetterToUpperCase).join(", ")
+                    : <ThemedText style={styles.addMuscles}>Add muscles</ThemedText>}
+                </ThemedText>
+              </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${item.name}, ${metricLabels[item.metricType]}`}
@@ -98,6 +111,15 @@ function CreatedExercisesContent({ uid }: { uid: string }) {
           )}
         />
       )}
+      {editing ? (
+        <EditMusclesSheet
+          exercise={editing}
+          // Saving the same name, type and metric updates the exercise instead of adding another.
+          onSave={(mainMuscles) =>
+            library.save({ name: editing.name, type: editing.type, metricType: editing.metricType, mainMuscles })}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -111,7 +133,8 @@ const styles = StyleSheet.create({
   section: { color: Colors.accent.primary, fontSize: 12, letterSpacing: 1, marginTop: 16, marginBottom: 12 },
   row: { flexDirection: "row", alignItems: "center", padding: 16, backgroundColor: Colors.background.secondary, borderRadius: 12, gap: 12, marginBottom: 12 },
   identity: { flex: 1, gap: 5 },
-  metric: { color: Colors.icon, fontSize: 12 },
+  metric: { color: Colors.icon, fontSize: 12, lineHeight: 16 },
+  addMuscles: { color: Colors.accent.primary, fontSize: 12, lineHeight: 16, fontFamily: Typography.family.primary.semibold },
   messageContainer: { padding: 20, alignItems: "center" },
   message: { textAlign: "center", color: Colors.icon },
 });

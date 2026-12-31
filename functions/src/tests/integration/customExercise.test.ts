@@ -26,6 +26,24 @@ test("persists the definition and returns the same record for normalized duplica
   expect(snapshot.docs[0].data()).toMatchObject({ ...first, createdAt: expect.anything() });
   expect(snapshot.docs[0].get("sets")).toBeUndefined();
 });
+test("saving again updates the muscles, and leaving them out keeps them", async () => {
+  const first = await handleSaveCustomExercise(uid, { ...input, mainMuscles: ["forearms"] });
+  expect(first.mainMuscles).toEqual(["forearms"]);
+
+  const updated = await handleSaveCustomExercise(uid, { ...input, mainMuscles: ["forearms", "core"] });
+  expect(updated).toEqual({ ...first, mainMuscles: ["forearms", "core"] });
+  // As an older app would send it.
+  expect(await handleSaveCustomExercise(uid, input)).toEqual(updated);
+  const snapshot = await db.collection(`users/${uid}/customExercises`).get();
+  expect(snapshot.docs.map((doc) => doc.get("mainMuscles"))).toEqual([["forearms", "core"]]);
+
+  expect((await handleSaveCustomExercise(uid, { ...input, mainMuscles: [] })).mainMuscles).toEqual([]);
+});
+test("rejects unknown, repeated or too many muscles", async () => {
+  for (const mainMuscles of [["neck"], ["core", "core"], ["core", "back", "chest", "quads"]]) {
+    await expect(handleSaveCustomExercise(uid, { ...input, mainMuscles })).rejects.toMatchObject({ code: "invalid-argument" });
+  }
+});
 test("concurrent requests create one reusable definition", async () => {
   const results = await Promise.all([handleSaveCustomExercise(uid, input), handleSaveCustomExercise(uid, input)]);
   expect(results[0].id).toBe(results[1].id);

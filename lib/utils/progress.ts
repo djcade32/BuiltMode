@@ -1,5 +1,8 @@
+import { MUSCLE_GROUPS, type MuscleGroup } from "@/constants/exercises";
 import dayjs from "@/lib/dayjs";
-import { UserMonthAggregate, UserWeekAggregate } from "@builtmode/shared";
+import { getWorkoutMuscles } from "@/lib/utils/workoutMuscles";
+import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
+import { getWeekId, UserMonthAggregate, UserWeekAggregate } from "@builtmode/shared";
 import type { WorkoutType } from "@builtmode/shared/schemas/workout";
 
 export type ProgressRange = "4W" | "12W" | "1Y" | "ALL";
@@ -23,6 +26,12 @@ const MAX_WEEKLY_BARS = 12;
 export function getRangeStartWeekId(range: ProgressRange, currentWeekId: string): string | null {
   if (range === "ALL") return null;
   return dayjs(currentWeekId).subtract(RANGE_WEEKS[range] - 1, "week").format("YYYY-MM-DD");
+}
+
+/** The moment the range starts, or null for All Time. Weeks reset Monday at 4:00 AM in the user's home timezone. */
+export function getRangeStart(range: ProgressRange, timezone: string, now = new Date()): Date | null {
+  const startWeekId = getRangeStartWeekId(range, getWeekId(now, timezone));
+  return startWeekId ? dayjs.tz(`${startWeekId} 04:00`, timezone).toDate() : null;
 }
 
 /** Weeks that count toward adherence: official, not deload, with a target, and already finished. */
@@ -232,4 +241,25 @@ export function getTrainingBreakdown(counts: Record<WorkoutType, number>): {
     .map(([type, count]) => ({ type, label: WORKOUT_TYPE_LABELS[type], count, percent: Math.round((count / total) * 100) }))
     .sort((a, b) => b.count - a.count);
   return { total, rows };
+}
+
+export type MuscleWorkoutCount = { muscle: MuscleGroup; workoutCount: number };
+
+/**
+ * How many workouts trained each muscle as a main muscle, most first. A workout counts once per
+ * muscle, however many sets or exercises trained it. Untrained muscles are left out.
+ */
+export function getMuscleWorkoutCounts(
+  workouts: { exerciseId: string | null; setCount: number }[][],
+  customExercises: CustomExercise[],
+): MuscleWorkoutCount[] {
+  const counts = new Map<MuscleGroup, number>();
+  for (const exercises of workouts) {
+    getWorkoutMuscles(exercises, customExercises)?.main.forEach(({ muscle }) =>
+      counts.set(muscle, (counts.get(muscle) ?? 0) + 1));
+  }
+  // Starting from MUSCLE_GROUPS keeps ties in the same order every time.
+  return MUSCLE_GROUPS.filter((muscle) => counts.has(muscle))
+    .map((muscle) => ({ muscle, workoutCount: counts.get(muscle)! }))
+    .sort((a, b) => b.workoutCount - a.workoutCount);
 }

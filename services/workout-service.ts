@@ -134,6 +134,18 @@ export async function getWorkoutsByDate(uid: string, date: string): Promise<Work
     .sort((a, b) => a.completedAt.seconds - b.completedAt.seconds);
 }
 
+/** Every workout the user completed since `since` (or ever, when null). */
+export async function getWorkoutsSince(uid: string, since: Date | null): Promise<Workout[]> {
+  const snapshot = await getDocs(query(
+    collection(db, "workouts"),
+    where("uid", "==", uid),
+    ...(since ? [where("completedAt", ">=", Timestamp.fromDate(since))] : []),
+    // Matches the order of the existing uid + completedAt index, so no new index is needed.
+    orderBy("completedAt", "desc"),
+  ));
+  return snapshot.docs.map((workout) => workout.data() as Workout);
+}
+
 export async function getUserWorkoutMonths(uid: string, signal?: AbortSignal): Promise<string[]> {
   const months: string[] = [];
   let before: Date | undefined;

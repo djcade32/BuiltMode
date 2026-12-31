@@ -1,4 +1,5 @@
 import WorkoutHistoryDetails from "@/app/(protected)/(workoutHistoryDetails)/[sessionId]";
+import { getCustomExercises } from "@/services/custom-exercise-service";
 import { getRecordHistory } from "@/services/exercise-stats-service";
 import { fetchActiveDateKeys, fetchUserWeekAggregate } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
@@ -21,6 +22,7 @@ jest.mock("react-native-linear-gradient", () => require("react-native").View);
 jest.mock("@/stores/workout-store", () => ({ useWorkoutStore: () => ({}) }));
 jest.mock("@/hooks/workouts/useWorkoutCalories", () => ({ useWorkoutCalories: () => null }));
 jest.mock("@/services/social-service", () => ({ respectFeedPost: jest.fn(), getFeedItemRespectInfo: jest.fn().mockResolvedValue(null) }));
+jest.mock("@/services/custom-exercise-service", () => ({ getCustomExercises: jest.fn() }));
 jest.mock("@/services/exercise-stats-service", () => ({ getRecordHistory: jest.fn() }));
 jest.mock("@/services/user-service", () => ({ fetchActiveDateKeys: jest.fn(), fetchUserWeekAggregate: jest.fn() }));
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   jest.mocked(fetchUserWeekAggregate).mockResolvedValue({ weekId: "2026-12-14", isOfficialWeek: true, weeklyTargetDays: 4, activeDaysThisWeek: 4, streakWeeks: 6 } as any);
   jest.mocked(fetchActiveDateKeys).mockResolvedValue(["2026-12-14", "2026-12-16", "2026-12-17", "2026-12-18"]);
   jest.mocked(getRecordHistory).mockResolvedValue([{ sessionId: "w0", recordType: "maxWeight" }, { sessionId: "w1", recordType: "maxWeight" }] as any);
+  jest.mocked(getCustomExercises).mockResolvedValue([]);
   jest.mocked(Image.prefetch).mockResolvedValue(true);
   jest.mocked(Image.getCachePathAsync).mockResolvedValue("/cache/w1.jpg");
 });
@@ -65,9 +68,21 @@ test("shares the workout with the week, PRs and photo from that day", async () =
   expect(link).toBe("https://links.getbuiltmode.com/workout/w1");
 });
 
+test("counts the muscles picked for a custom exercise", async () => {
+  const id = "a".repeat(64);
+  jest.mocked(getCustomExercises).mockResolvedValue([
+    { id, name: "Landmine Row", type: "strength", metricType: "weight_reps", mainMuscles: ["back"] },
+  ]);
+  renderWorkout({ exercises: [makeExercise({ name: "Landmine Row", exerciseId: `custom:${id}` })] });
+  const { data } = await openShare();
+  expect(getCustomExercises).toHaveBeenCalledWith("alice");
+  expect(data.muscles.main.map(({ muscle }: { muscle: string }) => muscle)).toEqual(["back"]);
+});
+
 test("still opens without the parts that can't load", async () => {
   jest.mocked(fetchUserWeekAggregate).mockRejectedValue(new Error("offline"));
   jest.mocked(getRecordHistory).mockRejectedValue(new Error("offline"));
+  jest.mocked(getCustomExercises).mockRejectedValue(new Error("offline"));
   jest.mocked(Image.prefetch).mockResolvedValue(false);
   renderWorkout();
   const { data, photoUri } = await openShare();

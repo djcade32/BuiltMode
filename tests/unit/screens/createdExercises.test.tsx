@@ -1,7 +1,7 @@
 import CreatedExercises from '@/app/(protected)/(tabs)/(profile)/createdExercises';
 import { useCustomExercises } from '@/hooks/workouts/useCustomExercises';
 import { CustomExercise } from '@/packages/shared/src/schemas/custom-exercise';
-import { deleteCustomExercise, getCustomExercises } from '@/services/custom-exercise-service';
+import { deleteCustomExercise, getCustomExercises, saveCustomExercise } from '@/services/custom-exercise-service';
 import { useUserStore } from '@/stores/user-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -38,13 +38,35 @@ test('lists definitions by category and does not delete until confirmed', async 
   show();
   await screen.findByText('Custom Carry');
   expect(screen.getByText('CONDITIONING')).toBeTruthy();
-  expect(screen.getByText('Distance')).toBeTruthy();
+  expect(screen.getByText(/^Distance · /)).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Delete Custom Carry, Distance'));
   expect(Alert.alert).toHaveBeenCalledWith('Delete this saved exercise?', expect.stringContaining('Existing workouts and templates won’t change.'), expect.any(Array));
   expect(deleteCustomExercise).not.toHaveBeenCalled();
   const cancel = jest.mocked(Alert.alert).mock.calls[0][2]!.find(button => button.text === 'Cancel')!;
   act(() => cancel.onPress?.());
   expect(deleteCustomExercise).not.toHaveBeenCalled();
+});
+test('adds muscles to a saved exercise', async () => {
+  jest.mocked(saveCustomExercise).mockImplementation(async input => {
+    library = [{ ...saved, ...input }];
+    return library[0];
+  });
+  show();
+  fireEvent.press(await screen.findByText('Custom Carry'));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Forearms' }));
+  fireEvent.press(screen.getByText('SAVE'));
+  await screen.findByText('Distance · Forearms');
+  const { id, ...definition } = saved;
+  expect(saveCustomExercise).toHaveBeenCalledWith({ ...definition, mainMuscles: ['forearms'] });
+});
+test('keeps the muscle sheet open when saving fails', async () => {
+  jest.mocked(saveCustomExercise).mockRejectedValue(new Error('Offline'));
+  show();
+  fireEvent.press(await screen.findByText('Custom Carry'));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Forearms' }));
+  fireEvent.press(screen.getByText('SAVE'));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Unable to save muscles', expect.any(String)));
+  expect(screen.getByRole('checkbox', { name: 'Forearms', checked: true })).toBeTruthy();
 });
 test('successful deletion updates the list and the picker cache together', async () => {
   show();

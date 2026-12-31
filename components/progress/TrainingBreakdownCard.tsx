@@ -1,3 +1,4 @@
+import BreakdownRow from "@/components/progress/BreakdownRow";
 import { ThemedText } from "@/components/themed-text";
 import { Colors, Typography } from "@/constants/theme";
 import { useTrainingBreakdown } from "@/hooks/progress/useTrainingBreakdown";
@@ -28,22 +29,13 @@ export default function TrainingBreakdownCard({ range }: { range: ProgressRange 
         <ThemedText style={styles.muted}>No workouts in this range yet.</ThemedText>
       ) : (
         breakdown.rows.map((row) => (
-          <View
+          <BreakdownRow
             key={row.type}
-            style={styles.row}
-            accessible
+            label={row.label}
+            detail={`${row.percent}% · ${row.count} ${row.count === 1 ? "workout" : "workouts"}`}
+            fill={row.count / maxCount}
             accessibilityLabel={`${row.label}: ${row.count} ${row.count === 1 ? "workout" : "workouts"}, ${row.percent}%`}
-          >
-            <View style={styles.rowText}>
-              <ThemedText style={styles.label}>{row.label}</ThemedText>
-              <ThemedText style={styles.count}>
-                {`${row.percent}% · ${row.count} ${row.count === 1 ? "workout" : "workouts"}`}
-              </ThemedText>
-            </View>
-            <View style={styles.track}>
-              <View style={[styles.bar, { width: `${(row.count / maxCount) * 100}%` }]} />
-            </View>
-          </View>
+          />
         ))
       )}
     </View>
@@ -69,33 +61,6 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 12,
     color: Colors.text.secondary,
-  },
-  row: {
-    gap: 6,
-  },
-  rowText: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  label: {
-    fontSize: 13,
-    fontFamily: Typography.family.primary.medium,
-  },
-  count: {
-    fontSize: 12,
-    color: Colors.text.secondary,
-    fontFamily: Typography.family.secondary.regular,
-  },
-  track: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.inputBorder,
-    overflow: "hidden",
-  },
-  bar: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accent.primary,
   },
   muted: {
     color: Colors.text.secondary,

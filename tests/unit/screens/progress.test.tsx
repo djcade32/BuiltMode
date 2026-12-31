@@ -25,6 +25,10 @@ jest.mock("@/components/progress/TrainingBreakdownCard", () => function MockTrai
   const { Text } = require("react-native");
   return <Text>Training breakdown card</Text>;
 });
+jest.mock("@/components/progress/MusclesTrainedCard", () => function MockMusclesTrained({ range }: { range: string }) {
+  const { Text } = require("react-native");
+  return <Text>{`Muscles trained card ${range}`}</Text>;
+});
 
 const mockRefetch = jest.fn();
 const loaded = {
@@ -103,6 +107,7 @@ test("shows the performance sections even when consistency data fails", () => {
   expect(screen.getByText("Recent PRs section")).toBeTruthy();
   expect(screen.getByText("Exercise progress section")).toBeTruthy();
   expect(screen.getByText("Training breakdown card")).toBeTruthy();
+  expect(screen.getByText("Muscles trained card 12W")).toBeTruthy();
 });
 
 test("refetches every section each time the tab is opened, but not while it is in the background", () => {

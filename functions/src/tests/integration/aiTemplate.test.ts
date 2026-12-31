@@ -46,6 +46,8 @@ describe("searchExercises", () => {
       type: "strength",
       metricTypes: ["weight_reps"],
       defaultMetricType: "weight_reps",
+      mainMuscles: ["chest"],
+      supportingMuscles: ["triceps", "shoulders"],
     });
     expect(results.length).toBeLessThanOrEqual(20);
   });
@@ -58,7 +60,9 @@ describe("searchExercises", () => {
   });
 
   it("finds only the user's own custom exercises", async () => {
-    const saved = await handleSaveCustomExercise(UID, { name: "Zercher Wobble", type: "strength", metricType: "duration" });
+    const saved = await handleSaveCustomExercise(UID, {
+      name: "Zercher Wobble", type: "strength", metricType: "duration", mainMuscles: ["quads"],
+    });
 
     expect(await searchExercises(UID, { query: "zercher wobble" })).toContainEqual({
       exerciseId: `custom:${saved.id}`,
@@ -66,6 +70,7 @@ describe("searchExercises", () => {
       type: "strength",
       metricTypes: ["duration"],
       defaultMetricType: "duration",
+      mainMuscles: ["quads"],
     });
     const otherResults = await searchExercises(OTHER_UID, { query: "zercher wobble" });
     expect(otherResults.some(({ name }) => name === "Zercher Wobble")).toBe(false);

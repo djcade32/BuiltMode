@@ -1,3 +1,5 @@
+import { MUSCLE_GROUPS } from '@/constants/exercises';
+import { saveCustomExerciseRequestSchema } from '@/packages/shared/src/schemas/custom-exercise';
 import { deleteCustomExercise, getCustomExercises, saveCustomExercise } from '@/services/custom-exercise-service';
 import { collection, getDocs } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -21,6 +23,21 @@ test('sends only validated definition data, without an owner supplied by the cli
   expect(await saveCustomExercise({ ...definition, name: ' Custom   Carry ' })).toEqual({ ...definition, id: 'saved' });
   expect(save).toHaveBeenCalledWith(definition);
   expect(httpsCallable).toHaveBeenCalledWith({}, 'saveCustomExercise');
+});
+test('sends picked muscles, and rejects unknown, repeated or too many', async () => {
+  const save = jest.fn().mockResolvedValue({ data: { ...definition, mainMuscles: ['core'], id: 'saved' } });
+  jest.mocked(httpsCallable).mockReturnValue(save as any);
+  expect((await saveCustomExercise({ ...definition, mainMuscles: ['core'] })).mainMuscles).toEqual(['core']);
+  expect(save).toHaveBeenCalledWith({ ...definition, mainMuscles: ['core'] });
+  for (const mainMuscles of [['neck'], ['core', 'core'], ['core', 'back', 'chest', 'quads']]) {
+    await expect(saveCustomExercise({ ...definition, mainMuscles } as any)).rejects.toThrow();
+  }
+  expect(save).toHaveBeenCalledTimes(1);
+});
+test('accepts every muscle in the catalog', () => {
+  for (const muscle of MUSCLE_GROUPS) {
+    expect(saveCustomExerciseRequestSchema.safeParse({ ...definition, mainMuscles: [muscle] }).success).toBe(true);
+  }
 });
 test('rejects missing names and unexpected fields before calling the server', async () => {
   await expect(saveCustomExercise({ ...definition, name: ' ' })).rejects.toThrow();

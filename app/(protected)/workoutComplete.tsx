@@ -10,6 +10,7 @@ import { ThemedView } from "@/components/themed-view";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
+import { useCustomExercises } from "@/hooks/workouts/useCustomExercises";
 import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
 import ModalScreenTourProvider from "@/components/tours/ModalScreenTourProvider";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
@@ -78,6 +79,7 @@ const WorkoutComplete = () => {
     !!activeWorkoutDraft && activeWorkoutDraft.sessionId === completeWorkoutResponse?.sessionId;
   const workoutLink = buildSharedWorkoutUrl(completeWorkoutResponse?.sessionId);
 
+  const { exercises: customExercises } = useCustomExercises(user?.uid ?? "", true);
   const shareCardData = useMemo(() => {
     if (!activeWorkoutDraft || !completeWorkoutResponse || !user) return null;
     return buildWorkoutShareCard({
@@ -97,8 +99,9 @@ const WorkoutComplete = () => {
             weekId: completeWorkoutResponse.weekId,
           },
       username: user.username,
+      customExercises,
     });
-  }, [activeWorkoutDraft, completeWorkoutResponse, duration, user]);
+  }, [activeWorkoutDraft, completeWorkoutResponse, customExercises, duration, user]);
 
   const handleOpenShareSheet = () => {
     if (!canShareWorkout || !workoutLink || !shareCardData || isPublishingWorkout) return;

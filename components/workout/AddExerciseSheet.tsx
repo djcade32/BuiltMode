@@ -1,8 +1,8 @@
 import { useCustomExercises } from "@/hooks/workouts/useCustomExercises";
-import { saveCustomExerciseRequestSchema, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
+import { MAX_MAIN_MUSCLES, saveCustomExerciseRequestSchema, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
 import { useUserStore } from "@/stores/user-store";
 import { ThemedText } from "@/components/themed-text";
-import { EXERCISES_GROUPED } from "@/constants/exercises";
+import { EXERCISES_GROUPED, type MuscleGroup } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { Exercise, ExerciseMetricType, ExerciseType, getDefaultUnits, toCustomExerciseId } from "@builtmode/shared";
@@ -15,6 +15,8 @@ import { ThemedView } from "../themed-view";
 import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import Input from "../ui/Input";
+import MuscleFilterChips from "./MuscleFilterChips";
+import MusclePicker from "./MusclePicker";
 import ThemedButton from "../ui/ThemedButton";
 
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
@@ -35,6 +37,22 @@ type ExerciseOption = {
   /** Missing only for a custom exercise added without saving it. */
   exerciseId?: string;
   isSaved?: boolean;
+  /** Missing for most cardio, and for custom exercises without any picked. */
+  mainMuscles?: MuscleGroup[];
+  supportingMuscles?: MuscleGroup[];
+};
+
+const formatMuscles = (muscles: MuscleGroup[]) => muscles.map(firstLetterToUpperCase).join(", ");
+
+/** The small line under an exercise's name, such as "Chest · also Triceps, Shoulders". */
+const getOptionDetail = ({ isSaved, metricType, mainMuscles, supportingMuscles }: ExerciseOption) => {
+  if (isSaved) {
+    const metric = METRIC_LABELS[metricType] ?? firstLetterToUpperCase(metricType);
+    return ["Saved", metric, ...(mainMuscles?.length ? [formatMuscles(mainMuscles)] : [])].join(" • ");
+  }
+  if (!mainMuscles?.length) return null;
+  const alsoWorks = supportingMuscles?.length ? ` · also ${formatMuscles(supportingMuscles)}` : "";
+  return formatMuscles(mainMuscles) + alsoWorks;
 };
 
 // The same name can legitimately use a different category or metric.
@@ -86,12 +104,14 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
   const savingRef = useRef(false);
   const sessionRef = useRef(0);
   const [query, setQuery] = useState("");
+  const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | null>(null);
   // Kept in tap order so exercises are added in the order the user picked them.
   const [selectedOptions, setSelectedOptions] = useState<ExerciseOption[]>([]);
   const [newExerciseInput, setNewExerciseInput] = useState("");
   const [showAddExerciseView, setShowAddExerciseView] = useState(false);
   const [newExerciseWorkoutType, setNewExerciseWorkoutType] = useState(SECTION_TITLES[0]);
   const [newExerciseMetric, setNewExerciseMetric] = useState(METRICS[0]);
+  const [newExerciseMuscles, setNewExerciseMuscles] = useState<MuscleGroup[]>([]);
   const isClosingRef = useRef(false);
 
   useEffect(() => () => { sessionRef.current += 1; }, []);
@@ -101,19 +121,25 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
     const normalized = query.trim().toLowerCase();
     return SECTION_TITLES.map((title) => {
       const builtIn: ExerciseOption[] = (EXERCISES_GROUPED[title] ?? [])
-        .map(({ id, name, type, defaultMetricType }) => ({ name, type, metricType: defaultMetricType, exerciseId: id }))
+        .map(({ id, name, type, defaultMetricType, mainMuscles, supportingMuscles }) => ({
+          name, type, metricType: defaultMetricType, exerciseId: id, mainMuscles, supportingMuscles,
+        }))
         .sort((a, b) => a.name.localeCompare(b.name));
       const builtInKeys = new Set(builtIn.map(getOptionKey));
       const custom: ExerciseOption[] = savedExercises
         .filter((exercise) => exercise.type === title && !builtInKeys.has(getOptionKey(exercise)))
-        .map(({ id, name, type, metricType }) => ({ name, type, metricType, exerciseId: toCustomExerciseId(id), isSaved: true }))
+        .map(({ id, name, type, metricType, mainMuscles }) => ({
+          name, type, metricType, exerciseId: toCustomExerciseId(id), isSaved: true, mainMuscles,
+        }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
         title: title.toUpperCase(),
-        data: [...builtIn, ...custom].filter((exercise) => exercise.name.toLowerCase().includes(normalized)),
+        data: [...builtIn, ...custom].filter((exercise) =>
+          exercise.name.toLowerCase().includes(normalized)
+          && (!muscleFilter || exercise.mainMuscles?.includes(muscleFilter))),
       };
     }).filter((section) => section.data.length > 0);
-  }, [query, savedExercises]);
+  }, [query, muscleFilter, savedExercises]);
 
   // The sheet keeps showing this content while it slides away, so ignore typing and any
   // save that finishes from here on. Unmounting then clears the form.
@@ -212,6 +238,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
       name: newExerciseInput,
       type: newExerciseWorkoutType,
       metricType: getExerciseMetric(newExerciseMetric),
+      ...(newExerciseMuscles.length > 0 && { mainMuscles: newExerciseMuscles }),
     });
     if (!parsed.success) {
       Alert.alert("Invalid exercise", "Enter an exercise name between 1 and 100 characters.");
@@ -231,6 +258,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
                 setShowAddExerciseView(false);
                 setNewExerciseWorkoutType(SECTION_TITLES[0]);
                 setNewExerciseMetric(METRICS[0]);
+                setNewExerciseMuscles([]);
                 setNewExerciseInput("");
               }}
               style={{ position: "absolute", zIndex: 100 }}
@@ -290,6 +318,11 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
               ))}
             </View>
             <View style={{ marginTop: 16 }}>
+              <ThemedText style={[styles.exerciseSectionSubtitle, { marginBottom: 4 }]}>MAIN MUSCLES</ThemedText>
+              <ThemedText style={styles.muscleHint}>{`Optional. Pick up to ${MAX_MAIN_MUSCLES}.`}</ThemedText>
+              <MusclePicker selected={newExerciseMuscles} onChange={setNewExerciseMuscles} disabled={isSaving} />
+            </View>
+            <View style={{ marginTop: 24 }}>
               <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE METRICS</ThemedText>
               {METRICS.map((metric) => (
                 <Pressable
@@ -353,6 +386,8 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
             }}
           />
 
+          <MuscleFilterChips selected={muscleFilter} onSelect={setMuscleFilter} />
+
           {isLoading ? <ThemedText style={{ color: Colors.icon }}>Loading saved exercises…</ThemedText> : null}
           {error ? (
             <TouchableOpacity accessibilityRole="button" onPress={() => { void refetch(); }}>
@@ -360,6 +395,8 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
             </TouchableOpacity>
           ) : null}
           <BottomSheetSectionList
+            // A new list for each muscle, so it starts at the top.
+            key={muscleFilter ?? "all"}
             showsVerticalScrollIndicator={false}
             sections={filteredExerciseGroups}
             keyExtractor={getOptionKey}
@@ -370,6 +407,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
             )}
             renderItem={({ item }) => {
               const isSelected = selectedKeys.has(getOptionKey(item));
+              const detail = getOptionDetail(item);
               return (
                 <TouchableOpacity
                   style={[styles.row, isSelected && styles.selectedRow]}
@@ -379,11 +417,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
                 >
                   <View style={{ flex: 1 }}>
                     <ThemedText>{item.name}</ThemedText>
-                    {item.isSaved ? (
-                      <ThemedText style={{ color: Colors.icon, fontSize: 12 }}>
-                        {`Saved • ${METRIC_LABELS[item.metricType] ?? firstLetterToUpperCase(item.metricType)}`}
-                      </ThemedText>
-                    ) : null}
+                    {detail ? <ThemedText style={styles.optionDetail}>{detail}</ThemedText> : null}
                   </View>
                   <MaterialIcons
                     name={isSelected ? "check-circle" : "radio-button-unchecked"}
@@ -409,17 +443,28 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
                   justifyContent: "center",
                   alignItems: "center",
                   gap: 10,
+                  paddingTop: 16,
                 }}
               >
-                <ThemedText style={{ color: Colors.icon }}>Exercise not listed</ThemedText>
-                <ThemedButton
-                  title="CREATE EXERCISE"
-                  onPress={() => {
-                    setNewExerciseInput(query);
-                    setShowAddExerciseView(true);
-                    setQuery("");
-                  }}
-                />
+                {muscleFilter ? (
+                  // The exercise may be listed under another muscle, so don't offer to create it yet.
+                  <>
+                    <ThemedText style={{ color: Colors.icon }}>{`No ${muscleFilter} exercises match`}</ThemedText>
+                    <ThemedButton title="SHOW ALL MUSCLES" onPress={() => setMuscleFilter(null)} />
+                  </>
+                ) : (
+                  <>
+                    <ThemedText style={{ color: Colors.icon }}>Exercise not listed</ThemedText>
+                    <ThemedButton
+                      title="CREATE EXERCISE"
+                      onPress={() => {
+                        setNewExerciseInput(query);
+                        setShowAddExerciseView(true);
+                        setQuery("");
+                      }}
+                    />
+                  </>
+                )}
               </View>
             )}
           />
@@ -478,6 +523,11 @@ const styles = StyleSheet.create({
   selectedRow: {
     borderColor: Colors.accent.primary,
   },
+  optionDetail: {
+    color: Colors.icon,
+    fontSize: 12,
+    lineHeight: 16,
+  },
   selectionFooter: {
     gap: 12,
     paddingTop: 12,
@@ -505,6 +555,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
+  muscleHint: {
+    color: Colors.icon,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
   newExerciseHeader: {
     position: "relative",
     marginBottom: 16,
