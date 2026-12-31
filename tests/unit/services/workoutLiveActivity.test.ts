@@ -55,6 +55,7 @@ test("sends no timer when none is active", async () => {
   await workoutLiveActivityService.sync(state());
   expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
     timerId: null, timerKind: null, timerEndsAtMs: null, timerPausedSeconds: 0, timerTotalSeconds: null,
+    setTimerEndsAtMs: null, setTimerPausedSeconds: null,
   }), expect.any(String));
 });
 
@@ -96,6 +97,32 @@ test("starting, pausing, and finishing a timer each update the Live Activity onc
   setStoreState({ workoutTimer: null });
   await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(3));
   expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ timerKind: null }));
+});
+
+test("a set timer updates the Live Activity when it starts, pauses, and finishes", async () => {
+  await workoutLiveActivityService.sync(state());
+  const setTimer = { exerciseId: "e1", setId: "s1", status: "running", startedAtMs: 1000, expiresAtMs: 90000,
+    durationSeconds: 89, pausedRemainingSeconds: null };
+  setStoreState({ durationSetTimer: setTimer });
+  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(1));
+  expect(instance.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ setTimerEndsAtMs: 90000, setTimerPausedSeconds: null }));
+  setStoreState({ durationSetTimer: { ...setTimer, status: "paused", expiresAtMs: null, pausedRemainingSeconds: 42 } });
+  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(2));
+  expect(instance.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ setTimerEndsAtMs: null, setTimerPausedSeconds: 42 }));
+  setStoreState({ durationSetTimer: null });
+  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(3));
+  expect(instance.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ setTimerEndsAtMs: null, setTimerPausedSeconds: null }));
+});
+
+test("ignores a timer that belongs to another set", async () => {
+  mockWorkoutState.durationSetTimer = { exerciseId: "e1", setId: "an-older-set", status: "running", startedAtMs: 1000,
+    expiresAtMs: 90000, durationSeconds: 89, pausedRemainingSeconds: null };
+  await workoutLiveActivityService.sync(state());
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(
+    expect.objectContaining({ setTimerEndsAtMs: null }), expect.any(String));
 });
 
 test("unrelated store changes do not resync", async () => {

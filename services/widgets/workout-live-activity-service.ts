@@ -88,6 +88,17 @@ const parseCompleteCurrentSetTarget = (target: string): CompleteCurrentSetPayloa
   }
 };
 
+/** The timer started on the current timed set. A timer on any other set is ignored. */
+const getSetTimerProps = (exerciseId?: string, setId?: string) => {
+  const timer = useWorkoutStore.getState().durationSetTimer;
+  const isCurrentSet = !!timer && timer.exerciseId === exerciseId && timer.setId === setId;
+  return {
+    setTimerEndsAtMs: isCurrentSet && timer.status === "running" ? timer.expiresAtMs : null,
+    setTimerPausedSeconds:
+      isCurrentSet && timer.status === "paused" ? (timer.pausedRemainingSeconds ?? timer.durationSeconds) : null,
+  };
+};
+
 const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<WorkoutLiveActivityProps> => {
   const logoUri = await getLogoUri();
   const workoutState = useWorkoutStore.getState();
@@ -112,6 +123,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
       currentSetId: null,
       canCompleteCurrentSet: false,
       isCompletionOnly: false,
+      ...getSetTimerProps(),
       logoUri,
     };
   }
@@ -140,6 +152,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     canCompleteCurrentSet: Boolean(currentExercise && currentSet),
     isCompletionOnly: currentExercise?.metricType === "completion",
     ...timerProps,
+    ...getSetTimerProps(currentExercise?.id, currentSet?.id),
     logoUri,
   };
 };
@@ -353,7 +366,9 @@ function ensureTimerSubscription(): void {
   }
 
   unsubscribeFromTimer = useWorkoutStore.subscribe((current, previous) => {
-    if (current.workoutTimer === previous.workoutTimer || !lastSyncedState) return;
+    const hasTimerChanged =
+      current.workoutTimer !== previous.workoutTimer || current.durationSetTimer !== previous.durationSetTimer;
+    if (!hasTimerChanged || !lastSyncedState) return;
     void sync(lastSyncedState).catch((error) => {
       console.error("Failed to sync Workout Live Activity timer:", error);
     });
