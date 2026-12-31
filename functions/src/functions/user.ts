@@ -4,6 +4,7 @@ import {
   updateBirthdayRequestSchema,
   updateCrewRecapRequestSchema,
   updateWeeklyPlanReminderRequestSchema,
+  updateWeeklyTargetReminderRequestSchema,
 } from "@builtmode/shared/schemas/user";
 import { firestoreTimestamp, firestoreTimestampV2 } from "@builtmode/shared/types/firestore";
 import { Metrics, PublicProfile, User, UserStats } from "@builtmode/shared/types/user";
@@ -242,6 +243,25 @@ export async function handleUpdateWeeklyPlanReminder(
     const userRef = db.doc(`users/${uid}`);
     if (!(await tx.get(userRef)).exists) throw new HttpsError("not-found", "User profile not found.");
     tx.update(userRef, { weeklyPlanReminderEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { enabled };
+}
+
+/** Turns the Saturday weekly target reminder on or off for every device on the account. */
+export async function handleUpdateWeeklyTargetReminder(
+  uid: string | undefined,
+  input: unknown,
+): Promise<{ enabled: boolean }> {
+  if (!uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  const parsed = updateWeeklyTargetReminderRequestSchema.safeParse(input);
+  if (!parsed.success) throw new HttpsError("invalid-argument", "Invalid weekly target reminder payload.");
+  const { enabled } = parsed.data;
+
+  await db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const userRef = db.doc(`users/${uid}`);
+    if (!(await tx.get(userRef)).exists) throw new HttpsError("not-found", "User profile not found.");
+    tx.update(userRef, { weeklyTargetReminderEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
   });
   return { enabled };
 }
