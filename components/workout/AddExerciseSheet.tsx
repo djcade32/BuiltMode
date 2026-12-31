@@ -19,7 +19,8 @@ import MuscleFilterChips from "./MuscleFilterChips";
 import MusclePicker from "./MusclePicker";
 import ThemedButton from "../ui/ThemedButton";
 
-const SECTION_TITLES = ["strength", "conditioning", "cardio"];
+const SECTION_TITLES = ["strength", "conditioning", "cardio", "recovery"];
+const RECOVERY_FIRST_TITLES = ["recovery", "strength", "conditioning", "cardio"];
 const COMPLETION_OPTION = "Completion Only";
 const METRICS = ["Weight + Reps", "Weight + Distance", "Reps Only", "Duration", "Distance", COMPLETION_OPTION];
 
@@ -63,10 +64,12 @@ type Props = {
   /** Called once the sheet has finished closing, after an add or a cancel. */
   onClose: () => void;
   onAdd: (exercises: Exercise[]) => void;
+  /** Lists recovery exercises above the rest, for recovery workouts. */
+  recoveryFirst?: boolean;
 };
 
 /** Mount only while open, so each opening starts with an empty search and selection. */
-const AddExerciseSheet = ({ onClose, onAdd }: Props) => {
+const AddExerciseSheet = ({ onClose, onAdd, recoveryFirst = false }: Props) => {
   const sheetRef = useRef<AppBottomSheetRef>(null);
   const uid = useUserStore((state) => state.user?.uid) ?? "";
   // Stays open while a new exercise saves, so a swipe can't close it just before the
@@ -81,6 +84,7 @@ const AddExerciseSheet = ({ onClose, onAdd }: Props) => {
         key={uid}
         uid={uid}
         onAdd={onAdd}
+        recoveryFirst={recoveryFirst}
         onSavingChange={setIsSaving}
         onDone={() => sheetRef.current?.dismiss()}
       />
@@ -88,7 +92,7 @@ const AddExerciseSheet = ({ onClose, onAdd }: Props) => {
   );
 };
 
-type ContentProps = Pick<Props, "onAdd"> & {
+type ContentProps = Pick<Props, "onAdd" | "recoveryFirst"> & {
   uid: string;
   onSavingChange: (isSaving: boolean) => void;
   onDone: () => void;
@@ -98,7 +102,7 @@ type ContentProps = Pick<Props, "onAdd"> & {
  * The search text, selection and new-exercise form live here, inside the sheet, so the
  * inputs get each keystroke in the same render. See "Controlled inputs" in AppBottomSheet.
  */
-const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: ContentProps) => {
+const AddExerciseSheetContent = ({ onAdd, recoveryFirst, uid, onSavingChange, onDone }: ContentProps) => {
   const { exercises: savedExercises, isLoading, error, refetch, save } = useCustomExercises(uid, true);
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
@@ -119,7 +123,8 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
 
   const filteredExerciseGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return SECTION_TITLES.map((title) => {
+    const titles = recoveryFirst ? RECOVERY_FIRST_TITLES : SECTION_TITLES;
+    return titles.map((title) => {
       const builtIn: ExerciseOption[] = (EXERCISES_GROUPED[title] ?? [])
         .map(({ id, name, type, defaultMetricType, mainMuscles, supportingMuscles }) => ({
           name, type, metricType: defaultMetricType, exerciseId: id, mainMuscles, supportingMuscles,
@@ -139,7 +144,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
           && (!muscleFilter || exercise.mainMuscles?.includes(muscleFilter))),
       };
     }).filter((section) => section.data.length > 0);
-  }, [query, muscleFilter, savedExercises]);
+  }, [query, muscleFilter, savedExercises, recoveryFirst]);
 
   // The sheet keeps showing this content while it slides away, so ignore typing and any
   // save that finishes from here on. Unmounting then clears the form.

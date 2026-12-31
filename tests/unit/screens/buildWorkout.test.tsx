@@ -1,3 +1,4 @@
+import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { makeExercise, makeInitialWorkout } from "../../test-utils/workout-fixtures";
@@ -131,6 +132,34 @@ describe("BuildWorkout", () => {
     useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises });
     return exercises;
   };
+  it("changes the workout type from the sheet and starts the workout with it", () => {
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByRole("button", { name: "Workout type, Strength" }));
+    expect(view.getByRole("radio", { name: /^Strength/, checked: true })).toBeTruthy();
+    fireEvent.press(view.getByRole("radio", { name: /^Recovery/ }));
+    expect(view.getByRole("button", { name: "Workout type, Recovery" })).toBeTruthy();
+    expect(view.getByText("Recovery Workout")).toBeTruthy();
+    fireEvent.press(view.getByText("START WORKOUT EMPTY"));
+    expect(useWorkoutStore.getState().activeWorkoutDraft).toMatchObject({ workoutType: "recovery" });
+  });
+
+  it.each([["recovery", true], ["strength", false]] as const)(
+    "opens the exercise list for a %s workout with recoveryFirst %s",
+    (workoutType, recoveryFirst) => {
+      useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType, exercises: [] });
+      const view = render(<BuildWorkout />);
+      fireEvent.press(view.getByText("ADD EXERCISE"));
+      expect(view.UNSAFE_getByType(AddExerciseSheet).props.recoveryFirst).toBe(recoveryFirst);
+    },
+  );
+
+  it("shows a template's real type when the sheet doesn't offer it", () => {
+    useWorkoutStore.getState().setInitialWorkout({ name: "Handstands", workoutType: "skill", exercises: [] });
+    const view = render(<BuildWorkout />);
+    fireEvent.press(view.getByRole("button", { name: "Workout type, Skill" }));
+    expect(view.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
   it("configures rest through the menu and clears the display", () => {
     setupExercises();
     const view = render(<BuildWorkout />);

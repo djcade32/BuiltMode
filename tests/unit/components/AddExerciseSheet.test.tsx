@@ -311,6 +311,42 @@ test("the search clear button empties the search and keeps the selection", () =>
   expect(screen.getByText("1 selected")).toBeTruthy();
 });
 
+test("adds a built-in recovery exercise as a single completion-only entry", () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Foam Rolling");
+  expect(screen.getByText("RECOVERY")).toBeTruthy();
+  fireEvent.press(screen.getByText("Foam Rolling"));
+  fireEvent.press(screen.getByRole("button", { name: "ADD 1 EXERCISE" }));
+  expect(onAdd).toHaveBeenCalledWith([
+    expect.objectContaining({ exerciseId: "foam-rolling", metricType: "completion", sets: [{ id: expect.any(String) }] }),
+  ]);
+});
+
+test.each([
+  [false, ["STRENGTH", "CONDITIONING", "CARDIO", "RECOVERY"]],
+  [true, ["RECOVERY", "STRENGTH", "CONDITIONING", "CARDIO"]],
+])("orders the sections when recoveryFirst is %s", (recoveryFirst, titles) => {
+  render(
+    <QueryClientProvider client={client}>
+      <AddExerciseSheet onClose={onClose} onAdd={onAdd} recoveryFirst={recoveryFirst} />
+    </QueryClientProvider>,
+  );
+  const { sections } = screen.UNSAFE_getByType(SectionList).props;
+  expect(sections.map((section: { title: string }) => section.title)).toEqual(titles);
+});
+
+test("saves a new exercise as recovery", async () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Massage gun");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByText("Recovery"));
+  fireEvent.press(screen.getByText("Completion Only"));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(saveCustomExercise).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Massage gun", type: "recovery", metricType: "completion" }),
+  ));
+});
+
 test("creates a completion-only activity with a single entry", async () => {
   render(sheet());
   fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "HIIT Class");

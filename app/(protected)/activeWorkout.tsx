@@ -1015,6 +1015,7 @@ const ActiveWorkout = () => {
               setIsAddExerciseSheetOpen(false);
             }}
             onAdd={handleAddExercises}
+            recoveryFirst={activeWorkoutDraft?.workoutType === "recovery"}
           />
         )}
         {isWorkoutNameSheetVisible && (

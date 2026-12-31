@@ -10,7 +10,7 @@ const muscleGroupSchema = z.enum([
 
 const exerciseDefinitionSchema = z.object({
   name: z.string().trim().min(1).max(100).transform((name) => name.replace(/\s+/g, " ")),
-  type: z.enum(["strength", "conditioning", "cardio"]),
+  type: z.enum(["strength", "conditioning", "cardio", "recovery"]),
   metricType: z.enum(["weight_reps", "weight_distance", "reps_only", "duration", "distance", "completion"]),
   /** Missing until the user picks some. When saving, leaving it out keeps the current muscles. */
   mainMuscles: z.array(muscleGroupSchema).max(MAX_MAIN_MUSCLES)

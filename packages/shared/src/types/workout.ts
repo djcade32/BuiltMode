@@ -2,7 +2,7 @@ import { firestoreTimestamp } from "./firestore.js";
 import type { RecordType } from "../utils/exerciseRecords.js";
 import { WeeklyTargetDays } from "./user.js";
 
-export type ExerciseType = "strength" | "conditioning" | "cardio";
+export type ExerciseType = "strength" | "conditioning" | "cardio" | "recovery";
 
 type WorkoutFeedStatus = "pending_publish" | "published";
 

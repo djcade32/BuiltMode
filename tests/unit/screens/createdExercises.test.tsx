@@ -46,6 +46,12 @@ test('lists definitions by category and does not delete until confirmed', async 
   act(() => cancel.onPress?.());
   expect(deleteCustomExercise).not.toHaveBeenCalled();
 });
+test('lists recovery exercises', async () => {
+  library = [{ ...saved, name: 'Massage Gun', type: 'recovery', metricType: 'completion' }];
+  show();
+  await screen.findByText('Massage Gun');
+  expect(screen.getByText('RECOVERY')).toBeTruthy();
+});
 test('adds muscles to a saved exercise', async () => {
   jest.mocked(saveCustomExercise).mockImplementation(async input => {
     library = [{ ...saved, ...input }];

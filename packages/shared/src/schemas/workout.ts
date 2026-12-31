@@ -5,7 +5,7 @@ import { getSupersetValidationIssues } from "../utils/supersets.js";
 import { firestoreTimestampSchema } from "./firestore.js";
 import { homeTimezoneSchema } from "./user.js";
 
-export const exerciseTypeSchema = z.enum(["strength", "conditioning", "cardio"]);
+export const exerciseTypeSchema = z.enum(["strength", "conditioning", "cardio", "recovery"]);
 
 export const WorkoutFeedStatusSchema = z.enum(["pending_publish", "published"]);
 
