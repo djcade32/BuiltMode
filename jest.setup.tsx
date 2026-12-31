@@ -46,6 +46,12 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 // UI / Expo
 // ======================
 
+// Home Screen widgets need a native module that tests don't have.
+jest.mock("@/services/widgets/home-widget-service", () => ({
+  refreshHomeWidgets: jest.fn(),
+  clearHomeWidgets: jest.fn(),
+}));
+
 jest.mock("@expo/vector-icons", () => ({
   MaterialIcons: "MaterialIcons",
   MaterialCommunityIcons: "MaterialCommunityIcons",

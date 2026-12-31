@@ -115,11 +115,18 @@
           "enablePushNotifications": false,
           "widgets": [
             {
-              "name": "WorkoutLiveActivity",
-              "displayName": "BuiltMode Active Workout",
-              "description": "Track your active workout from the Lock Screen and Dynamic Island.",
+              "name": "WeeklyTargetWidget",
+              "displayName": "Weekly Target",
+              "description": "See this week's progress and your streak.",
               "contentMarginsDisabled": true,
-              "supportedFamilies": ["systemSmall"]
+              "supportedFamilies": ["systemSmall", "accessoryRectangular", "accessoryCircular"]
+            },
+            {
+              "name": "WorkoutCalendarWidget",
+              "displayName": "Workout Calendar",
+              "description": "See the days you trained in the last four weeks.",
+              "contentMarginsDisabled": true,
+              "supportedFamilies": ["systemSmall", "systemMedium"]
             }
           ]
         }
