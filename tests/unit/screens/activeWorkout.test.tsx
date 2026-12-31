@@ -7,6 +7,7 @@ jest.mock("@/hooks/workouts/useExerciseStats", () => ({
   useLastWorkouts: (uid: string, exerciseIds: string[]) => mockUseLastWorkouts(uid, exerciseIds),
 }));
 import ActiveWorkout from "@/app/(protected)/activeWorkout";
+import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useUserStore } from "@/stores/user-store";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
@@ -470,6 +471,16 @@ describe("activeWorkout", () => {
     expect(mockEndActivity).not.toHaveBeenCalled();
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
   });
+
+  it.each([["recovery", true], ["strength", false]] as const)(
+    "opens the exercise list for a %s workout with recoveryFirst %s",
+    (workoutType, recoveryFirst) => {
+      useWorkoutStore.setState({ activeWorkoutDraft: { ...makeActiveWorkoutDraft(), workoutType, exercises: [] } });
+      const view = render(<ActiveWorkout />);
+      fireEvent.press(view.getByText("Add Exercise"));
+      expect(view.UNSAFE_getByType(AddExerciseSheet).props.recoveryFirst).toBe(recoveryFirst);
+    },
+  );
 
   it("finishes a completion-only activity in one tap, with no sets, rest or superset options", () => {
     const draft = makeActiveWorkoutDraft();

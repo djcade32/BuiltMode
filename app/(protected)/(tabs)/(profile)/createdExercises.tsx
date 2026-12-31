@@ -53,7 +53,7 @@ function CreatedExercisesContent({ uid }: { uid: string }) {
       { text: "Delete", style: "destructive", onPress: () => { void remove(exercise); } },
     ],
   );
-  const sections = (["strength", "conditioning", "cardio"] as const).map((type) => ({
+  const sections = (["strength", "conditioning", "cardio", "recovery"] as const).map((type) => ({
     title: type.toUpperCase(),
     data: library.exercises.filter((exercise) => exercise.type === type).sort((a, b) => a.name.localeCompare(b.name)),
   })).filter((section) => section.data.length > 0);

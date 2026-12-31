@@ -28,7 +28,7 @@ export type CatalogExercise = {
   metricTypes: ExerciseMetricType[];
   /** The metric an exercise starts with when picked from the exercise list. */
   defaultMetricType: ExerciseMetricType;
-  /** The muscles the exercise is done for. Missing when none stands out, as with most cardio. */
+  /** The muscles the exercise is done for. Missing when none stands out, as with most cardio and recovery. */
   mainMuscles?: MuscleGroup[];
   /** Other muscles that clearly help. */
   supportingMuscles?: MuscleGroup[];
@@ -2609,12 +2609,71 @@ export const EXERCISES: CatalogExercise[] = [
     metricTypes: ["duration"],
     defaultMetricType: "duration",
   },
+
+  // Recovery. Completion only, so a longer sauna or stretch never counts as a PR.
+  {
+    id: "foam-rolling",
+    name: "Foam Rolling",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "full-body-stretch",
+    name: "Full Body Stretch",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "hip-mobility",
+    name: "Hip Mobility",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "shoulder-mobility",
+    name: "Shoulder Mobility",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "yoga",
+    name: "Yoga",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "breathwork",
+    name: "Breathwork",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "sauna",
+    name: "Sauna",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
+  {
+    id: "cold-plunge",
+    name: "Cold Plunge",
+    type: "recovery",
+    metricTypes: ["completion"],
+    defaultMetricType: "completion",
+  },
 ];
 
 export const EXERCISES_GROUPED: Record<string, CatalogExercise[]> = {
   strength: EXERCISES.filter((e) => e.type === "strength"),
   conditioning: EXERCISES.filter((e) => e.type === "conditioning"),
   cardio: EXERCISES.filter((e) => e.type === "cardio"),
+  recovery: EXERCISES.filter((e) => e.type === "recovery"),
 };
 
 const EXERCISES_BY_ID = new Map(EXERCISES.map((exercise) => [exercise.id, exercise]));

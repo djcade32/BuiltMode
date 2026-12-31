@@ -39,6 +39,11 @@ test("saving again updates the muscles, and leaving them out keeps them", async 
 
   expect((await handleSaveCustomExercise(uid, { ...input, mainMuscles: [] })).mainMuscles).toEqual([]);
 });
+test("saves a recovery exercise and rejects unknown types", async () => {
+  const saved = await handleSaveCustomExercise(uid, { name: "Massage Gun", type: "recovery", metricType: "completion" });
+  expect(saved).toMatchObject({ name: "Massage Gun", type: "recovery" });
+  await expect(handleSaveCustomExercise(uid, { ...input, type: "mixed" })).rejects.toMatchObject({ code: "invalid-argument" });
+});
 test("rejects unknown, repeated or too many muscles", async () => {
   for (const mainMuscles of [["neck"], ["core", "core"], ["core", "back", "chest", "quads"]]) {
     await expect(handleSaveCustomExercise(uid, { ...input, mainMuscles })).rejects.toMatchObject({ code: "invalid-argument" });

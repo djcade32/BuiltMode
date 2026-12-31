@@ -2,7 +2,6 @@ import RestTimerSheet from "@/components/workout/RestTimerSheet";
 import { configureRestTimer } from "@/lib/utils/restTimer";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
-import Switch from "@/components/ui/Switch";
 import ThemedButton from "@/components/ui/ThemedButton";
 import AddExerciseSheet from "@/components/workout/AddExerciseSheet";
 import BuildExerciseItem from "@/components/workout/BuildExerciseItem";
@@ -14,6 +13,7 @@ import WorkoutKeyboardToolbar, {
 } from "@/components/workout/WorkoutKeyboardToolbar";
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
+import WorkoutTypeSheet from "@/components/workout/WorkoutTypeSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
@@ -61,8 +61,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { v4 as uuidv4 } from "uuid";
 
-const OPTIONS: WorkoutType[] = ["strength", "conditioning", "cardio", "mixed"];
-
 type PendingScrollAction =
   | {
       type: "exercise_added";
@@ -85,7 +83,7 @@ const BuildWorkout = () => {
   const saveTemplateWithConfirmation = useSaveWorkoutTemplate(saveWorkoutAsTemplate, user?.uid);
 
   const [exercises, setExercises] = useState<Exercise[]>(initialWorkout?.exercises ?? []);
-  const [workoutType, setWorkoutType] = useState(initialWorkout?.workoutType ?? OPTIONS[0]);
+  const [workoutType, setWorkoutType] = useState<WorkoutType>(initialWorkout?.workoutType ?? "strength");
   const [workoutName, setWorkoutName] = useState<string | undefined>(initialWorkout?.name ?? undefined);
   const [workoutNotes, setWorkoutNotes] = useState<string>(initialWorkout?.notes ?? "");
 
@@ -99,6 +97,7 @@ const BuildWorkout = () => {
   const supersetMembers = workoutGroups.find((group) => group.exercises.some((exercise) => exercise.id === supersetSourceId))
     ?.exercises ?? [];
   const [isAddExerciseSheetOpen, setIsAddExerciseSheetOpen] = useState(false);
+  const [isWorkoutTypeSheetVisible, setIsWorkoutTypeSheetVisible] = useState(false);
   const [isWorkoutNameSheetVisible, setIsWorkoutNameSheetVisible] = useState(false);
   const [isWorkoutNoteSheetVisible, setIsWorkoutNoteSheetVisible] = useState(false);
   const [isReorderSheetVisible, setIsReorderSheetVisible] = useState(false);
@@ -131,6 +130,7 @@ const BuildWorkout = () => {
     !restExerciseId &&
     !supersetSource &&
     !isAddExerciseSheetOpen &&
+    !isWorkoutTypeSheetVisible &&
     !isWorkoutNameSheetVisible &&
     !isReorderSheetVisible &&
     !isWorkoutNoteSheetVisible &&
@@ -228,8 +228,6 @@ const BuildWorkout = () => {
       router,
     ],
   );
-
-  const getWorkoutType = useCallback(() => OPTIONS.findIndex((option) => option === workoutType), [workoutType]);
 
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
@@ -704,15 +702,17 @@ const BuildWorkout = () => {
                 id={BUILD_TOUR_TARGETS.workoutType}
                 style={[styles.tourTarget, styles.workoutTypeTourTarget]}
               >
-                <View style={styles.workoutTypeSection}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={styles.workoutTypeRow}
+                  onPress={() => setIsWorkoutTypeSheetVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Workout type, ${firstLetterToUpperCase(workoutType)}`}
+                >
                   <ThemedText style={styles.workoutTypeLabel}>WORKOUT TYPE</ThemedText>
-
-                  <Switch
-                    options={OPTIONS.map((option) => option.toLocaleUpperCase())}
-                    onChange={(value) => setWorkoutType(value.toLocaleLowerCase() as WorkoutType)}
-                    defaultIndex={getWorkoutType()}
-                  />
-                </View>
+                  <ThemedText style={styles.workoutTypeValue}>{firstLetterToUpperCase(workoutType)}</ThemedText>
+                  <FontAwesome6 name="chevron-down" size={12} color={Colors.accent.primary} />
+                </TouchableOpacity>
               </TourTarget>
             )}
 
@@ -806,6 +806,15 @@ const BuildWorkout = () => {
                   setIsEditingExerciseInput(false);
                 }}
                 onAdd={handleAddExercises}
+                recoveryFirst={workoutType === "recovery"}
+              />
+            )}
+
+            {isWorkoutTypeSheetVisible && (
+              <WorkoutTypeSheet
+                selectedType={workoutType}
+                onClose={() => setIsWorkoutTypeSheetVisible(false)}
+                onSelect={setWorkoutType}
               />
             )}
 
@@ -912,12 +921,25 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
 
-  workoutTypeSection: {
-    gap: 5,
-    paddingBottom: 5,
+  workoutTypeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: Border.radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.background.secondary,
+  },
+
+  workoutTypeValue: {
+    fontSize: 14,
+    fontFamily: Typography.family.primary.semibold,
   },
 
   workoutTypeLabel: {
+    flex: 1,
     fontSize: 12,
     color: Colors.icon,
     fontFamily: Typography.family.primary.semibold,
