@@ -43,6 +43,7 @@ import {
   handleUpdateCrewRecap,
   handleUpdateMetrics,
   handleUpdateWeeklyPlanReminder,
+  handleUpdateWeeklyTargetReminder,
 } from "./functions/user.js";
 import { handleUpdateHomeTimezone } from "./functions/homeTimezone.js";
 import {
@@ -382,12 +383,16 @@ export { ensureCurrentWeekAggregates } from "./scheduled/ensureCurrentWeekAggreg
 export { processDeloadWeeks } from "./scheduled/processDeloadWeeks.js";
 export { finalizeExpiredWeeks } from "./scheduled/finalizeExpiredWeeks.js";
 export { sendWeeklyPlanReminders } from "./scheduled/sendWeeklyPlanReminders.js";
+export { sendWeeklyTargetReminders } from "./scheduled/sendWeeklyTargetReminders.js";
 export { buildFounderMetrics } from "./scheduled/buildFounderMetrics.js";
 
 export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions } from "./functions/deleteAccount.js";
 
 export const updateWeeklyPlanReminder = onCall((request) =>
   handleUpdateWeeklyPlanReminder(request.auth?.uid, request.data));
+
+export const updateWeeklyTargetReminder = onCall((request) =>
+  handleUpdateWeeklyTargetReminder(request.auth?.uid, request.data));
 
 export const updateCrewRecap = onCall((request) =>
   handleUpdateCrewRecap(request.auth?.uid, request.data));

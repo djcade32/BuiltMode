@@ -55,6 +55,8 @@ export type User = {
   // Preferences
   /** Sunday reminder to plan the week. Missing means on. */
   weeklyPlanReminderEnabled?: boolean;
+  /** Saturday reminder when the weekly target is still within reach. Missing means on. */
+  weeklyTargetReminderEnabled?: boolean;
   crewRecapEnabled?: boolean;
 
   // Meta

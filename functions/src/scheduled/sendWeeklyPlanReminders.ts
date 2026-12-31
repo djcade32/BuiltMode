@@ -1,13 +1,13 @@
-import { Query, QueryDocumentSnapshot, Timestamp } from "firebase-admin/firestore";
+import { Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { db } from "../lib/firebaseAdmin.js";
 import { isAccountDeleting } from "../services/accountDeletionGuard.js";
 import { sendPushNotificationToUser } from "../services/notificationService.js";
 import { UserDoc } from "../types/user.js";
+import { forEachDoc } from "../utils/forEachDoc.js";
 import { handleGetWeekWindow } from "../utils/weekId.js";
 
-const PAGE_SIZE = 100;
 const HOUR_MS = 60 * 60_000;
 // Weeks reset Monday at 4 AM home time, so 10 hours earlier is Sunday at 6 PM.
 const REMINDER_LEAD_HOURS = 10;
@@ -78,15 +78,4 @@ export async function sendWeeklyPlanReminder(uid: string, resetAt: Timestamp): P
   });
   if (result.status === "failed") return "failed";
   return result.successCount > 0 ? "sent" : "skipped";
-}
-
-async function forEachDoc(query: Query, handle: (doc: QueryDocumentSnapshot) => Promise<void>): Promise<void> {
-  let lastDoc: QueryDocumentSnapshot | undefined;
-  while (true) {
-    const page = query.limit(PAGE_SIZE);
-    const snapshot = await (lastDoc ? page.startAfter(lastDoc) : page).get();
-    for (const doc of snapshot.docs) await handle(doc);
-    if (snapshot.size < PAGE_SIZE) return;
-    lastDoc = snapshot.docs[snapshot.docs.length - 1];
-  }
 }

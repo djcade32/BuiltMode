@@ -41,6 +41,10 @@ export type UserDoc = {
   lastPlanReminderWeekId?: string;
   /** Sunday reminder to plan the week. Missing means on. */
   weeklyPlanReminderEnabled?: boolean;
+  /** The week this user was last reminded about their target. Prevents repeat reminders. */
+  lastTargetReminderWeekId?: string;
+  /** Saturday reminder when the weekly target is still within reach. Missing means on. */
+  weeklyTargetReminderEnabled?: boolean;
   crewRecapEnabled?: boolean;
   /** The latest year this user was told their recap is ready. Prevents repeat notifications. */
   yearRecapNotifiedYear?: number;

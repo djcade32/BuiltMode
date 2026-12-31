@@ -299,6 +299,15 @@ test("tapping the year recap opens it for the correct account, not Home", () => 
   expect(router.push).toHaveBeenCalledWith("/(protected)/yearRecap");
 });
 
+test("tapping the weekly target reminder opens Home for the correct account", () => {
+  subscribeToNotificationOpens();
+  const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+  open({ data: { type: "weekly_target_reminder", screen: "home", recipientUid: "bob" } });
+  expect(router.push).not.toHaveBeenCalled();
+  open({ data: { type: "weekly_target_reminder", screen: "home", recipientUid: "alice" } });
+  expect(router.push).toHaveBeenCalledWith("/(protected)/(tabs)");
+});
+
 test("tapping the weekly plan reminder opens Settings for the correct account", () => {
   subscribeToNotificationOpens();
   const open = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
