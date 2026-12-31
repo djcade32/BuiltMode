@@ -2,6 +2,8 @@ import {
   formatRangeLabel,
   getConsistencyChart,
   getModeScoreTrend,
+  getMuscleWorkoutCounts,
+  getRangeStart,
   getRangeStartWeekId,
   getTrainingBreakdown,
   getTrainingSummary,
@@ -167,4 +169,25 @@ test("getTrainingBreakdown sorts types by count and leaves out unused ones", () 
   ]);
   expect(getTrainingBreakdown({ strength: 0, conditioning: 0, mixed: 0, skill: 0, recovery: 0, cardio: 0, other: 0 }))
     .toEqual({ total: 0, rows: [] });
+});
+
+test("getRangeStart is Monday at 4:00 AM in the user's timezone", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  expect(getRangeStart("4W", "America/New_York", now)?.toISOString()).toBe("2026-11-16T09:00:00.000Z");
+  // Before 4:00 AM on Monday, the previous week is still the current one.
+  expect(getRangeStart("4W", "America/New_York", new Date("2026-12-07T08:59:00Z"))?.toISOString())
+    .toBe("2026-11-09T09:00:00.000Z");
+  expect(getRangeStart("ALL", "America/New_York", now)).toBeNull();
+});
+
+test("getMuscleWorkoutCounts counts a workout once per main muscle", () => {
+  const bench = { exerciseId: "bench-press", setCount: 3 };
+  const inclineBench = { exerciseId: "incline-bench-press", setCount: 3 };
+  const squat = { exerciseId: "back-squat", setCount: 3 };
+  expect(getMuscleWorkoutCounts([[bench, inclineBench], [bench, squat], [{ ...squat, setCount: 0 }]], [])).toEqual([
+    { muscle: "chest", workoutCount: 2 },
+    { muscle: "glutes", workoutCount: 1 },
+    { muscle: "quads", workoutCount: 1 },
+  ]);
+  expect(getMuscleWorkoutCounts([], [])).toEqual([]);
 });

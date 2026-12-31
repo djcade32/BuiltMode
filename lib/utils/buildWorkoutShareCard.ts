@@ -58,7 +58,7 @@ const isLogged = (set: ExerciseSet) =>
   || recorded(set.timeSeconds) || recorded(set.calories);
 
 /** A completion-only activity has no values, so its one entry always counts. */
-const countLoggedSets = ({ metricType, sets }: Exercise) =>
+export const countLoggedSets = ({ metricType, sets }: Exercise) =>
   metricType === "completion" ? sets.length : sets.filter(isLogged).length;
 
 const formatNumber = (value: number) => Math.round(value).toLocaleString("en-US");

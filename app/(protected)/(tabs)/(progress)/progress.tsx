@@ -1,5 +1,6 @@
 import ExerciseProgressSection from "@/components/progress/ExerciseProgressSection";
 import ModeScoreTrendChart from "@/components/progress/ModeScoreTrendChart";
+import MusclesTrainedCard from "@/components/progress/MusclesTrainedCard";
 import ProgressRangeSelector from "@/components/progress/ProgressRangeSelector";
 import RecentRecordsSection from "@/components/progress/RecentRecordsSection";
 import TrainingBreakdownCard from "@/components/progress/TrainingBreakdownCard";
@@ -17,7 +18,10 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-/** Every query this screen shows, across both the Consistency and Performance sections. */
+/**
+ * Queries to refetch, across both the Consistency and Performance sections.
+ * Muscles Trained is left out: it reloads itself when "user-stats" shows a new workout.
+ */
 const PROGRESS_QUERY_KEYS = [
   "progress-weeks",
   "progress-months",
@@ -105,6 +109,7 @@ const Progress = () => {
             <RecentRecordsSection uid={uid} />
             <ExerciseProgressSection uid={uid} />
             <TrainingBreakdownCard range={range} />
+            <MusclesTrainedCard range={range} />
           </>
         ) : null}
       </ScrollView>
