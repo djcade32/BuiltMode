@@ -164,6 +164,35 @@ test('hides friend requests immediately while typing and restores them when clea
   expect(input()).toBe(originalInput);
 });
 
+test('hides friend requests as soon as the search bar is tapped, before typing', async () => {
+  await show();
+  const originalInput = input();
+  fireEvent(input(), 'focus');
+  expect(screen.queryByText('FRIEND REQUESTS')).toBeNull();
+  // The same input must stay mounted, or the keyboard would close.
+  expect(input()).toBe(originalInput);
+  expect(screen.getByText('djcade32')).toBeTruthy();
+
+  fireEvent(input(), 'blur');
+  expect(screen.getByText('FRIEND REQUESTS')).toBeTruthy();
+});
+
+test('keeps friend requests hidden after the keyboard closes while there is a search', async () => {
+  await show();
+  fireEvent(input(), 'focus');
+  fireEvent.changeText(input(), 'cade');
+  fireEvent(input(), 'blur');
+  expect(screen.queryByText('FRIEND REQUESTS')).toBeNull();
+});
+
+test('friend requests are back after leaving for Crews with the search bar focused', async () => {
+  await show();
+  fireEvent(input(), 'focus');
+  fireEvent.press(screen.getByLabelText('Crews'));
+  fireEvent.press(screen.getByLabelText('Friends'));
+  expect(screen.getByText('FRIEND REQUESTS')).toBeTruthy();
+});
+
 test('keeps the search input outside the scrolling friends list', async () => {
   await show();
   const list = screen.UNSAFE_getByType(FlatList);

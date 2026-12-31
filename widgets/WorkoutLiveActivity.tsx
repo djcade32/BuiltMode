@@ -133,6 +133,13 @@ export type WorkoutLiveActivityProps = {
   timerTotalSeconds: number | null;
 
   /**
+   * The countdown started on the current timed set. Only one is set at a time:
+   * the end time while it runs, or the seconds left while it is paused.
+   */
+  setTimerEndsAtMs: number | null;
+  setTimerPausedSeconds: number | null;
+
+  /**
    * Shared App Group URI for the BuiltMode logo.
    */
   logoUri: string;
@@ -219,7 +226,20 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
       ? `SET ${displayedSetNumber} OF ${props.totalSets}`
       : "NO ACTIVE SET";
 
-  const metricHeaderLabel = props.isWorkoutComplete || props.isCompletionOnly ? "STATUS" : "CURRENT SET";
+  /*
+   * A set timer counts down in place of the set's planned time. `!= null` also
+   * covers an activity started by an app version that did not send these values.
+   */
+  const isSetTimerPaused = props.setTimerPausedSeconds != null;
+  const hasSetTimer = !props.isWorkoutComplete && (isSetTimerPaused || props.setTimerEndsAtMs != null);
+
+  let metricHeaderLabel = "CURRENT SET";
+
+  if (props.isWorkoutComplete || props.isCompletionOnly) {
+    metricHeaderLabel = "STATUS";
+  } else if (hasSetTimer) {
+    metricHeaderLabel = isSetTimerPaused ? "PAUSED" : "TIME LEFT";
+  }
 
   const completesExercise = props.totalSets > 0 && displayedSetNumber >= props.totalSets;
 
@@ -331,7 +351,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   const timerEndsAtMs = props.timerEndsAtMs ?? 0;
   const timerStatusLabel = isTimerPaused ? "PAUSED" : props.timerKind === "rest" ? "REST" : "TIMER";
   const timerColor = isTimerPaused ? mutedColor : goldColor;
-  const statusIcon = hasTimer ? "timer" : "figure.strengthtraining.traditional";
+  const statusIcon = hasTimer || hasSetTimer ? "timer" : "figure.strengthtraining.traditional";
 
   const nextSetLabel =
     props.isWorkoutComplete || !props.canCompleteCurrentSet
@@ -349,25 +369,33 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   /*
    * iOS draws the countdown and the bar itself, so both keep moving without
    * app updates. The countdown stops at 0:00 if the app cannot clear it.
+   * The rest or manual timer comes first, then the current set's timer.
    */
+  const isCountdownPaused = hasTimer ? isTimerPaused : isSetTimerPaused;
+  const countdownPausedSeconds = hasTimer ? props.timerPausedSeconds : (props.setTimerPausedSeconds ?? 0);
+  const countdownEndsAtMs = hasTimer ? timerEndsAtMs : (props.setTimerEndsAtMs ?? 0);
+
   const renderCountdown = (size: number, width: number, alignment: "center" | "leading" = "center") => {
     const modifiers = [
       font({ design: "monospaced", size, weight: "bold" }),
-      foregroundStyle(timerColor),
+      foregroundStyle(isCountdownPaused ? mutedColor : goldColor),
       multilineTextAlignment(alignment),
       frame({ width, alignment }),
     ];
 
-    return isTimerPaused ? (
-      <Text modifiers={modifiers}>{formatDuration(props.timerPausedSeconds)}</Text>
+    return isCountdownPaused ? (
+      <Text modifiers={modifiers}>{formatDuration(countdownPausedSeconds)}</Text>
     ) : (
       <Text
-        timerInterval={{ lower: new Date(timerEndsAtMs - 24 * 60 * 60 * 1000), upper: new Date(timerEndsAtMs) }}
+        timerInterval={{ lower: new Date(countdownEndsAtMs - 24 * 60 * 60 * 1000), upper: new Date(countdownEndsAtMs) }}
         countsDown
         modifiers={modifiers}
       />
     );
   };
+
+  // A set of an hour or more needs room for "1:05:00".
+  const compactCountdownWidth = !hasTimer && (props.durationSeconds ?? 0) >= 3600 ? 58 : 44;
 
   /*
    * A timer-driven ProgressView also draws its own time label under the bar.
@@ -454,9 +482,13 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
       <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>
         {setTrackerLabel || exerciseTrackerLabel}
       </Text>
-      <Text modifiers={[font({ size: 16, weight: "bold" }), foregroundStyle(goldColor), ...watchLineModifiers]}>
-        {metricLabel}
-      </Text>
+      {hasSetTimer ? (
+        renderCountdown(16, 76, "leading")
+      ) : (
+        <Text modifiers={[font({ size: 16, weight: "bold" }), foregroundStyle(goldColor), ...watchLineModifiers]}>
+          {metricLabel}
+        </Text>
+      )}
     </VStack>
   );
 
@@ -587,17 +619,21 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
               {metricHeaderLabel}
             </Text>
 
-            <Text
-              modifiers={[
-                font({
-                  size: props.isWorkoutComplete ? 18 : 20,
-                  weight: "bold",
-                }),
-                foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
-              ]}
-            >
-              {metricLabel}
-            </Text>
+            {hasSetTimer ? (
+              renderCountdown(20, 110, "leading")
+            ) : (
+              <Text
+                modifiers={[
+                  font({
+                    size: props.isWorkoutComplete ? 18 : 20,
+                    weight: "bold",
+                  }),
+                  foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
+                ]}
+              >
+                {metricLabel}
+              </Text>
+            )}
           </VStack>
 
           <Spacer />
@@ -622,7 +658,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island compact trailing region.
      */
-    compactTrailing: hasTimer ? renderCountdown(12, 44) : (
+    compactTrailing: hasTimer || hasSetTimer ? renderCountdown(12, compactCountdownWidth) : (
       <Text
         timerInterval={{
           lower: timerLowerDate,
@@ -760,17 +796,21 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
               {metricHeaderLabel}
             </Text>
 
-            <Text
-              modifiers={[
-                font({
-                  size: 13,
-                  weight: "bold",
-                }),
-                foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
-              ]}
-            >
-              {metricLabel}
-            </Text>
+            {hasSetTimer ? (
+              renderCountdown(13, 80, "leading")
+            ) : (
+              <Text
+                modifiers={[
+                  font({
+                    size: 13,
+                    weight: "bold",
+                  }),
+                  foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
+                ]}
+              >
+                {metricLabel}
+              </Text>
+            )}
           </VStack>
 
           <Spacer />
