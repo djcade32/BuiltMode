@@ -1,6 +1,7 @@
 import dayjs from "@/lib/dayjs";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getWorkoutMuscles, type WorkoutMuscles } from "@/lib/utils/workoutMuscles";
+import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
 import type { Exercise, ExerciseSet, NewExerciseRecord } from "@/packages/shared/src/types/workout";
 import { getExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 
@@ -137,6 +138,7 @@ export function buildWorkoutShareCard({
   newRecords = [],
   week,
   username,
+  customExercises,
 }: {
   name?: string;
   durationSeconds?: number;
@@ -149,6 +151,8 @@ export function buildWorkoutShareCard({
   newRecords?: (Pick<NewExerciseRecord, "exerciseId" | "name"> & Partial<NewExerciseRecord>)[];
   week?: ShareCardWeek;
   username?: string;
+  /** The user's saved exercises, for the muscles they picked. */
+  customExercises?: CustomExercise[];
 }): WorkoutShareCardData {
   const prIds = new Set(newRecords.map((record) => record.exerciseId));
   const prNames = new Set(newRecords.map((record) => record.name.trim().toLowerCase()));
@@ -177,6 +181,7 @@ export function buildWorkoutShareCard({
   const target = buildTarget(week, name, displayDate);
   const muscles = getWorkoutMuscles(
     exercises.map((exercise) => ({ exerciseId: getExerciseId(exercise), setCount: countLoggedSets(exercise) })),
+    customExercises,
   );
 
   return {

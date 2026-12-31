@@ -20,7 +20,13 @@ export async function handleSaveCustomExercise(uid: string, input: unknown): Pro
     const user = await tx.get(db.doc(`users/${uid}`));
     if (!user.exists) throw new HttpsError("not-found", "User not found.");
     const existing = await tx.get(ref);
-    if (existing.exists) return customExerciseSchema.parse({ ...existing.data(), id });
+    if (existing.exists) {
+      const current = customExerciseSchema.parse({ ...existing.data(), id });
+      // Older apps don't send muscles, so saving from one must not erase them.
+      if (!exercise.mainMuscles) return current;
+      tx.update(ref, { mainMuscles: exercise.mainMuscles });
+      return { ...current, mainMuscles: exercise.mainMuscles };
+    }
     const saved = { ...exercise, id };
     tx.create(ref, { ...saved, createdAt: Timestamp.now() });
     return saved;

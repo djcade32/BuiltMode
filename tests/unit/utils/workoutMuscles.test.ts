@@ -31,6 +31,14 @@ test("is null when no main muscle is known", () => {
   expect(getWorkoutMuscles([{ exerciseId: null, setCount: 3 }])).toBeNull();
 });
 
+test("counts custom exercises whose muscles were picked", () => {
+  const id = "a".repeat(64);
+  const saved = { id, name: "Landmine Row", type: "strength", metricType: "weight_reps" } as const;
+  const workout = [{ exerciseId: `custom:${id}`, setCount: 3 }];
+  expect(getWorkoutMuscles(workout, [{ ...saved, mainMuscles: ["back"] }])?.main).toEqual([{ muscle: "back", setCount: 3 }]);
+  expect(getWorkoutMuscles(workout, [saved])).toBeNull();
+});
+
 test("counts a set once per body area, even when it trains two of the area's muscles", () => {
   const muscles = getWorkoutMuscles([
     { exerciseId: "belt-squat", setCount: 3 },

@@ -46,6 +46,10 @@ jest.mock("expo-router", () => ({
   },
 }));
 
+const mockCustomExercises = jest.fn((): any[] => []);
+jest.mock("@/hooks/workouts/useCustomExercises", () => ({
+  useCustomExercises: () => ({ exercises: mockCustomExercises() }),
+}));
 jest.mock("@/hooks/useQuery", () => ({
   useQuery: jest.fn(),
 }));
@@ -487,6 +491,18 @@ describe("workoutComplete", () => {
       expect(view.queryByText("SAID 4. DID 4.")).toBeNull();
       expect(view.queryByLabelText(/Weekly target image preview/)).toBeNull();
     });
+  });
+  it("counts a custom exercise's muscles on the share card", () => {
+    prepareSharing();
+    const id = "a".repeat(64);
+    mockCustomExercises.mockReturnValue([{ id, name: "Landmine Row", type: "strength", metricType: "weight_reps", mainMuscles: ["back"] }]);
+    const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+    const [exercise] = draft.exercises;
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...draft, exercises: [{ ...exercise, name: "Landmine Row", exerciseId: `custom:${id}` }] } });
+    const view = render(<WorkoutComplete />);
+    fireEvent.press(view.getByLabelText("Share workout"));
+    expect(view.getByText("Back")).toBeTruthy();
+    mockCustomExercises.mockReturnValue([]);
   });
   it("offers the workout, muscle and see-through images when there is no photo", () => {
     prepareSharing();

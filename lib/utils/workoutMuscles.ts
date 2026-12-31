@@ -1,4 +1,6 @@
 import { getCatalogExercise, MUSCLE_GROUPS, type MuscleGroup } from "@/constants/exercises";
+import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
+import { toCustomExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 
 /** Broader groups for the radar chart, in the order it draws them. */
 const BODY_AREAS = ["chest", "shoulders", "arms", "legs", "core", "back"] as const;
@@ -34,23 +36,27 @@ export type WorkoutMuscles = {
 
 /**
  * The muscles a workout trained, from its logged exercises. Null when no main muscle is known,
- * as for a run. Custom exercises have no muscles yet, so they are left out.
+ * as for a run. Custom exercises count when the user has picked their muscles.
  */
 export function getWorkoutMuscles(
   exercises: { exerciseId: string | null; setCount: number }[],
+  customExercises: CustomExercise[] = [],
 ): WorkoutMuscles | null {
+  const customMuscles = new Map(
+    customExercises.map(({ id, mainMuscles }) => [toCustomExerciseId(id), mainMuscles]),
+  );
   const setCounts = new Map<MuscleGroup, number>();
   const areaSetCounts = new Map<BodyArea, number>();
   const helpers = new Set<MuscleGroup>();
 
   for (const { exerciseId, setCount } of exercises) {
-    const catalogExercise = exerciseId ? getCatalogExercise(exerciseId) : undefined;
-    if (!catalogExercise || setCount <= 0) continue;
-    const mainMuscles = catalogExercise.mainMuscles ?? [];
+    if (!exerciseId || setCount <= 0) continue;
+    const catalogExercise = getCatalogExercise(exerciseId);
+    const mainMuscles = catalogExercise?.mainMuscles ?? customMuscles.get(exerciseId) ?? [];
     mainMuscles.forEach((muscle) => setCounts.set(muscle, (setCounts.get(muscle) ?? 0) + setCount));
     new Set(mainMuscles.map((muscle) => AREA_BY_MUSCLE[muscle])).forEach((area) =>
       areaSetCounts.set(area, (areaSetCounts.get(area) ?? 0) + setCount));
-    catalogExercise.supportingMuscles?.forEach((muscle) => helpers.add(muscle));
+    catalogExercise?.supportingMuscles?.forEach((muscle) => helpers.add(muscle));
   }
   if (!setCounts.size) return null;
 

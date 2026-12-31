@@ -36,8 +36,9 @@ export type AvailableExercise = {
   type: ExerciseType;
   metricTypes: ExerciseMetricType[];
   defaultMetricType: ExerciseMetricType;
-  /** Missing for custom exercises and most cardio. */
+  /** Missing for most cardio, and for custom exercises without any picked. */
   mainMuscles?: MuscleGroup[];
+  /** Built-in exercises only. */
   supportingMuscles?: MuscleGroup[];
 };
 
@@ -208,13 +209,14 @@ async function getCustomExercisesUsedBy(uid: string, exercises: AiTemplateExerci
 async function getCustomExercises(uid: string): Promise<AvailableExercise[]> {
   const snapshot = await db.collection(`users/${uid}/customExercises`).get();
   return snapshot.docs.map((doc) => {
-    const { name, type, metricType } = customExerciseSchema.parse({ ...doc.data(), id: doc.id });
+    const { name, type, metricType, mainMuscles } = customExerciseSchema.parse({ ...doc.data(), id: doc.id });
     return {
       exerciseId: toCustomExerciseId(doc.id),
       name,
       type,
       metricTypes: [metricType],
       defaultMetricType: metricType,
+      ...(mainMuscles?.length && { mainMuscles }),
     };
   });
 }

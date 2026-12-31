@@ -114,6 +114,30 @@ test("filters by main muscle, together with the search, and keeps the selection"
   expect(screen.getByText("Bench Press")).toBeTruthy();
 });
 
+test("saves the muscles picked for a new exercise, up to three", async () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Landmine thruster");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  for (const muscle of ["Quads", "Shoulders", "Core", "Glutes"]) {
+    fireEvent.press(screen.getByRole("checkbox", { name: muscle }));
+  }
+  expect(screen.getByRole("checkbox", { name: "Glutes", checked: false, disabled: true })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(saveCustomExercise).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Landmine thruster", mainMuscles: ["quads", "shoulders", "core"] })));
+});
+
+test("finds a saved exercise by the muscles picked for it", async () => {
+  saved = [{ id: "custom", name: "Barn Door Row", type: "strength", metricType: "weight_reps", mainMuscles: ["back"] }];
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Barn Door Row");
+  await screen.findByText("Saved • Weight + Reps • Back");
+  fireEvent.press(screen.getByRole("button", { name: "Back exercises" }));
+  expect(screen.getByText("Barn Door Row")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Chest exercises" }));
+  expect(screen.queryByText("Barn Door Row")).toBeNull();
+});
+
 test("lists the muscles under an exercise's name", () => {
   render(sheet());
   fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "Incline Bench Press");

@@ -1,5 +1,5 @@
 import { useCustomExercises } from "@/hooks/workouts/useCustomExercises";
-import { saveCustomExerciseRequestSchema, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
+import { MAX_MAIN_MUSCLES, saveCustomExerciseRequestSchema, SaveCustomExerciseRequest } from "@/packages/shared/src/schemas/custom-exercise";
 import { useUserStore } from "@/stores/user-store";
 import { ThemedText } from "@/components/themed-text";
 import { EXERCISES_GROUPED, type MuscleGroup } from "@/constants/exercises";
@@ -16,6 +16,7 @@ import AppBottomSheet, { AppBottomSheetRef } from "../ui/AppBottomSheet";
 import SheetCloseButton, { SHEET_CLOSE_BUTTON_SIZE } from "@/components/ui/SheetCloseButton";
 import Input from "../ui/Input";
 import MuscleFilterChips from "./MuscleFilterChips";
+import MusclePicker from "./MusclePicker";
 import ThemedButton from "../ui/ThemedButton";
 
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
@@ -36,7 +37,7 @@ type ExerciseOption = {
   /** Missing only for a custom exercise added without saving it. */
   exerciseId?: string;
   isSaved?: boolean;
-  /** Missing for custom exercises and most cardio. */
+  /** Missing for most cardio, and for custom exercises without any picked. */
   mainMuscles?: MuscleGroup[];
   supportingMuscles?: MuscleGroup[];
 };
@@ -45,7 +46,10 @@ const formatMuscles = (muscles: MuscleGroup[]) => muscles.map(firstLetterToUpper
 
 /** The small line under an exercise's name, such as "Chest · also Triceps, Shoulders". */
 const getOptionDetail = ({ isSaved, metricType, mainMuscles, supportingMuscles }: ExerciseOption) => {
-  if (isSaved) return `Saved • ${METRIC_LABELS[metricType] ?? firstLetterToUpperCase(metricType)}`;
+  if (isSaved) {
+    const metric = METRIC_LABELS[metricType] ?? firstLetterToUpperCase(metricType);
+    return ["Saved", metric, ...(mainMuscles?.length ? [formatMuscles(mainMuscles)] : [])].join(" • ");
+  }
   if (!mainMuscles?.length) return null;
   const alsoWorks = supportingMuscles?.length ? ` · also ${formatMuscles(supportingMuscles)}` : "";
   return formatMuscles(mainMuscles) + alsoWorks;
@@ -107,6 +111,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
   const [showAddExerciseView, setShowAddExerciseView] = useState(false);
   const [newExerciseWorkoutType, setNewExerciseWorkoutType] = useState(SECTION_TITLES[0]);
   const [newExerciseMetric, setNewExerciseMetric] = useState(METRICS[0]);
+  const [newExerciseMuscles, setNewExerciseMuscles] = useState<MuscleGroup[]>([]);
   const isClosingRef = useRef(false);
 
   useEffect(() => () => { sessionRef.current += 1; }, []);
@@ -123,7 +128,9 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
       const builtInKeys = new Set(builtIn.map(getOptionKey));
       const custom: ExerciseOption[] = savedExercises
         .filter((exercise) => exercise.type === title && !builtInKeys.has(getOptionKey(exercise)))
-        .map(({ id, name, type, metricType }) => ({ name, type, metricType, exerciseId: toCustomExerciseId(id), isSaved: true }))
+        .map(({ id, name, type, metricType, mainMuscles }) => ({
+          name, type, metricType, exerciseId: toCustomExerciseId(id), isSaved: true, mainMuscles,
+        }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
         title: title.toUpperCase(),
@@ -231,6 +238,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
       name: newExerciseInput,
       type: newExerciseWorkoutType,
       metricType: getExerciseMetric(newExerciseMetric),
+      ...(newExerciseMuscles.length > 0 && { mainMuscles: newExerciseMuscles }),
     });
     if (!parsed.success) {
       Alert.alert("Invalid exercise", "Enter an exercise name between 1 and 100 characters.");
@@ -250,6 +258,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
                 setShowAddExerciseView(false);
                 setNewExerciseWorkoutType(SECTION_TITLES[0]);
                 setNewExerciseMetric(METRICS[0]);
+                setNewExerciseMuscles([]);
                 setNewExerciseInput("");
               }}
               style={{ position: "absolute", zIndex: 100 }}
@@ -309,6 +318,11 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
               ))}
             </View>
             <View style={{ marginTop: 16 }}>
+              <ThemedText style={[styles.exerciseSectionSubtitle, { marginBottom: 4 }]}>MAIN MUSCLES</ThemedText>
+              <ThemedText style={styles.muscleHint}>{`Optional. Pick up to ${MAX_MAIN_MUSCLES}.`}</ThemedText>
+              <MusclePicker selected={newExerciseMuscles} onChange={setNewExerciseMuscles} disabled={isSaving} />
+            </View>
+            <View style={{ marginTop: 24 }}>
               <ThemedText style={styles.exerciseSectionSubtitle}>EXERCISE METRICS</ThemedText>
               {METRICS.map((metric) => (
                 <Pressable
@@ -541,6 +555,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
+  muscleHint: {
+    color: Colors.icon,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
   newExerciseHeader: {
     position: "relative",
     marginBottom: 16,
