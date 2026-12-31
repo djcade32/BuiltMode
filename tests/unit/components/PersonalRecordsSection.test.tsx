@@ -47,6 +47,24 @@ test("is hidden until the user has records", () => {
   expect(screen.queryByText("PERSONAL RECORDS")).toBeNull();
 });
 
+test("skips completion-only activities so three exercises with PRs still show", () => {
+  const yoga = { ...stats("yoga", "Yoga"), metricType: "completion", records: {} };
+  const lifts = ["Bench Press", "Back Squat", "Deadlift", "Barbell Row"].map((name) => stats(name, name));
+  mockList.mockReturnValue({ isPending: false, isError: false, data: { pages: [{ items: [yoga, ...lifts] }] } });
+  render(<PersonalRecordsSection />);
+
+  expect(screen.queryByText("Yoga")).toBeNull();
+  expect(screen.getByText("Deadlift")).toBeTruthy();
+  expect(screen.queryByText("Barbell Row")).toBeNull();
+});
+
+test("is hidden when only completion-only activities are logged", () => {
+  const yoga = { ...stats("yoga", "Yoga"), metricType: "completion", records: {} };
+  mockList.mockReturnValue({ isPending: false, isError: false, data: { pages: [{ items: [yoga] }] } });
+  render(<PersonalRecordsSection />);
+  expect(screen.queryByText("PERSONAL RECORDS")).toBeNull();
+});
+
 test("shows the most recently trained exercises and opens their PR screen", () => {
   mockList.mockReturnValue({
     isPending: false,
@@ -55,7 +73,7 @@ test("shows the most recently trained exercises and opens their PR screen", () =
   });
   render(<PersonalRecordsSection />);
 
-  expect(mockList).toHaveBeenCalledWith("user-123", 3);
+  expect(mockList).toHaveBeenCalledWith("user-123", 20);
   expect(screen.getByText("Bench Press")).toBeTruthy();
   expect(screen.getAllByText("263")).toHaveLength(2);
   expect(screen.getAllByText("EST. 1RM LBS")).toHaveLength(2);

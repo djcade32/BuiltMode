@@ -1,5 +1,4 @@
 import { Colors, Typography } from "@/constants/theme";
-import React from "react";
 import { StyleSheet, View } from "react-native";
 import WeeklyProgressBar from "../feed/feedItems/WeeklyProgressBar";
 import { ThemedText } from "../themed-text";
@@ -27,14 +26,9 @@ const ThisWeekWidget = ({ data }: Props) => {
             justifyContent: "space-between",
           }}
         >
-          <ThemedText style={styles.subtitle}>
-            {isPractice ? "RHYTHM BUILDING" : "WEEKLY PROGRESS"}
-          </ThemedText>
+          <ThemedText style={styles.subtitle}>{isPractice ? "RHYTHM BUILDING" : "WEEKLY PROGRESS"}</ThemedText>
           <ThemedText
-            style={[
-              styles.subtitle,
-              { color: isPractice ? Colors.accent.secondary : Colors.accent.primary },
-            ]}
+            style={[styles.subtitle, { color: isPractice ? Colors.accent.secondary : Colors.accent.primary }]}
           >
             {data.activeDays} of {data.targetDays} days
           </ThemedText>
@@ -45,9 +39,7 @@ const ThisWeekWidget = ({ data }: Props) => {
           isPractice={isPractice}
         />
         <View style={{ marginTop: 10 }}>
-          <ThemedText style={[styles.subtitle, { fontSize: 12, marginBottom: 5 }]}>
-            CURRENT STREAK
-          </ThemedText>
+          <ThemedText style={[styles.subtitle, { fontSize: 12, marginBottom: 5 }]}>CURRENT STREAK</ThemedText>
           <ThemedText
             style={[
               styles.subtitle,
@@ -58,8 +50,7 @@ const ThisWeekWidget = ({ data }: Props) => {
               },
             ]}
           >
-            {data.currentStreakWeek}
-            <ThemedText style={[styles.subtitle, { fontSize: 12 }]}>weeks</ThemedText>
+            {data.currentStreakWeek} <ThemedText style={[styles.subtitle, { fontSize: 12 }]}>weeks</ThemedText>
           </ThemedText>
         </View>
       </View>

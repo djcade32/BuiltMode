@@ -88,6 +88,22 @@ test("search also finds library and custom exercises not logged yet, after logge
   expect(screen.queryByText("Not logged yet")).toBeNull();
 });
 
+test("completion-only activities appear only in a search, and only once logged", () => {
+  const yoga = { ...exercise("yoga", "Yoga", 0), metricType: "completion", totalSessions: 24, records: {} };
+  mockAll.mockReturnValue({ isPending: false, isError: false, data: [yoga, pullUps] });
+  render(<PersonalRecords />);
+  expect(screen.queryByText("Yoga")).toBeNull();
+  expect(screen.getByText("Pull Ups")).toBeTruthy();
+
+  fireEvent.changeText(screen.getByLabelText("Search your exercises"), "yoga");
+  expect(screen.getByText("Yoga")).toBeTruthy();
+  expect(screen.getByText("24 sessions")).toBeTruthy();
+
+  // Sauna is in the library but not logged.
+  fireEvent.changeText(screen.getByLabelText("Search your exercises"), "sauna");
+  expect(screen.getByText('No exercises match "sauna".')).toBeTruthy();
+});
+
 test("opens with the keyboard up when coming from the Progress search bar", () => {
   mockParams = { search: "true" };
   mockAll.mockReturnValue({ isPending: false, isError: false, data: [pullUps] });
