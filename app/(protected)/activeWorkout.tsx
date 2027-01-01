@@ -29,6 +29,7 @@ import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
 import { useWorkoutLiveActivity } from "@/hooks/useWorkoutLiveActivity";
 import { ACTIVE_WORKOUT_TOUR_TARGETS, activeWorkoutSteps } from "@/lib/tours/activeWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { getStartingSetCount } from "@/lib/utils/startingSets";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { durationTimeString } from "@/lib/utils/time";
 import { getSaveErrorMessage, isRetryableSaveError } from "@/lib/utils/workoutSaveError";
@@ -107,6 +108,9 @@ const ActiveWorkout = () => {
     durationSetTimer,
     setIsWorkoutComplete,
     updateWorkoutProgress,
+    activeRun,
+    pauseRun,
+    resumeRun,
   } = useWorkoutStore();
   const [restExerciseId, setRestExerciseId] = useState<string | null>(null);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
@@ -193,6 +197,27 @@ const ActiveWorkout = () => {
   });
 
   const { pause, start, reset, hours, minutes, seconds, isRunning, totalSeconds } = stopwatch;
+
+  const isRunGoing = Boolean(activeRun) && activeRun?.startedAtMs !== null;
+  const didWorkoutPauseRunRef = useRef(false);
+
+  const handleTogglePause = useCallback(() => {
+    if (isRunning) {
+      didWorkoutPauseRunRef.current = isRunGoing;
+      // Pause the run first, or the effect below would start the workout again.
+      pauseRun();
+      pause();
+      return;
+    }
+    start();
+    // A run the user had already paused stays paused.
+    if (didWorkoutPauseRunRef.current) resumeRun();
+  }, [isRunning, isRunGoing, pause, start, pauseRun, resumeRun]);
+
+  // Starting or resuming a run, even from the Lock Screen, also resumes a paused workout.
+  useEffect(() => {
+    if (isRunGoing && !isRunning) start();
+  }, [isRunGoing, isRunning, start]);
 
   const { endWorkoutLiveActivity } = useWorkoutLiveActivity({
     workout: activeWorkoutDraft,
@@ -323,7 +348,7 @@ const ActiveWorkout = () => {
   const dropDownOptions: DropdownMenuOption[] = useMemo(
     () => [
       {
-        onSelect: () => (isRunning ? pause() : start()),
+        onSelect: handleTogglePause,
         text: isRunning ? "Pause" : "Resume",
         icon: <FontAwesome6 name={isRunning ? "pause" : "play"} size={14} color={Colors.icon} />,
       },
@@ -344,7 +369,7 @@ const ActiveWorkout = () => {
         menuOptionCustomStyles: { optionText: { color: Colors.error } },
       },
     ],
-    [pause, start, isRunning, handleExit],
+    [handleTogglePause, isRunning, handleExit],
   );
 
   if (!activeWorkoutDraft) return null;
@@ -533,7 +558,10 @@ const ActiveWorkout = () => {
       if (exerciseId === exercise.id) {
         return {
           ...withMetricType(exercise, metricType),
-          sets: [{ id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }],
+          sets: Array.from(
+            { length: getStartingSetCount({ exerciseId: exercise.exerciseId, metricType }) },
+            () => ({ id: `${uuidv4()}-set` }),
+          ),
         };
       }
       return exercise;

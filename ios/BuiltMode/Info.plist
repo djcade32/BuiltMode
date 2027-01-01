@@ -77,6 +77,8 @@
 	<string>BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Expo Dev Launcher uses the local network to discover and connect to development servers running on your computer.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>BuiltMode uses your location during a run to measure your distance. For example, it shows how many miles you have run while your phone is locked. Your route is not saved.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Allow saving workout progress photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -100,6 +102,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>SplashScreen</string>

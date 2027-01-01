@@ -18,7 +18,7 @@
         "NSCameraUsageDescription": "BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.",
         "NSPhotoLibraryUsageDescription": "Allow access to save workout photos.",
         "NSPhotoLibraryAddUsageDescription": "Allow saving workout progress photos.",
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": ["audio", "location"],
         "LSApplicationQueriesSchemes": ["instagram-stories"]
       },
       "googleServicesFile": "./GoogleService-Info.plist",
@@ -132,6 +132,17 @@
         }
       ],
       "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "BuiltMode uses your location during a run to measure your distance. For example, it shows how many miles you have run while your phone is locked. Your route is not saved.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
       [
         "expo-audio",
         {

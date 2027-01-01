@@ -49,3 +49,11 @@ test("shows a completion-only activity as completed", () => {
     exercise={bench({ name: "Yoga", metricType: "completion", units: null, sets: [{ id: "s1" }] })} />);
   expect(screen.getByText("Completed")).toBeTruthy();
 });
+
+test("shows a run's distance, full time and pace", () => {
+  render(<WorkoutHistoryExerciseBreakdown showNotes={false} exercise={bench({ name: "Outdoor Running",
+    metricType: "distance", units: "mi", sets: [{ id: "s1", distanceMiles: 3, durationSec: 1650 }, { id: "s2", distanceMiles: 1 }] })} />);
+  expect(screen.getByText("3 mi · 27:30")).toBeTruthy();
+  expect(screen.getByText("9:10 /mi")).toBeTruthy();
+  expect(screen.getByText("1 mi")).toBeTruthy();
+});

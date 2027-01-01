@@ -72,3 +72,10 @@ test("can only be used when it would change today's set", () => {
   expect(canUseLastSet(lastSet, { id: "a", weight: 185, reps: 8 })).toBe(false);
   expect(canUseLastSet(getLastSet([benchDay], exercise({ units: "kg" }), 0)!, { id: "a" })).toBe(false);
 });
+
+test("shows a run's time but copies only its distance, since today's time is a new result", () => {
+  const past = workout([exercise({ metricType: "distance", units: "mi", sets: [{ id: "1", distanceMiles: 2, durationSec: 1100 }] })]);
+  expect(getLastSet([past], exercise({ metricType: "distance", units: "mi" }), 0))
+    .toMatchObject({ summary: "2 mi in 18:20", shortSummary: "2", values: { distanceMiles: 2 } });
+  expect(getLastSet([past], exercise({ metricType: "distance", units: "mi" }), 0)?.values).not.toHaveProperty("durationSec");
+});

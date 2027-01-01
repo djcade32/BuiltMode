@@ -26,6 +26,7 @@ import {
 } from "@/lib/tours/buildWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
 import { withRepRange } from "@/lib/utils/repRange";
+import { getStartingSetCount } from "@/lib/utils/startingSets";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
 import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
@@ -390,9 +391,14 @@ const BuildWorkout = () => {
         if (exercise.id === exerciseId) {
           return {
             ...withMetricType(exercise, metricType),
-            sets: Array.from({ length: exercise.supersetId ? exercise.sets.length : 3 }, () => ({
-              id: `${uuidv4()}-set`,
-            })),
+            sets: Array.from(
+              {
+                length: exercise.supersetId
+                  ? exercise.sets.length
+                  : getStartingSetCount({ exerciseId: exercise.exerciseId, metricType }),
+              },
+              () => ({ id: `${uuidv4()}-set` }),
+            ),
           };
         }
 

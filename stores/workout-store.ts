@@ -1,4 +1,5 @@
 import { clearPlannedReps, withShownReps } from "@/lib/utils/repRange";
+import { addPointsToRun, getRunDistance, getRunElapsedMs, isRunOnSet, toMeters, type ActiveRun, type RunPoint } from "@/lib/utils/runTracker";
 import { isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
@@ -50,6 +51,8 @@ export type CompleteCurrentSetResult = {
   completedWorkout: boolean;
 };
 
+const FINISH_RUN_FIRST = "Finish your run before deleting this exercise.";
+
 const EMPTY_COMPLETE_CURRENT_SET_RESULT: CompleteCurrentSetResult = {
   completedSet: false,
   completedExercise: false,
@@ -74,6 +77,14 @@ export interface WorkoutState {
   currentExerciseIndex: number;
   durationSetTimer: PersistedDurationSetTimer | null;
   workoutTimer: WorkoutTimer | null;
+  activeRun: ActiveRun | null;
+  /** Starts timing a run, or continues it when the set already has a time. */
+  startRun: (payload: { exerciseId: string; setId: string; usesGps: boolean }) => void;
+  pauseRun: () => void;
+  resumeRun: () => void;
+  /** Saves the run's time, and its distance when GPS measured one, to its set. */
+  finishRun: () => void;
+  addRunPoints: (points: RunPoint[]) => void;
   startManualTimer: (seconds: number) => void;
   adjustWorkoutTimer: (seconds: number) => void;
   pauseWorkoutTimer: () => void;
@@ -128,6 +139,12 @@ export type ActiveWorkoutEdit =
   | { kind: "deleteExercise"; exerciseId: string; confirmed?: boolean }
   | { kind: "changeMetric"; exerciseId: string; metricType: ExerciseMetricType };
 
+/** Drops a run whose set was deleted or replaced. */
+function keepRunWithSet(run: ActiveRun | null, exercises: Exercise[]): ActiveRun | null {
+  const exercise = exercises.find((item) => item.id === run?.exerciseId);
+  return exercise?.sets.some((set) => set.id === run?.setId) ? run : null;
+}
+
 /** Reconcile all session state in one write, preserving selection by ID when rows move. */
 function reconcileActiveExercises(state: WorkoutState, exercises: Exercise[]): Partial<WorkoutState> {
   const progress: NonNullable<WorkoutState["workoutProgress"]> = {};
@@ -163,6 +180,7 @@ function reconcileActiveExercises(state: WorkoutState, exercises: Exercise[]): P
     currentExerciseIndex,
     isWorkoutComplete: exercises.length > 0 && exercises.every((exercise) => progress[exercise.id]?.completed),
     durationSetTimer: keepTimer ? timer : null,
+    activeRun: keepRunWithSet(state.activeRun, exercises),
   };
 }
 
@@ -171,6 +189,12 @@ function cancelWorkoutTimerNotification(timer: WorkoutTimer | null) {
     void cancelDurationTimerNotification(timer.notificationId).catch((error) =>
       console.warn("Unable to cancel workout timer notification", error));
   }
+}
+
+/** A run's time is a result, so repeating, copying or saving a workout as a template starts without it. */
+function withoutDistanceTimes(exercise: Exercise): Exercise {
+  if (exercise.metricType !== "distance") return exercise;
+  return { ...exercise, sets: exercise.sets.map(({ durationSec: _durationSec, ...set }) => set) };
 }
 
 export const useWorkoutStore = create<WorkoutState>()(
@@ -184,6 +208,69 @@ export const useWorkoutStore = create<WorkoutState>()(
       currentExerciseIndex: 0,
       durationSetTimer: null,
       workoutTimer: null,
+      activeRun: null,
+
+      startRun: ({ exerciseId, setId, usesGps }) => {
+        if (isRunOnSet(get().activeRun, exerciseId, setId)) return;
+        // Only one run is timed at a time, so keep what the other one recorded.
+        get().finishRun();
+        const { activeWorkoutDraft, workoutTimer } = get();
+        const exercise = activeWorkoutDraft?.exercises.find((item) => item.id === exerciseId);
+        const runSet = exercise?.sets.find((item) => item.id === setId);
+        if (!exercise || !runSet) return;
+
+        if (workoutTimer?.kind === "rest") get().stopWorkoutTimer();
+        // Without a time, the set's distance is only what the user planned to run.
+        const isContinuing = Boolean(runSet.durationSec);
+        set({
+          activeRun: {
+            exerciseId,
+            setId,
+            usesGps,
+            startedAtMs: Date.now(),
+            previousElapsedMs: (runSet.durationSec ?? 0) * 1000,
+            distanceMeters: isContinuing ? toMeters(runSet.distanceMiles ?? 0, exercise.units) : 0,
+            lastPoint: null,
+          },
+        });
+      },
+
+      pauseRun: () => {
+        const run = get().activeRun;
+        if (!run || run.startedAtMs === null) return;
+        set({ activeRun: { ...run, startedAtMs: null, previousElapsedMs: getRunElapsedMs(run), lastPoint: null } });
+      },
+
+      resumeRun: () => {
+        const run = get().activeRun;
+        if (!run || run.startedAtMs !== null) return;
+        set({ activeRun: { ...run, startedAtMs: Date.now() } });
+      },
+
+      finishRun: () => {
+        const { activeRun: run, activeWorkoutDraft } = get();
+        if (!run) return;
+        const exercises = activeWorkoutDraft?.exercises.map((exercise) => {
+          if (exercise.id !== run.exerciseId) return exercise;
+          const distance = run.usesGps ? getRunDistance(run, exercise.units) : 0;
+          const result = {
+            durationSec: Math.max(1, Math.floor(getRunElapsedMs(run) / 1000)),
+            ...(distance > 0 && { distanceMiles: distance }),
+          };
+          return { ...exercise, sets: exercise.sets.map((item) => (item.id === run.setId ? { ...item, ...result } : item)) };
+        });
+        set({
+          activeRun: null,
+          ...(activeWorkoutDraft && exercises && { activeWorkoutDraft: { ...activeWorkoutDraft, exercises } }),
+        });
+      },
+
+      addRunPoints: (points) => {
+        const run = get().activeRun;
+        if (!run) return;
+        const updatedRun = addPointsToRun(run, points);
+        if (updatedRun !== run) set({ activeRun: updatedRun });
+      },
 
       startManualTimer: (seconds) => {
         const state = get();
@@ -254,7 +341,8 @@ export const useWorkoutStore = create<WorkoutState>()(
         }
         const hasProgress = (exercise: Exercise) => Boolean(state.workoutProgress?.[exercise.id]?.sets.length
           || state.workoutProgress?.[exercise.id]?.completed || exercise.sets.some((set) => set.completed));
-        const hasTimer = (exercise: Exercise) => state.durationSetTimer?.exerciseId === exercise.id;
+        const hasTimer = (exercise: Exercise) => state.durationSetTimer?.exerciseId === exercise.id
+          || state.activeRun?.exerciseId === exercise.id;
         const members = "supersetId" in edit ? draft.exercises.filter((exercise) => exercise.supersetId === edit.supersetId) : [];
         if ("supersetId" in edit && members.length < 2) return "This superset no longer exists.";
         const createSetId = () => `${uuidv4()}-set`;
@@ -284,7 +372,8 @@ export const useWorkoutStore = create<WorkoutState>()(
               if (members.some((exercise) => {
                 const last = exercise.sets[exercise.sets.length - 1];
                 return last?.completed || state.workoutProgress?.[exercise.id]?.sets.some((set) => set.id === last?.id)
-                  || (hasTimer(exercise) && state.durationSetTimer?.setId === last?.id);
+                  || (state.durationSetTimer?.exerciseId === exercise.id && state.durationSetTimer.setId === last?.id)
+                  || isRunOnSet(state.activeRun, exercise.id, last?.id);
               })) return "A round with a completed set or duration timer cannot be removed.";
               exercises = removeLastSupersetRound(exercises, edit.supersetId);
               break;
@@ -293,11 +382,13 @@ export const useWorkoutStore = create<WorkoutState>()(
               break;
             case "deleteGroup":
               if (!edit.confirmed) return "Confirm deletion of the superset’s exercises first.";
+              if (members.some((exercise) => exercise.id === state.activeRun?.exerciseId)) return FINISH_RUN_FIRST;
               exercises = exercises.filter((exercise) => exercise.supersetId !== edit.supersetId);
               break;
             case "deleteExercise": {
               const exercise = exercises.find((item) => item.id === edit.exerciseId);
               if (!exercise) return "This exercise no longer exists.";
+              if (state.activeRun?.exerciseId === exercise.id) return FINISH_RUN_FIRST;
               if ((hasProgress(exercise) || hasTimer(exercise)) && !edit.confirmed) return "Confirm deletion of recorded work first.";
               exercises = removeExerciseWithSuperset(exercises, edit.exerciseId);
               break;
@@ -336,12 +427,14 @@ export const useWorkoutStore = create<WorkoutState>()(
 
         get().stopWorkoutTimer();
         set({
+          activeRun: null,
           activeWorkoutDraft: activeWorkout,
         });
       },
 
       updateWorkout: ({ sessionId, uid, exercises, name, notes }) => {
         set({
+          activeRun: keepRunWithSet(get().activeRun, exercises),
           activeWorkoutDraft: {
             ...get().activeWorkoutDraft,
             sessionId,
@@ -362,7 +455,7 @@ export const useWorkoutStore = create<WorkoutState>()(
             ? {
                 name: payload.name,
                 workoutType: payload.workoutType,
-                exercises: payload.exercises.map(normalizeExerciseUnits),
+                exercises: payload.exercises.map(normalizeExerciseUnits).map(withoutDistanceTimes),
                 notes: payload.notes,
                 crewWorkout: payload.crewWorkout,
               }
@@ -420,7 +513,8 @@ export const useWorkoutStore = create<WorkoutState>()(
         const completedSets = currentExerciseProgress?.sets ?? [];
         const currentSet = currentExercise.sets[getCurrentSetIndex(currentExercise, workoutProgress)];
 
-        if (!currentSet || currentSet.id !== setId) {
+        // A run has to be finished first, so its time and distance are saved with the set.
+        if (!currentSet || currentSet.id !== setId || isRunOnSet(get().activeRun, exerciseId, setId)) {
           return EMPTY_COMPLETE_CURRENT_SET_RESULT;
         }
 
@@ -606,7 +700,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           id: `${uuidv4()}-template`,
           ...(overwriteTemplateId ? { overwriteTemplateId } : {}),
           name: template.name,
-          exercises: template.exercises.map(normalizeExerciseUnits),
+          exercises: template.exercises.map(normalizeExerciseUnits).map(withoutDistanceTimes),
           notes: template.notes,
           workoutType: template.workoutType,
         };
@@ -639,6 +733,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           duration: undefined,
           completeWorkoutResponse: undefined,
           durationSetTimer: null,
+          activeRun: null,
         });
       },
 
@@ -663,6 +758,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         completeWorkoutResponse: state.completeWorkoutResponse,
         durationSetTimer: state.durationSetTimer,
         workoutTimer: state.workoutTimer,
+        activeRun: state.activeRun,
       }),
     },
   ),

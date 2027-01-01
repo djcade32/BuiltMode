@@ -205,3 +205,40 @@ test("a completion-only activity shows no set count and finishes in one tap", as
   await completeSetFromNotification(action());
   expect(useWorkoutStore.getState().isWorkoutComplete).toBe(true);
 });
+
+test("a run shows its own clock, distance and pace without a complete button", async () => {
+  const workout = useWorkoutStore.getState().activeWorkoutDraft!;
+  const startedAtMs = Date.now();
+  useWorkoutStore.setState({
+    activeWorkoutDraft: { ...workout, exercises: [makeExercise({ id: "run", name: "Outdoor Running", metricType: "distance", units: "mi", sets: [{ id: "r1" }] })] },
+    activeRun: { exerciseId: "run", setId: "r1", usesGps: true, startedAtMs, previousElapsedMs: 480_000, distanceMeters: 1609.344, lastPoint: null },
+  });
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({
+    text: "Outdoor Running · 1.00 mi · 8:00 /mi", timerStartedAtMs: startedAtMs - 480_000, isPaused: false, exerciseId: null, setId: null, timer: null,
+  }));
+
+  useWorkoutStore.getState().pauseRun();
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({
+    text: "Outdoor Running · 1.00 mi · 8:00 /mi · Paused at 08:00", isPaused: true,
+  }));
+
+  useWorkoutStore.getState().finishRun();
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ setId: "r1", actionLabel: "Finish Exercise" }));
+});
+
+test("a run that hasn't started says where to start it, without a complete button", async () => {
+  const workout = useWorkoutStore.getState().activeWorkoutDraft!;
+  const run = makeExercise({ id: "run", name: "Outdoor Running", metricType: "distance", units: "mi", sets: [{ id: "r1" }] });
+  useWorkoutStore.setState({ activeWorkoutDraft: { ...workout, exercises: [run] } });
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({
+    text: "Outdoor Running · Open BuiltMode to start your run", exerciseId: null, setId: null,
+  }));
+
+  useWorkoutStore.setState({ activeWorkoutDraft: { ...workout, exercises: [{ ...run, sets: [{ id: "r1", durationSec: 1650 }] }] } });
+  await reconcileWorkoutNotification();
+  expect(mockShow).toHaveBeenLastCalledWith(expect.objectContaining({ exerciseId: "run", setId: "r1", actionLabel: "Finish Exercise" }));
+});
