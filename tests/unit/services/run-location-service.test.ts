@@ -1,4 +1,4 @@
-import { startRun } from "@/services/run-location-service";
+import { hasAskedForLocation, startRun } from "@/services/run-location-service";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
@@ -13,6 +13,7 @@ jest.mock("expo-task-manager", () => ({ defineTask: (_name: string, task: any) =
 jest.mock("expo-location", () => ({
   Accuracy: { Highest: 5 },
   ActivityType: { Fitness: 3 },
+  getForegroundPermissionsAsync: jest.fn(),
   requestForegroundPermissionsAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),
   hasStartedLocationUpdatesAsync: jest.fn(async () => mockIsTracking),
@@ -73,6 +74,16 @@ test.each([
   await startRun(outdoor, "1");
   expect(getRun()).toMatchObject({ setId: "1", usesGps: false });
   expect(start).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["undetermined", false],
+  ["granted", true],
+  ["denied", true],
+])("knows whether the phone has asked when location is %s", async (status, hasAsked) => {
+  (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ status });
+  expect(await hasAskedForLocation()).toBe(hasAsked);
+  expect(askPermission).not.toHaveBeenCalled();
 });
 
 test("a treadmill run never asks for location", async () => {

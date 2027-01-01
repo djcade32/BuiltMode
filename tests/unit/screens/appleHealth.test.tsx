@@ -40,7 +40,7 @@ test("shows explanation without requesting permission and permits skipping once"
   fireEvent.press(screen.getByText("Not now"));
   fireEvent.press(screen.getByText("Not now"));
   expect(mockNextScreen).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/milestoneSharing");
+  expect(mockReplace).toHaveBeenCalledWith("/(protected)/(onboarding)/location");
   expect(useAppleHealthPreferencesStore.getState().enabledByUid).toEqual({});
 });
 

@@ -26,7 +26,7 @@ const initialOnboardingState = {
   homeTimezone: undefined,
   automaticallyShareMilestones: false,
   milestoneSharingUid: undefined,
-  numOfScreens: 12,
+  numOfScreens: 13,
   currentScreen: 1,
   isCreatingUser: false,
 };
@@ -85,19 +85,19 @@ describe("onboarding store", () => {
   test("hydration does not restore the old eight-step onboarding count", () => {
     const state = useOnboardingStore.getState();
     const hydrated = useOnboardingStore.persist.getOptions().merge!({ numOfScreens: 8, currentScreen: 1 }, state);
-    expect(hydrated.numOfScreens).toBe(12);
+    expect(hydrated.numOfScreens).toBe(13);
     expect(hydrated.nextScreen).toBe(state.nextScreen);
   });
 
   test("nextScreen does not exceed numOfScreens", () => {
     useOnboardingStore.setState({
       ...useOnboardingStore.getState(),
-      currentScreen: 12,
+      currentScreen: 13,
     });
 
     useOnboardingStore.getState().nextScreen();
 
-    expect(useOnboardingStore.getState().currentScreen).toBe(12);
+    expect(useOnboardingStore.getState().currentScreen).toBe(13);
   });
 
   test("prevScreen decrements currentScreen", () => {
@@ -388,7 +388,7 @@ describe("onboarding store", () => {
 });
 
 
-test.each([["ios", 12], ["android", 12], ["web", 11]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
+test.each([["ios", 13], ["android", 13], ["web", 11]] as const)("%s uses %s steps after reset and hydration", (platform, expected) => {
   jest.replaceProperty(Platform, "OS", platform);
   useOnboardingStore.getState().resetState();
   expect(useOnboardingStore.getState().numOfScreens).toBe(expected);

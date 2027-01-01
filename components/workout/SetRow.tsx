@@ -1,10 +1,10 @@
 import { ThemedText } from "@/components/themed-text";
-import { Border, Colors, Typography } from "@/constants/theme";
+import { Colors, Typography } from "@/constants/theme";
 import type { LastSet } from "@/lib/utils/lastSession";
-import { Feather } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import PreviousSet from "./PreviousSet";
+import SetCheckmark from "./SetCheckmark";
 import { SET_COLUMNS, SET_LABEL_WIDTHS, type SetLabel } from "./SetTableHeader";
 
 type Props = {
@@ -33,9 +33,7 @@ const SetRow = ({
   <View style={[styles.container, style]}>
     <View style={[styles.numberColumn, { width: SET_LABEL_WIDTHS[setLabel] }]}>
       {isCompleted ? (
-        <View style={styles.checkmark}>
-          <Feather name="check" size={12} color={Colors.accent.primary} />
-        </View>
+        <SetCheckmark />
       ) : (
         <ThemedText style={styles.number}>{setNumber}</ThemedText>
       )}
@@ -62,13 +60,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     letterSpacing: 0.6,
     lineHeight: 20,
-  },
-  checkmark: {
-    width: 20,
-    height: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.md,
   },
 });

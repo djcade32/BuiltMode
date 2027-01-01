@@ -25,8 +25,18 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(RUN_LOCATION_TA
   );
 });
 
+/** False until the phone has asked the user for location, so the app can explain why first. */
+export async function hasAskedForLocation(): Promise<boolean> {
+  try {
+    return (await Location.getForegroundPermissionsAsync()).status !== "undetermined";
+  } catch (error) {
+    console.warn("Unable to check location access:", error);
+    return true;
+  }
+}
+
 /** Asks the first time. False when location is off, denied, or only approximate, which can't measure a run. */
-async function canUseGps(): Promise<boolean> {
+export async function requestRunLocation(): Promise<boolean> {
   try {
     const permission = await Location.requestForegroundPermissionsAsync();
     const isApproximate = permission.ios?.accuracy === "reduced" || permission.android?.accuracy === "coarse";
@@ -39,7 +49,7 @@ async function canUseGps(): Promise<boolean> {
 
 /** Starts or continues a run. Without location, the run is still timed. */
 export async function startRun(exercise: Exercise, setId: string): Promise<void> {
-  const usesGps = isGpsRun(exercise) && (await canUseGps());
+  const usesGps = isGpsRun(exercise) && (await requestRunLocation());
   useWorkoutStore.getState().startRun({ exerciseId: exercise.id, setId, usesGps });
 }
 

@@ -1,11 +1,12 @@
 import { ThemedText } from "@/components/themed-text";
+import RunLocationModal from "@/components/workout/RunLocationModal";
 import ThemedButton from "@/components/ui/ThemedButton";
 import { Border, Colors, Typography } from "@/constants/theme";
 import type { LastSet } from "@/lib/utils/lastSession";
 import { getRunElapsedSeconds, getRunLabels, isGpsRun, type ActiveRun } from "@/lib/utils/runTracker";
 import { durationTimeString } from "@/lib/utils/time";
 import type { Exercise, ExerciseSet } from "@/packages/shared/src";
-import { startRun } from "@/services/run-location-service";
+import { hasAskedForLocation, startRun } from "@/services/run-location-service";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useEffect, useState } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
@@ -32,10 +33,22 @@ const RunTracker = ({ exercise, set, run, lastSet, onEnterManually }: Props) =>
 const RunReady = ({ exercise, set, lastSet, onEnterManually }: Omit<Props, "run">) => {
   // The first start waits for the user to answer the location question.
   const [isStarting, setIsStarting] = useState(false);
+  const [isExplainingLocation, setIsExplainingLocation] = useState(false);
+
+  const start = async () => {
+    setIsExplainingLocation(false);
+    await startRun(exercise, set.id);
+    setIsStarting(false);
+  };
 
   const handleStart = async () => {
     setIsStarting(true);
-    await startRun(exercise, set.id);
+    if (isGpsRun(exercise) && !(await hasAskedForLocation())) setIsExplainingLocation(true);
+    else await start();
+  };
+
+  const handleCancel = () => {
+    setIsExplainingLocation(false);
     setIsStarting(false);
   };
 
@@ -68,6 +81,7 @@ const RunReady = ({ exercise, set, lastSet, onEnterManually }: Omit<Props, "run"
       >
         <ThemedText style={styles.textButtonLabel}>Enter it myself</ThemedText>
       </TouchableOpacity>
+      {isExplainingLocation && <RunLocationModal onContinue={start} onCancel={handleCancel} />}
     </View>
   );
 };

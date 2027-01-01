@@ -61,7 +61,7 @@ const getInitialValues = () => ({
   homeTimezone: undefined,
   automaticallyShareMilestones: false,
   milestoneSharingUid: undefined,
-  numOfScreens: Platform.OS === "ios" || Platform.OS === "android" ? 12 : 11,
+  numOfScreens: Platform.OS === "ios" || Platform.OS === "android" ? 13 : 11,
   currentScreen: 1,
   isCreatingUser: false,
 });

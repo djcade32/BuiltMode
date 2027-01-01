@@ -1,6 +1,6 @@
 import RunTracker from "@/components/workout/RunTracker";
 import type { ActiveRun } from "@/lib/utils/runTracker";
-import { startRun } from "@/services/run-location-service";
+import { hasAskedForLocation, startRun } from "@/services/run-location-service";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { makeExercise } from "../../test-utils/workout-fixtures";
@@ -8,7 +8,10 @@ import { makeExercise } from "../../test-utils/workout-fixtures";
 jest.unmock("@/components/ui/ThemedButton");
 const mockActions = { pauseRun: jest.fn(), resumeRun: jest.fn(), finishRun: jest.fn() };
 jest.mock("@/stores/workout-store", () => ({ useWorkoutStore: { getState: () => mockActions } }));
-jest.mock("@/services/run-location-service", () => ({ startRun: jest.fn().mockResolvedValue(undefined) }));
+jest.mock("@/services/run-location-service", () => ({
+  hasAskedForLocation: jest.fn().mockResolvedValue(true),
+  startRun: jest.fn().mockResolvedValue(undefined),
+}));
 
 const NOW = 2_000_000;
 const outdoor = makeExercise({ id: "run", name: "Outdoor Running", metricType: "distance", units: "mi", sets: [{ id: "1" }] });
@@ -32,9 +35,28 @@ test("starts a run once, or lets the user type it in", async () => {
   expect(onEnterManually).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText("START RUN"));
   fireEvent.press(screen.getByText("START RUN"));
+  await waitFor(() => expect(screen.getByText("Enter it myself")).toBeEnabled());
   expect(startRun).toHaveBeenCalledTimes(1);
   expect(startRun).toHaveBeenCalledWith(outdoor, "1");
-  await waitFor(() => expect(screen.getByText("Enter it myself")).toBeEnabled());
+  expect(screen.queryByText("Measure your distance")).toBeNull();
+});
+
+test("explains location before the phone asks for it, then starts the run", async () => {
+  jest.mocked(hasAskedForLocation).mockResolvedValueOnce(false);
+  show(null);
+  fireEvent.press(screen.getByText("START RUN"));
+  expect(await screen.findByText("Measure your distance")).toBeTruthy();
+  expect(startRun).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText("CONTINUE"));
+  await waitFor(() => expect(startRun).toHaveBeenCalledWith(outdoor, "1"));
+  expect(screen.queryByText("Measure your distance")).toBeNull();
+});
+
+test("a treadmill run starts without mentioning location", async () => {
+  show(null, { ...outdoor, exerciseId: "running-treadmill" });
+  fireEvent.press(screen.getByText("START RUN"));
+  await waitFor(() => expect(startRun).toHaveBeenCalledTimes(1));
+  expect(hasAskedForLocation).not.toHaveBeenCalled();
 });
 
 test("shows a planned distance before starting", () => {

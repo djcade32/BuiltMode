@@ -1,4 +1,5 @@
 import ActiveDistanceSetItem from "@/components/workout/exerciseSetItems/ActiveDistanceSetItem";
+import SetCheckmark from "@/components/workout/SetCheckmark";
 import type { ExerciseSet } from "@/packages/shared/src";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import React, { useState } from "react";
@@ -49,6 +50,7 @@ test("keeps a decimal point while typing and accepts runs over an hour", () => {
 
 test("another attempt is one line until tapped", () => {
   render(<Attempt set={{ id: "1", distanceMiles: 2, durationSec: 1064 }} isActive={false} isCompleted />);
+  expect(screen.UNSAFE_getByType(SetCheckmark)).toBeTruthy();
   expect(screen.queryByLabelText("Attempt 1 time")).toBeNull();
   fireEvent.press(screen.getByLabelText("Attempt 1, completed: 2 mi in 17:44, 8:52 /mi"));
   expect(screen.getByLabelText("Attempt 1 time")).toBeTruthy();

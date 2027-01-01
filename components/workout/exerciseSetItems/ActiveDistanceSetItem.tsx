@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import RunTracker from "@/components/workout/RunTracker";
+import SetCheckmark from "@/components/workout/SetCheckmark";
 import Input from "@/components/ui/Input";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { timeStringToSeconds } from "@/lib/utils/conversions";
@@ -120,7 +121,7 @@ const ActiveDistanceSetItem = ({
         >
           <View style={styles.status}>
             {isCompleted ? (
-              <Feather name="check" size={16} color={Colors.accent.primary} />
+              <SetCheckmark />
             ) : (
               <ThemedText style={styles.secondaryNumber}>{setNumber}</ThemedText>
             )}
