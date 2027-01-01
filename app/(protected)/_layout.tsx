@@ -16,6 +16,7 @@ import {
   subscribeToNotificationOpens,
   subscribeToPushTokenRefresh,
 } from "@/services/notification-service";
+import { useHomeWidgets } from "@/hooks/useHomeWidgets";
 import { useAuthStore } from "@/stores/auth-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Redirect, Stack, usePathname, useRouter } from "expo-router";
@@ -41,6 +42,8 @@ const AcceptedApp = () => {
 
   const router = useRouter();
   const pathname = usePathname();
+
+  useHomeWidgets();
 
   useEffect(() => {
     const unsubscribeForeground = subscribeToForegroundNotifications();

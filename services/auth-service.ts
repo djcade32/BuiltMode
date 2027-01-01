@@ -1,4 +1,5 @@
 import { auth } from "@/lib/firebase";
+import { clearHomeWidgets } from "@/services/widgets/home-widget-service";
 import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -43,7 +44,11 @@ export const signUpWithEmail = async ({ name, email, password }: SignUpParams) =
 };
 
 export const signOutUser = async () => {
-  await signOut(auth);
+  try {
+    await signOut(auth);
+  } finally {
+    clearHomeWidgets();
+  }
 };
 
 export const resetPassword = async (email: string) => {
