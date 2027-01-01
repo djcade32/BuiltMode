@@ -1,0 +1,35 @@
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:${kotlinVersion}")
+  }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+group = 'expo.modules.builtmodehomewidgets'
+version = '1.0.0'
+
+// Keep generated local-module files inside the app's ignored Android build directory.
+layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('builtmode-home-widgets'))
+
+android {
+  namespace 'expo.modules.builtmodehomewidgets'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  buildFeatures {
+    compose true
+  }
+}
+
+dependencies {
+  // Same version as expo-widgets, which already includes Glance in the app.
+  implementation 'androidx.glance:glance-appwidget:1.2.0-rc01'
+}
