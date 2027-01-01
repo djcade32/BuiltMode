@@ -50,7 +50,7 @@ test("dismissal hides the banner and refreshes the other milestone views", async
   await screen.findByText("MILESTONE REACHED");
   jest.mocked(getWorkoutMilestones).mockResolvedValue([{ ...activity, dismissedAt: Date.now() }]);
   await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
-  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).not.toBeOnTheScreen());
   expect(updateMilestone).toHaveBeenCalledWith(activity.id, "dismiss");
 });
 test("manual sharing uses the existing sheet and removes the handled announcement", async () => {
@@ -60,7 +60,7 @@ test("manual sharing uses the existing sheet and removes the handled announcemen
   fireEvent.press(screen.getByText("Confirm share"));
   expect(await screen.findByText("Done")).toBeTruthy();
   fireEvent.press(screen.getByText("Done"));
-  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).not.toBeOnTheScreen());
 });
 test("leaves no gap when the workout earned no milestone", async () => {
   let finishLoading: (milestones: Milestone[]) => void = () => {};

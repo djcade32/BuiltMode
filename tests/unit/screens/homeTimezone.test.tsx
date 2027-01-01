@@ -55,7 +55,7 @@ test("cancels a pending change and immediately clears the pending row", async ()
   (updateHomeTimezone as jest.Mock).mockResolvedValue({ homeTimezone: profile.homeTimezone, effectiveAt: null, effectiveWeekId: null });
   renderSetting();
   fireEvent.press(screen.getByText("Cancel Pending Timezone Change"));
-  await waitFor(() => expect(screen.queryByText(/Pending:/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Pending:/)).not.toBeOnTheScreen());
   expect((updateHomeTimezone as jest.Mock).mock.calls[0][0]).toEqual({ homeTimezone: profile.homeTimezone });
   expect(useUserStore.getState().user?.homeTimezone).toBe(profile.homeTimezone);
 });
@@ -76,7 +76,7 @@ test("prevents duplicate submissions while saving", async () => {
   confirmTimezone();
   await waitFor(() => expect(updateHomeTimezone).toHaveBeenCalledTimes(1));
   await act(async () => finish(result));
-  await waitFor(() => expect(screen.queryByText("Saving timezone change...")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Saving timezone change...")).not.toBeOnTheScreen());
 });
 
 test("does not overwrite a different account after leaving Settings", async () => {
