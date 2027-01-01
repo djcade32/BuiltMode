@@ -224,3 +224,25 @@ test("volume points total weight × reps per workout, oldest first, in the lates
   expect(points.map(({ sessionId, value }) => [sessionId, value])).toEqual([["s2", 907], ["s3", 500]]);
   expect(points[0].date).toEqual(new Date(2026, 11, 3));
 });
+
+test("a completion-only session is summarized as completed", () => {
+  expect(summarizeSession([{ metricType: "completion", units: null, sets: [{ id: "1" }] }]))
+    .toEqual([{ value: "Completed", label: "" }]);
+});
+
+test("volume leaves out removed sets and workouts before a fresh start", () => {
+  const workout = (sessionId: string, day: number, sets: any[]) => ({
+    sessionId,
+    workoutLocalDate: `2026-12-0${day}`,
+    completedAt: { seconds: day, nanoseconds: 0 },
+    exercises: [{ exerciseId: "bench", name: "Bench", metricType: "weight_reps", units: "lbs", sets }],
+  }) as any;
+  const { points } = getSessionVolumePoints([
+    workout("s3", 3, [{ id: "a", weight: 2250, reps: 5 }, { id: "b", weight: 100, reps: 5 }]),
+    workout("s2", 2, [{ id: "a", weight: 100, reps: 10 }]),
+    workout("s1", 1, [{ id: "a", weight: 100, reps: 10 }]),
+  ], "bench", { freshStartAt: { seconds: 2, nanoseconds: 0 } as any, removedSets: [{ sessionId: "s3", setId: "a" }] });
+
+  // The same set ID in another workout still counts, as does a workout at the exact start time.
+  expect(points.map(({ sessionId, value }) => [sessionId, value])).toEqual([["s2", 1000], ["s3", 500]]);
+});

@@ -34,6 +34,8 @@ const externalAuthId = new URLSearchParams(location.search).get("external_auth_i
 const form = document.getElementById("login-form");
 const submitButton = document.getElementById("submit");
 const errorText = document.getElementById("error");
+const readTrainingBox = document.getElementById("can-read-training");
+const editTemplatesBox = document.getElementById("can-edit-templates");
 
 function getErrorMessage(error) {
   switch (error.code) {
@@ -65,7 +67,11 @@ async function handleSubmit(event) {
 
   try {
     await signInWithEmailAndPassword(auth, form.email.value.trim(), form.password.value);
-    const { data } = await completeAiConnection({ externalAuthId });
+    const { data } = await completeAiConnection({
+      externalAuthId,
+      canReadTraining: readTrainingBox.checked,
+      canEditTemplates: editTemplatesBox.checked,
+    });
     // This link grants access to the account, so never show or log it.
     location.replace(data.redirectUrl);
   } catch (error) {
@@ -73,6 +79,14 @@ async function handleSubmit(event) {
     submitButton.disabled = false;
   }
 }
+
+// An assistant has to read a template before it can edit it, so the two boxes follow each other.
+editTemplatesBox.addEventListener("change", () => {
+  if (editTemplatesBox.checked) readTrainingBox.checked = true;
+});
+readTrainingBox.addEventListener("change", () => {
+  if (!readTrainingBox.checked) editTemplatesBox.checked = false;
+});
 
 if (externalAuthId) {
   form.addEventListener("submit", handleSubmit);

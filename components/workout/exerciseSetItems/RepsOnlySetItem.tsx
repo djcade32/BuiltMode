@@ -1,11 +1,12 @@
-import { ThemedText } from "@/components/themed-text";
 import Input from "@/components/ui/Input";
-import { Border, Colors, Typography } from "@/constants/theme";
+import { Colors, Typography } from "@/constants/theme";
 import { Exercise, ExerciseSet } from "@/packages/shared/src";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SetUpdateTransaction } from "../BuildExerciseItem";
+import { RepRangeButton } from "../RepRangeSheet";
+import { SET_COLUMNS } from "../SetTableHeader";
 
 type Props = {
   exerciseId: string;
@@ -15,12 +16,12 @@ type Props = {
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
   exercise: Exercise;
   usedForBuilding?: boolean;
+  /** Opens the rep range sheet. Only used while building. */
+  onEditRepRange?: () => void;
   setUpdateTransactions?: SetUpdateTransaction[] | null;
   setSetUpdateTransactions?: React.Dispatch<React.SetStateAction<SetUpdateTransaction[] | null>>;
   cascade?: boolean;
   isActive?: boolean;
-  isCompleted?: boolean;
-  containerStyle?: ViewStyle;
   autoFocus?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -53,16 +54,16 @@ const RepsOnlySetItem = ({
   exerciseId,
   exercise,
   usedForBuilding = true,
+  onEditRepRange,
   setUpdateTransactions,
   setSetUpdateTransactions,
   cascade = true,
   isActive = false,
-  isCompleted = false,
-  containerStyle,
   autoFocus = false,
   onBlur,
   onFocus,
 }: Props) => {
+  const { repRange } = exercise;
   const hasMountedRef = useRef(false);
 
   const [isRepsTouched, setIsRepsTouched] = useState(false);
@@ -78,6 +79,8 @@ const RepsOnlySetItem = ({
 
   useEffect(() => {
     if (setIndex <= 1) return;
+    // While logging, an exercise with a rep range starts from last time's reps instead.
+    if (repRange && !usedForBuilding) return;
 
     const previousSet = exercise.sets[setIndex - 2];
 
@@ -176,46 +179,40 @@ const RepsOnlySetItem = ({
   };
 
   return (
-    <View style={[styles.exerciseSetContainer, containerStyle]}>
-      {isCompleted && (
-        <View style={styles.checkmarkIconContainer}>
-          <Feather name="check" size={12} color={Colors.accent.primary} />
-        </View>
-      )}
-
-      {isActive && isCompleted ? null : (
-        <ThemedText style={styles.exerciseSetSetText}>
-          ROUND{"\n"}
-          {setIndex}
-        </ThemedText>
-      )}
-
-      <View style={styles.exerciseSetInputs}>
-        <Input
-          placeholder="0"
-          placeholderTextColor={Colors.icon}
-          value={set.reps?.toString() ?? "0"}
-          onChangeText={handleEditReps}
-          postText="reps"
-          postTextStyle={{ color: Colors.icon, fontSize: 12 }}
-          containerStyle={{ ...styles.setInput, borderColor: isActive ? "#c6a34a50" : Colors.inputBorder }}
-          keyboardType="number-pad"
-          onBlur={onBlur}
-          onFocus={onFocus}
-          autoFocus={autoFocus}
-          style={
-            isActive
-              ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
-              : {
-                  color: usedForBuilding
-                    ? hasRepsBeenTouched()
-                      ? Colors.text.primary
-                      : Colors.text.secondary
-                    : Colors.text.primary,
-                }
-          }
-          selectTextOnFocus
-        />
+    <View style={styles.container}>
+      <View style={styles.inputs}>
+        {repRange && usedForBuilding ? (
+          <RepRangeButton repRange={repRange} width={SET_COLUMNS.single} onPress={onEditRepRange} />
+        ) : (
+          <Input
+            placeholder="0"
+            placeholderTextColor={Colors.icon}
+            value={(set.reps ?? repRange?.min ?? 0).toString()}
+            onChangeText={handleEditReps}
+            containerStyle={{
+              ...styles.setInput,
+              width: SET_COLUMNS.single,
+              borderColor: isActive ? "#c6a34a50" : Colors.inputBorder,
+            }}
+            keyboardType="number-pad"
+            onBlur={onBlur}
+            onFocus={onFocus}
+            autoFocus={autoFocus}
+            style={[
+              styles.inputText,
+              isActive
+                ? { color: Colors.accent.primary, fontFamily: Typography.family.primary.semibold }
+                : {
+                    color: usedForBuilding
+                      ? hasRepsBeenTouched()
+                        ? Colors.text.primary
+                        : Colors.text.secondary
+                      : Colors.text.primary,
+                  },
+            ]}
+            selectTextOnFocus
+          />
+        )}
       </View>
 
       <View style={{ alignItems: "flex-end" }}>
@@ -224,7 +221,7 @@ const RepsOnlySetItem = ({
             <Feather name="x" size={16} color={Colors.icon} />
           </Pressable>
         ) : (
-          <View style={{ width: 16 }} />
+          <View style={{ width: SET_COLUMNS.remove }} />
         )}
       </View>
     </View>
@@ -234,40 +231,22 @@ const RepsOnlySetItem = ({
 export default RepsOnlySetItem;
 
 const styles = StyleSheet.create({
-  exerciseSetContainer: {
+  container: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    backgroundColor: "#1f222888",
-    borderRadius: Border.radius.md,
-    padding: 10,
-    gap: 10,
+    gap: SET_COLUMNS.gap,
   },
-  exerciseSetSetText: {
-    color: Colors.icon,
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    lineHeight: 16,
-  },
-  exerciseSetInputs: {
-    flex: 1,
+  inputs: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: SET_COLUMNS.gap,
+  },
+  inputText: {
+    textAlign: "center",
   },
   setInput: {
     backgroundColor: Colors.background.primary,
-    width: "100%",
     gap: 2,
     paddingHorizontal: 8,
-  },
-  checkmarkIconContainer: {
-    width: 20,
-    height: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.sm,
   },
 });

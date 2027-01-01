@@ -20,6 +20,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn(), push: jes
 jest.mock('@/components/ui/Avatar', () => () => null);
 jest.mock('@/hooks/user/usePublicProfile', () => ({ usePublicProfile: () => ({ profile: null }) }));
 jest.mock('@/components/feed/ReportPostModal', () => () => null);
+jest.mock('@/components/workout/ShareWorkoutSheet', () => () => null);
 jest.mock('@/components/feed/feedItems/WeeklyProgressBar', () => () => null);
 jest.mock('react-native-linear-gradient', () => require('react-native').View);
 jest.mock('@/components/feed/FeedItemRespectUsersSheet', () => function MockRespectUsersSheet() {

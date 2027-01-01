@@ -88,6 +88,15 @@ describe("confirmWorkout", () => {
     expect(mockBack).toHaveBeenCalled();
   });
 
+  it("lists a completion-only activity without a set count", () => {
+    const initial = makeInitialWorkout();
+    initial.exercises = [{ ...initial.exercises[0], name: "Yoga", metricType: "completion", sets: [{ id: "1" }] }];
+    useWorkoutStore.getState().setInitialWorkout(initial);
+    const view = render(<ConfirmWorkout />);
+    expect(view.getByText("Activity")).toBeTruthy();
+    expect(view.queryByText("1 set")).toBeNull();
+  });
+
   it("shows a superset and starts with its relationship intact", () => {
     const initial = makeInitialWorkout();
     initial.exercises = initial.exercises.map((exercise) => ({ ...exercise, supersetId: "pair" }));

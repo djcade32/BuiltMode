@@ -3,6 +3,7 @@ import { uploadImageAsync } from "@/lib/firestorage";
 import { createUserProfile } from "@/services/user-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { useOnboardingStore } from "@/stores/onboarding-store";
+import { usePendingAppLinkStore } from "@/stores/pending-app-link-store";
 
 jest.mock("@/lib/firestorage", () => ({
   uploadImageAsync: jest.fn(),
@@ -36,6 +37,7 @@ describe("onboarding store", () => {
     jest.replaceProperty(Platform, "OS", "ios");
 
     useOnboardingStore.setState(initialOnboardingState);
+    usePendingAppLinkStore.setState({ pending: null });
 
     useAuthStore.setState({
       user: {
@@ -335,6 +337,36 @@ describe("onboarding store", () => {
     expect(request.birthday).toBe(birthday);
     expect("birthday" in request).toBe(birthday !== undefined);
     expect(useOnboardingStore.getState().birthday).toBeUndefined();
+  });
+
+  test.each([
+    ["an invite received before sign-in", null, "inviter-1"],
+    ["an invite claimed by this account", "user-123", "inviter-1"],
+    ["an invite claimed by another account", "someone-else", undefined],
+  ])("sends invitedByUid for %s", async (_label, ownerUid, expected) => {
+    usePendingAppLinkStore.setState({
+      pending: { destination: { type: "friend-invitation", uid: "inviter-1" }, ownerUid, receivedAt: 1 },
+    });
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    mockedCreateUserProfile.mockResolvedValue({ uid: "user-123" } as any);
+
+    await useOnboardingStore.getState().createUserProfile();
+
+    expect(mockedCreateUserProfile.mock.calls[0][0].invitedByUid).toBe(expected);
+    // Find Friends still needs the link after onboarding.
+    expect(usePendingAppLinkStore.getState().pending).not.toBeNull();
+  });
+
+  test("does not send invitedByUid for a shared workout link", async () => {
+    usePendingAppLinkStore.setState({
+      pending: { destination: { type: "shared-workout", sessionId: "session-1" }, ownerUid: null, receivedAt: 1 },
+    });
+    useOnboardingStore.setState({ username: "norman", goal: "BUILD MUSCLE", weeklyStandard: 4, homeTimezone: "America/New_York" });
+    mockedCreateUserProfile.mockResolvedValue({ uid: "user-123" } as any);
+
+    await useOnboardingStore.getState().createUserProfile();
+
+    expect("invitedByUid" in mockedCreateUserProfile.mock.calls[0][0]).toBe(false);
   });
 
   test("createUserProfile rethrows service errors", async () => {

@@ -1,4 +1,4 @@
-import CalorieAccessPrompt from "@/components/system/CalorieAccessPrompt";
+import HealthAccessPrompt from "@/components/system/HealthAccessPrompt";
 import {
   getAppleHealthWorkoutAuthorizationStatus,
   requestAppleHealthWorkoutAuthorization,
@@ -22,7 +22,7 @@ jest.mock("@/services/apple-health-service", () => ({
 }));
 
 const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(2000); });
-const asked = () => useAppleHealthPreferencesStore.getState().calorieAccessAskedByUid.alice === true;
+const asked = () => useAppleHealthPreferencesStore.getState().readAccessAskedByUid.alice === true;
 const press = (label: string) => act(async () => {
   const buttons = jest.mocked(Alert.alert).mock.calls[0][2]!;
   await buttons.find(({ text }) => text === label)!.onPress!();
@@ -39,7 +39,7 @@ beforeEach(() => {
   Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
   jest.mocked(getAppleHealthWorkoutAuthorizationStatus).mockResolvedValue("authorized");
   jest.mocked(requestAppleHealthWorkoutAuthorization).mockResolvedValue("authorized");
-  useAppleHealthPreferencesStore.setState({ enabledByUid: { alice: true }, calorieAccessAskedByUid: {} });
+  useAppleHealthPreferencesStore.setState({ enabledByUid: { alice: true }, readAccessAskedByUid: {} });
   useWorkoutStore.setState({ activeWorkoutDraft: null });
   usePendingAppLinkStore.setState({ pending: null });
   usePendingMilestoneNotificationStore.setState({ pending: null });
@@ -54,10 +54,10 @@ test.each([["ios", "Apple Health"], ["android", "Health Connect"]] as const)(
   "%s: Continue requests access and does not ask again",
   async (platform, appName) => {
     jest.replaceProperty(Platform, "OS", platform);
-    const view = render(<CalorieAccessPrompt uid="alice" />);
+    const view = render(<HealthAccessPrompt uid="alice" />);
     await settle();
     expect(Alert.alert).toHaveBeenCalledWith(
-      "See calories on your workouts", expect.stringContaining(appName), expect.any(Array), expect.any(Object),
+      "Track with a watch too?", expect.stringContaining(appName), expect.any(Array), expect.any(Object),
     );
     expect(requestAppleHealthWorkoutAuthorization).not.toHaveBeenCalled();
     await press("Continue");
@@ -65,20 +65,20 @@ test.each([["ios", "Apple Health"], ["android", "Health Connect"]] as const)(
     expect(asked()).toBe(true);
 
     view.unmount();
-    render(<CalorieAccessPrompt uid="alice" />);
+    render(<HealthAccessPrompt uid="alice" />);
     await settle();
     expect(Alert.alert).toHaveBeenCalledTimes(1);
   },
 );
 
 test("Not now is remembered after a restart without requesting access", async () => {
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   await press("Not now");
   expect(requestAppleHealthWorkoutAuthorization).not.toHaveBeenCalled();
 
   const saved = await mmkvStorage.getItem("apple-health-preferences");
-  useAppleHealthPreferencesStore.setState({ calorieAccessAskedByUid: {} });
+  useAppleHealthPreferencesStore.setState({ readAccessAskedByUid: {} });
   await mmkvStorage.setItem("apple-health-preferences", saved!);
   await useAppleHealthPreferencesStore.persist.rehydrate();
   expect(asked()).toBe(true);
@@ -86,7 +86,7 @@ test("Not now is remembered after a restart without requesting access", async ()
 
 test("never-connected and newly connected accounts are not prompted", async () => {
   useAppleHealthPreferencesStore.setState({ enabledByUid: {} });
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   act(() => useAppleHealthPreferencesStore.getState().setEnabled("alice", true));
   await settle();
@@ -95,7 +95,7 @@ test("never-connected and newly connected accounts are not prompted", async () =
 
 test("does not prompt when workout access was removed", async () => {
   jest.mocked(getAppleHealthWorkoutAuthorizationStatus).mockResolvedValue("denied");
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   expect(Alert.alert).not.toHaveBeenCalled();
   expect(asked()).toBe(false);
@@ -109,14 +109,14 @@ test.each([
   ["a pending app review", () => useAppReviewStore.setState({ pending: { uid: "alice", sessionId: "w1" } })],
 ])("waits during %s", async (_name, setUp) => {
   setUp();
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   expect(Alert.alert).not.toHaveBeenCalled();
   expect(asked()).toBe(false);
 });
 
 test("an account change before Continue does not request access", async () => {
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   mockUid = "bob";
   await press("Continue");
@@ -125,7 +125,7 @@ test("an account change before Continue does not request access", async () => {
 
 test("a failed request explains how to try again", async () => {
   jest.mocked(requestAppleHealthWorkoutAuthorization).mockRejectedValueOnce(new Error("Failed"));
-  render(<CalorieAccessPrompt uid="alice" />);
+  render(<HealthAccessPrompt uid="alice" />);
   await settle();
   await press("Continue");
   expect(Alert.alert).toHaveBeenLastCalledWith("Unable to open Apple Health", expect.stringContaining("BuiltMode Settings"));

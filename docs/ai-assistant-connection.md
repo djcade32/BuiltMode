@@ -1,8 +1,9 @@
 # AI assistant connection
 
 Claude and ChatGPT connect to `https://connect.getbuiltmode.com/mcp`. They can
-search exercises and save new workout templates. They cannot read workouts or
-change existing templates.
+search exercises and save new workout templates. If the user allows it, they can
+also read workouts, PRs, weekly progress and templates, and edit saved templates.
+They cannot delete templates, or read photos, body measurements or calories.
 
 ## How a user connects
 
@@ -15,6 +16,34 @@ change existing templates.
 
 The `redirectUrl` gives access to the account. Never show or log it.
 
+## Permissions
+
+The login page has two optional checkboxes, both off by default.
+`completeAiConnection` saves them in `aiConnections/{uid}`:
+
+- `canReadTraining`: checked by every tool in `aiTraining.ts`.
+- `canEditTemplates`: checked by `edit_workout_template`. It needs
+  `canReadTraining`, because an assistant has to read a template to edit it.
+
+People who connected before a checkbox existed have no saved choice for it, so
+those tools ask them to connect again.
+
+The choices belong to the account, not to one assistant, and the latest sign-in
+decides. Connecting a second assistant without ticking the boxes turns access off
+for both.
+
+The tools list each field they return, so a new field on a workout is not shared
+until someone adds it on purpose.
+
+## Editing templates
+
+- An edit lists every exercise. Those sent with only a `templateExerciseId` are
+  kept exactly, including supersets and values assistants cannot see.
+- The assistant sends back `lastSavedAt`. If the template changed since, the edit
+  is refused.
+- Edits that break a superset, or replace calorie targets, are refused.
+- The previous version is not kept.
+
 ## Where the code lives
 
 - `connect/`: login page, served by Firebase Hosting.
@@ -22,7 +51,8 @@ The `redirectUrl` gives access to the account. Never show or log it.
 - `functions/src/functions/mcp.ts`: the `mcp` and `completeAiConnection` functions.
 - `functions/src/mcp/auth.ts`: checks tokens.
 - `functions/src/mcp/server.ts`: the tools assistants can use.
-- `functions/src/functions/aiTemplate.ts`: exercise search and template creation.
+- `functions/src/functions/aiTemplate.ts`: exercise search, and creating and editing templates.
+- `functions/src/functions/aiTraining.ts`: reads training, and checks permissions.
 - `functions/src/services/workosService.ts`: calls to WorkOS.
 
 ## Settings
@@ -45,12 +75,15 @@ the API key.
 With the Auth and Firestore emulators running, run from `functions/`:
 
 ```bash
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-builtmode npx jest mcp aiTemplate
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-builtmode npx jest mcp aiTemplate aiTraining
 ```
 
 Claude and ChatGPT cannot reach localhost, so test those against production.
 
 ## Deploying
+
+ChatGPT scans the server daily, and new tools can go live without a new
+submission. Publish any privacy policy and help page changes first.
 
 Deploy the functions before the login page:
 

@@ -120,6 +120,20 @@ export const getUserWorkouts = async ({
   }
 };
 
+/**
+ * The user's workouts from one calendar day, in the order they were completed.
+ * `date` is YYYY-MM-DD, the same key the workout calendar counts each day by.
+ */
+export async function getWorkoutsByDate(uid: string, date: string): Promise<Workout[]> {
+  const snapshot = await getDocs(
+    query(collection(db, "workouts"), where("uid", "==", uid), where("localDateKey", "==", date)),
+  );
+  // Sorted here because sorting in the query would need its own Firestore index.
+  return snapshot.docs
+    .map((workout) => workout.data() as Workout)
+    .sort((a, b) => a.completedAt.seconds - b.completedAt.seconds);
+}
+
 export async function getUserWorkoutMonths(uid: string, signal?: AbortSignal): Promise<string[]> {
   const months: string[] = [];
   let before: Date | undefined;

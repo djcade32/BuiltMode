@@ -71,7 +71,7 @@ const ModeScore = () => {
       const user = createdUser && (await checkForUserProfile(createdUser.uid, "server"));
       if (createdUser && user) {
         setUser({ ...user, isPracticeWeek: createdUser.isPracticeWeek });
-        router.replace("/(protected)/(tabs)");
+        router.replace("/(protected)/(onboarding)/inviteFriends");
       } else {
         ErrorAlert();
       }

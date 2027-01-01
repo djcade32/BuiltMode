@@ -9,7 +9,7 @@ test("formats a complete message with a date line and one set per line", () => {
   const text = formatWorkoutShareMessage({ name: "Push Day", durationSeconds: 3120, displayDate: "Thursday, Dec 10",
     displayTime: "5:27 AM", exercises: [bench, pushUps], link });
   expect(text).toBe([
-    "Check out this workout I just completed! 💪",
+    "Check out my workout! 💪",
     "",
     "Push Day",
     "Thursday, Dec 10 at 5:27 AM · 52 min",
@@ -88,4 +88,8 @@ test("formats weight + distance with both of its units", () => {
   const sledPush = exercise({ name: "Sled Push", metricType: "weight_distance", units: "kg", distanceUnit: "m",
     sets: [{ id: "1", weight: 100, distanceMiles: 20 }, { id: "2", weight: 100, distanceMiles: 20 }] });
   expect(format([sledPush])).toContain("Sled Push\nSet 1: 100 kg x 20 m\nSet 2: 100 kg x 20 m");
+});
+test("a completion-only activity says it was completed instead of listing sets", () => {
+  expect(format([exercise({ name: "Yoga", metricType: "completion", units: null, sets: [{ id: "1" }] })]))
+    .toContain("\nYoga\nCompleted\n");
 });

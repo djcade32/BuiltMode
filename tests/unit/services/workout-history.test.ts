@@ -1,4 +1,4 @@
-import { getUserWorkoutMonths, getUserWorkouts } from "@/services/workout-service";
+import { getUserWorkoutMonths, getUserWorkouts, getWorkoutsByDate } from "@/services/workout-service";
 import { formatWorkoutHistoryMonth, getWorkoutHistoryMonth, getWorkoutHistoryMonthStart } from "@/lib/utils/workoutHistoryMonths";
 import { getDocs, limit, orderBy, where } from "firebase/firestore";
 
@@ -63,4 +63,13 @@ test("discovery and grouping agree at a local month boundary", () => {
   expect(getWorkoutHistoryMonth({ seconds: boundary.getTime() / 1000 - 1 })).toBe("2026-10");
   expect(formatWorkoutHistoryMonth("2026-11")).toBe("NOVEMBER 2026");
   expect(() => getWorkoutHistoryMonthStart("2026-13")).toThrow();
+});
+
+test("finds one user's workouts for a day, in the order they were completed", async () => {
+  const workout = (sessionId: string, seconds: number) => ({ data: () => ({ sessionId, completedAt: { seconds } }) });
+  jest.mocked(getDocs).mockResolvedValueOnce({ docs: [workout("evening", 200), workout("morning", 100)] } as any);
+  const workouts = await getWorkoutsByDate("alice", "2026-11-03");
+  expect(workouts.map(({ sessionId }) => sessionId)).toEqual(["morning", "evening"]);
+  expect(where).toHaveBeenCalledWith("uid", "==", "alice");
+  expect(where).toHaveBeenCalledWith("localDateKey", "==", "2026-11-03");
 });

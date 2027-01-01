@@ -135,6 +135,27 @@ describe("handleCreateUserProfile", () => {
     expect(duplicateUserSnap.exists).toBe(false);
     expect((await db.doc(`users/${uid}/milestoneSettings/sharing`).get()).exists).toBe(false);
   });
+
+  test("saves invitedByUid when the inviter has a profile", async () => {
+    await db.doc(`users/${uid2}`).set({ uid: uid2 });
+
+    await handleCreateUserProfile(uid, { ...input, invitedByUid: uid2 });
+
+    expect((await db.doc(`users/${uid}`).get()).get("invitedByUid")).toBe(uid2);
+  });
+
+  test.each([
+    ["an unknown user", "missing-inviter"],
+    ["the new user themselves", "self"],
+  ])("ignores an invite from %s and still creates the profile", async (_label, inviter) => {
+    const invitedByUid = inviter === "self" ? uid : inviter;
+
+    await handleCreateUserProfile(uid, { ...input, invitedByUid });
+
+    const userSnap = await db.doc(`users/${uid}`).get();
+    expect(userSnap.exists).toBe(true);
+    expect(userSnap.get("invitedByUid")).toBeUndefined();
+  });
 });
 
 describe("handleUpdateMetrics", () => {

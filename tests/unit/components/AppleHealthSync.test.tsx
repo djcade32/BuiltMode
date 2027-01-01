@@ -1,11 +1,11 @@
 import AppleHealthSync from "@/components/system/AppleHealthSync";
-import { processAppleHealthExports, retryPendingAppleHealthExports } from "@/services/apple-health-service";
+import { processAppleHealthExports, removeLateDuplicateWorkouts, retryPendingAppleHealthExports } from "@/services/apple-health-service";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import { useAppleHealthExportStore } from "@/stores/apple-health-export-store";
 import { act, render } from "@testing-library/react-native";
 import { AppState, Platform, type AppStateStatus } from "react-native";
 
-jest.mock("@/services/apple-health-service", () => ({ processAppleHealthExports: jest.fn(), retryPendingAppleHealthExports: jest.fn() }));
+jest.mock("@/services/apple-health-service", () => ({ processAppleHealthExports: jest.fn(), removeLateDuplicateWorkouts: jest.fn(), retryPendingAppleHealthExports: jest.fn() }));
 let onChange: (state: AppStateStatus) => void;
 const remove = jest.fn();
 beforeEach(() => {
@@ -62,4 +62,16 @@ test("web never starts export processing", () => {
   jest.replaceProperty(Platform, "OS", "web");
   render(<AppleHealthSync uid="alice" />);
   expect(processAppleHealthExports).not.toHaveBeenCalled();
+});
+
+test("checks for late duplicates each time the app opens, only while connected", () => {
+  render(<AppleHealthSync uid="alice" />);
+  expect(removeLateDuplicateWorkouts).toHaveBeenCalledTimes(1);
+  act(() => onChange("background"));
+  act(() => onChange("active"));
+  expect(removeLateDuplicateWorkouts).toHaveBeenCalledTimes(2);
+  act(() => useAppleHealthPreferencesStore.getState().setEnabled("alice", false));
+  act(() => onChange("background"));
+  act(() => onChange("active"));
+  expect(removeLateDuplicateWorkouts).toHaveBeenCalledTimes(2);
 });

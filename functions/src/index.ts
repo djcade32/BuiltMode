@@ -1,4 +1,5 @@
 import { handleDeleteCustomExercise, handleSaveCustomExercise } from "./functions/customExercise.js";
+import { handleUpdateExerciseRecords } from "./functions/exerciseRecords.js";
 /**
  * Import function triggers from their respective submodules:
  *
@@ -8,7 +9,7 @@ import { handleDeleteCustomExercise, handleSaveCustomExercise } from "./function
  * See a full list of supported triggers at https://firebase.google.com/docs/functions
  */
 
-import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
+import { saveAsTemplateRequestSchema, setTemplateDaysRequestSchema } from "@builtmode/shared/schemas/template";
 import {
   createUserProfileRequestSchema,
   updateHomeTimezoneRequestSchema,
@@ -16,7 +17,7 @@ import {
   weeklyTargetDaysSchema,
 } from "@builtmode/shared/schemas/user";
 import { completeWorkoutRequestSchema, getSharedWorkoutRequestSchema } from "@builtmode/shared/schemas/workout";
-import { SaveAsTemplateRequest } from "@builtmode/shared/types/template";
+import { SaveAsTemplateRequest, SetTemplateDaysRequest } from "@builtmode/shared/types/template";
 import { CreateUserProfileRequest, Metrics } from "@builtmode/shared/types/user";
 import { CompleteWorkoutRequest } from "@builtmode/shared/types/workout";
 import { setGlobalOptions } from "firebase-functions/v2";
@@ -29,7 +30,7 @@ import {
   handleSearchUserByUsername,
   handleSendFriendRequest,
 } from "./functions/social.js";
-import { handleDeleteTemplate, handleSaveAsTemplate } from "./functions/template.js";
+import { handleDeleteTemplate, handleSaveAsTemplate, handleSetTemplateDays } from "./functions/template.js";
 import {
   handleCancelDeloadWeek,
   handleChangingUserAvatarUrl,
@@ -128,6 +129,21 @@ export const saveAsTemplate = onCall(async (request: CallableRequest<SaveAsTempl
   }
 
   return await handleSaveAsTemplate(request.auth.uid, parsed.data);
+});
+
+export const setTemplateDays = onCall(async (request: CallableRequest<SetTemplateDaysRequest>) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "User must be signed in.");
+  }
+  await assertAccountActive(request.auth.uid);
+
+  const parsed = setTemplateDaysRequestSchema.safeParse(request.data);
+
+  if (!parsed.success) {
+    throw new HttpsError("invalid-argument", "Invalid template days payload.");
+  }
+
+  await handleSetTemplateDays(request.auth.uid, parsed.data);
 });
 
 export const deleteTemplate = onCall(async (request: CallableRequest<{ id: string }>) => {
@@ -365,6 +381,7 @@ export { ensureCurrentWeekAggregates } from "./scheduled/ensureCurrentWeekAggreg
 export { processDeloadWeeks } from "./scheduled/processDeloadWeeks.js";
 export { finalizeExpiredWeeks } from "./scheduled/finalizeExpiredWeeks.js";
 export { sendWeeklyPlanReminders } from "./scheduled/sendWeeklyPlanReminders.js";
+export { buildFounderMetrics } from "./scheduled/buildFounderMetrics.js";
 
 export { deleteBuiltModeAccount, deleteUnfinishedSignup, retryAccountDeletions } from "./functions/deleteAccount.js";
 
@@ -430,6 +447,11 @@ export const saveCustomExercise = onCall(async (request: CallableRequest<unknown
 export const deleteCustomExercise = onCall(async (request: CallableRequest<unknown>) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
   return handleDeleteCustomExercise(request.auth.uid, request.data);
+});
+
+export const updateExerciseRecords = onCall(async (request: CallableRequest<unknown>) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "User must be signed in.");
+  return handleUpdateExerciseRecords(request.auth.uid, request.data);
 });
 
 export { shareMilestone, dismissMilestone, updateMilestoneSharing } from "./functions/milestone.js";

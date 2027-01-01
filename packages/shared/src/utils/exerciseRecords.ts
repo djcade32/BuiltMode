@@ -23,6 +23,15 @@ export function getExerciseId(exercise: Pick<Exercise, "name" | "exerciseId">): 
   return exercise.exerciseId ?? (toExerciseSlug(exercise.name) || null);
 }
 
+/** Whether the user removed this set from their PRs. */
+export function isRemovedSet(
+  removedSets: { sessionId: string; setId: string }[] | undefined,
+  sessionId: string,
+  setId: string,
+): boolean {
+  return !!removedSets?.some((removed) => removed.sessionId === sessionId && removed.setId === setId);
+}
+
 export type RecordType = "maxWeight" | "bestSet" | "maxReps" | "longestDuration" | "longestDistance";
 
 type RecordDefinition = {

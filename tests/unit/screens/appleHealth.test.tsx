@@ -35,7 +35,7 @@ const connect = () => fireEvent.press(screen.getByLabelText("Connect Apple Healt
 test("shows explanation without requesting permission and permits skipping once", () => {
   render(<AppleHealth />);
   expect(screen.getByText(/Only connect if these workouts belong/)).toBeTruthy();
-  expect(screen.getByText(/read the active calories/)).toBeTruthy();
+  expect(screen.getByText(/skip saving a workout your watch already logged/)).toBeTruthy();
   expect(requestAppleHealthWorkoutAuthorization).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText("Not now"));
   fireEvent.press(screen.getByText("Not now"));

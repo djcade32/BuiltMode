@@ -2,8 +2,9 @@
  * Rebuilds every user's exercise stats (PRs, PR history and totals) from their workout history,
  * and adds `exerciseId` / `exerciseIds` to workouts saved before PR tracking.
  *
- * Safe to rerun: each user's stats are recomputed from scratch. Run it again after
- * adding a record type to RECORD_DEFINITIONS so older workouts count toward it.
+ * Safe to rerun: each user's stats are recomputed from scratch, keeping their fresh starts
+ * and removed PRs. Run it again after adding a record type to RECORD_DEFINITIONS so older
+ * workouts count toward it.
  * Run during low traffic: a workout completed mid-run can be overwritten for that user.
  *
  *   GCLOUD_PROJECT=<project-id> DRY_RUN=true npm run backfill:exercise-stats
@@ -14,6 +15,7 @@ import { FieldPath, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import {
   applyWorkoutToExerciseStats,
   exerciseStatsRef,
+  getRecordSettings,
   getWorkoutExerciseIds,
   RecordHistoryWrite,
   recordHistoryRef,
@@ -57,6 +59,9 @@ async function backfillUser(uid: string) {
     .filter((doc) => doc.get("status") !== "voided")
     .sort((a, b) => a.get("completedAt").toMillis() - b.get("completedAt").toMillis());
 
+  const existing = await db.collection("users").doc(uid).collection("exerciseStats").get();
+  const settingsById = new Map(existing.docs.map((doc) => [doc.id, getRecordSettings(doc.data())]));
+
   const statsById = new Map<string, ExerciseStats>();
   const recordHistory: RecordHistoryWrite[] = [];
   const writer = db.bulkWriter();
@@ -72,7 +77,7 @@ async function backfillUser(uid: string) {
       sessionId: doc.id,
       completedAt: workout.completedAt,
       exercises,
-    });
+    }, settingsById);
     recordHistory.push(...result.recordHistory);
 
     const needsIds = !workout.exerciseIds || workout.exercises.some((exercise) => !exercise.exerciseId);
@@ -83,7 +88,6 @@ async function backfillUser(uid: string) {
   }
 
   // Remove stats for exercises no longer in any workout, then overwrite the rest.
-  const existing = await db.collection("users").doc(uid).collection("exerciseStats").get();
   const staleRefs = existing.docs.filter((doc) => !statsById.has(doc.id)).map((doc) => doc.ref);
 
   // Remove history entries this replay did not produce again (for example, from a

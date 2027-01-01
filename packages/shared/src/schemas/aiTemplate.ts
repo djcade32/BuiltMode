@@ -33,10 +33,31 @@ export const createAiTemplateRequestSchema = z.object({
   exercises: z.array(aiTemplateExerciseSchema).min(1).max(MAX_EXERCISES).describe("In the order they are performed."),
 }).strict();
 
+/** An exercise already in the template. Anything left out stays exactly as it was. */
+const keptTemplateExerciseSchema = z.object({
+  templateExerciseId: z.string().min(1).describe("The templateExerciseId of an exercise already in the template."),
+  restSeconds: aiTemplateExerciseSchema.shape.restSeconds,
+  notes: aiTemplateExerciseSchema.shape.notes.describe("An empty string removes the notes."),
+  sets: aiTemplateExerciseSchema.shape.sets.optional()
+    .describe("Replaces all of its sets, in the exercise's current units. Leave out to keep them."),
+}).strict();
+
+export const editAiTemplateRequestSchema = z.object({
+  templateId: z.string().min(1).max(200).regex(/^[^/]+$/),
+  lastSavedAt: z.iso.datetime().describe("The template's lastSavedAt, so newer changes are not overwritten."),
+  name: createAiTemplateRequestSchema.shape.name.optional(),
+  workoutType: workoutTypeSchema.optional(),
+  notes: createAiTemplateRequestSchema.shape.notes.describe("An empty string removes the notes."),
+  exercises: z.array(z.union([keptTemplateExerciseSchema, aiTemplateExerciseSchema])).min(1).max(MAX_EXERCISES).optional()
+    .describe("The complete list, in order. Use templateExerciseId for exercises to keep or adjust, and exerciseId " +
+      "for new ones. Exercises left out are removed. Leave out this field to keep every exercise."),
+}).strict();
+
 export const searchExercisesRequestSchema = z.object({
   query: z.string().trim().min(1).max(100).describe("All or part of an exercise name, such as \"bench press\"."),
   type: exerciseTypeSchema.optional(),
 }).strict();
 
 export type AiTemplateSet = z.infer<typeof aiTemplateSetSchema>;
+export type KeptTemplateExercise = z.infer<typeof keptTemplateExerciseSchema>;
 export type AiTemplateExercise = z.infer<typeof aiTemplateExerciseSchema>;

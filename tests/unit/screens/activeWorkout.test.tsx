@@ -1,13 +1,18 @@
 jest.mock("@/hooks/workouts/useCustomExercises", () => ({
   useCustomExercises: () => ({ exercises: [], isLoading: false, error: null, refetch: jest.fn(), save: jest.fn().mockResolvedValue({}) }),
 }));
+let mockLastWorkouts: Record<string, any[]> = {};
+const mockUseLastWorkouts = jest.fn((_uid: string, _exerciseIds: string[]) => mockLastWorkouts);
+jest.mock("@/hooks/workouts/useExerciseStats", () => ({
+  useLastWorkouts: (uid: string, exerciseIds: string[]) => mockUseLastWorkouts(uid, exerciseIds),
+}));
 import ActiveWorkout from "@/app/(protected)/activeWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useUserStore } from "@/stores/user-store";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { v4 as uuidv4 } from "uuid";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
 import {
@@ -74,6 +79,7 @@ describe("activeWorkout", () => {
     jest.mocked(uuidv4).mockImplementation(() => `active-${nextId++}` as any);
     mockEndActivity.mockResolvedValue(undefined);
     mockElapsedSeconds = 420;
+    mockLastWorkouts = {};
     useUserStore.setState({ user: { uid: "user-1" } as any });
 
     useWorkoutStore.setState({
@@ -95,6 +101,70 @@ describe("activeWorkout", () => {
     }));
     useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
   };
+
+  describe("last time's numbers", () => {
+    const benchWorkout = (sets: object[], metricType = "weight_reps") => ({
+      sessionId: "past",
+      workoutLocalDate: "2025-12-19",
+      completedAt: { seconds: 0, nanoseconds: 0 },
+      exercises: [{ id: "past-bench", name: "Bench Press", metricType, sets }],
+    });
+    const currentSets = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises[0].sets;
+
+    it("loads every exercise when the workout opens", () => {
+      setupPair(false);
+      render(<ActiveWorkout />);
+      expect(mockUseLastWorkouts).toHaveBeenCalledWith("user-1", ["bench-press", "pull-ups"]);
+    });
+
+    it("shows a previous result on every set and fills in only the one tapped", () => {
+      setupPair(false);
+      mockLastWorkouts = {
+        "bench-press": [benchWorkout([{ id: "p1", weight: 185, reps: 8 }, { id: "p2", weight: 185, reps: 7 }])],
+      };
+      const view = render(<ActiveWorkout />);
+      ["SET", "PREVIOUS", "LBS", "REPS"].forEach((heading) => expect(view.getByText(heading)).toBeTruthy());
+      expect(currentSets()).toEqual([{ id: "0-1" }, { id: "0-2" }]);
+
+      fireEvent.press(view.getByText("185 × 7"));
+      expect(currentSets()).toEqual([{ id: "0-1" }, { id: "0-2", weight: 185, reps: 7 }]);
+
+      // Once filled in, there is nothing left to use.
+      expect(view.queryByRole("button", { name: /185 lbs × 7/ })).toBeNull();
+      expect(view.getByRole("button", { name: /185 lbs × 8/ })).toBeTruthy();
+    });
+
+    it("can't change a set after it is completed", () => {
+      setupPair(false);
+      mockLastWorkouts = { "bench-press": [benchWorkout([{ id: "p1", weight: 185, reps: 8 }])] };
+      const view = render(<ActiveWorkout />);
+      fireEvent.press(view.getByText("COMPLETE SET"));
+      expect(view.getByText("185 × 8")).toBeTruthy();
+      expect(view.queryByRole("button", { name: /185 lbs × 8/ })).toBeNull();
+    });
+
+    it("can't change a set's time while its timer is on", () => {
+      setupPair(false);
+      const draft = useWorkoutStore.getState().activeWorkoutDraft!;
+      const plank = { ...draft.exercises[0], metricType: "duration" as const, sets: [{ id: "0-1", durationSec: 30 }] };
+      useWorkoutStore.setState({
+        activeWorkoutDraft: { ...draft, exercises: [plank, draft.exercises[1]] },
+        durationSetTimer: { exerciseId: "exercise-1", setId: "0-1", status: "running", startedAtMs: 1,
+          expiresAtMs: Date.now() + 30000, durationSeconds: 30, pausedRemainingSeconds: null },
+      });
+      mockLastWorkouts = { "bench-press": [benchWorkout([{ id: "p1", durationSec: 90 }], "duration")] };
+      const view = render(<ActiveWorkout />);
+      expect(view.getByText("01:30")).toBeTruthy();
+      expect(view.queryByRole("button", { name: /01:30/ })).toBeNull();
+    });
+
+    it("shows a dash on every set when nothing has loaded", () => {
+      setupPair(false);
+      const view = render(<ActiveWorkout />);
+      expect(view.getAllByText("—")).toHaveLength(2);
+      expect(view.getByText("COMPLETE SET")).toBeTruthy();
+    });
+  });
 
   it("starts manually, replaces with configured rest, and adjusts only the countdown", () => {
     setupPair(false);
@@ -352,6 +422,96 @@ describe("activeWorkout", () => {
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockEndActivity).not.toHaveBeenCalled();
     expect(useWorkoutStore.getState().activeWorkoutDraft).not.toBeNull();
+  });
+
+  it("finishes a completion-only activity in one tap, with no sets, rest or superset options", () => {
+    const draft = makeActiveWorkoutDraft();
+    draft.exercises = [
+      { ...draft.exercises[0], name: "Yoga", metricType: "completion", sets: [{ id: "yoga-1" }] },
+      draft.exercises[1],
+    ];
+    useWorkoutStore.setState({ activeWorkoutDraft: draft, workoutProgress: {} });
+    const view = render(<ActiveWorkout />);
+    expect(view.getByText("In progress")).toBeTruthy();
+    expect(view.queryByText(/^ADD (SET|ROUND)$/)).toBeNull();
+    expect(view.queryByText("Rest Timer")).toBeNull();
+    expect(view.queryByText("Change Metric")).toBeNull();
+    // Only the other exercise can start a superset, and Yoga can't be picked as its partner.
+    fireEvent.press(view.getByText("Create Superset"));
+    expect(view.queryByRole("checkbox", { name: "Add Yoga to superset" })).toBeNull();
+
+    fireEvent.press(view.getByText("FINISH ACTIVITY"));
+    expect(useWorkoutStore.getState().workoutProgress?.["exercise-1"].completed).toBe(true);
+    expect(useWorkoutStore.getState().currentExerciseIndex).toBe(1);
+  });
+
+  describe("when the connection drops while saving", () => {
+    const connectionError = () => Object.assign(new Error("internal"), { code: "functions/internal" });
+    const finishedDraft = () => ({ ...makeActiveWorkoutDraft(), finishedAtMs: 5, finishedDurationSec: 420 }) as any;
+    const waitingMessage = "Couldn’t save your workout yet";
+    let logWorkout: jest.Mock;
+    let appStateListeners: ((state: any) => void)[];
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      appStateListeners = [];
+      jest.mocked(AppState.addEventListener).mockImplementation((_, listener) => {
+        appStateListeners.push(listener as any);
+        return { remove: jest.fn() } as any;
+      });
+      // Like the real store: the finish is locked before the request is sent.
+      logWorkout = jest.fn(async () => {
+        useWorkoutStore.setState({ activeWorkoutDraft: finishedDraft() });
+        throw connectionError();
+      });
+      useWorkoutStore.setState({ isWorkoutComplete: true, logWorkout });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const failFirstSave = async () => {
+      const view = render(<ActiveWorkout />);
+      await act(async () => { fireEvent.press(view.getByText("COMPLETE WORKOUT")); });
+      return view;
+    };
+
+    it("explains the problem without a raw error, then retries on its own", async () => {
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+      alert.mockClear();
+      const view = await failFirstSave();
+      expect(view.getByText(waitingMessage)).toBeTruthy();
+      expect(view.queryByText("internal")).toBeNull();
+
+      await act(async () => { jest.advanceTimersByTime(20_000); });
+      expect(logWorkout).toHaveBeenCalledTimes(2);
+      expect(alert).not.toHaveBeenCalled();
+
+      logWorkout.mockResolvedValue(makeCompleteWorkoutResponse());
+      await act(async () => { jest.advanceTimersByTime(20_000); });
+      expect(mockReplace).toHaveBeenCalledWith("/(protected)/workoutComplete");
+    });
+
+    it("retries when the app comes back to the foreground", async () => {
+      await failFirstSave();
+      await act(async () => { appStateListeners.forEach((listener) => listener("active")); });
+      expect(logWorkout).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries right away when the app reopens with an unsaved finished workout", async () => {
+      useWorkoutStore.setState({ activeWorkoutDraft: finishedDraft() });
+      const view = render(<ActiveWorkout />);
+      await act(async () => {});
+      expect(logWorkout).toHaveBeenCalledTimes(1);
+      expect(view.getByText(/07:00/)).toBeTruthy();
+    });
+
+    it("unlocks the workout and stops retrying when the user keeps training", async () => {
+      const view = await failFirstSave();
+      fireEvent.press(view.getByText("Keep Training"));
+      expect(view.queryByText(waitingMessage)).toBeNull();
+      expect(useWorkoutStore.getState().activeWorkoutDraft?.finishedAtMs).toBeUndefined();
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(logWorkout).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

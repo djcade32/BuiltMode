@@ -115,7 +115,7 @@ const RecentFriendActivityWidget = ({ isRefreshing }: { isRefreshing?: boolean }
                 </TouchableOpacity>
 
                 <ThemedText style={styles.activitySummary}>
-                  {item.exerciseCount} exercises · {item.workoutName}
+                  {item.exerciseCount} {item.exerciseCount === 1 ? "exercise" : "exercises"} · {item.workoutName}
                 </ThemedText>
 
                 <ThemedText style={styles.elapsedTime}>{createdAtDayjs.fromNow()}</ThemedText>

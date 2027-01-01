@@ -4,18 +4,21 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ScreenTracker from "./SceeenTracker";
 
-type props = PropsWithChildren;
-const OnboardingView = (props: props) => {
+type props = PropsWithChildren<{
+  /** Hide the step counter on screens shown after setup is finished. */
+  showProgress?: boolean;
+}>;
+const OnboardingView = ({ showProgress = true, children }: props) => {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: Colors.background.primary }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background.primary }}>
-        <ScreenTracker />
+        {showProgress && <ScreenTracker />}
         <View pointerEvents="none" style={styles.accentArt1} />
         <View pointerEvents="none" style={styles.accentArt2} />
-        {props.children}
+        {children}
       </SafeAreaView>
     </KeyboardAvoidingView>
   );

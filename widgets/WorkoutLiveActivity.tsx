@@ -1,6 +1,7 @@
 import { ExerciseUnit } from "@/packages/shared/src";
 import { Button, HStack, Image, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
+  accessibilityLabel,
   background,
   border,
   buttonStyle,
@@ -11,6 +12,8 @@ import {
   foregroundStyle,
   frame,
   labelsHidden,
+  lineLimit,
+  minimumScaleFactor,
   multilineTextAlignment,
   padding,
   resizable,
@@ -75,6 +78,11 @@ export type WorkoutLiveActivityProps = {
    * Whether the current set may be completed from the Live Activity.
    */
   canCompleteCurrentSet: boolean;
+
+  /**
+   * True for an activity with no sets or values, such as a class.
+   */
+  isCompletionOnly: boolean;
 
   /**
    * Current set position within the active exercise.
@@ -169,6 +177,8 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
 
   if (props.isWorkoutComplete) {
     metricLabel = "WORKOUT COMPLETE";
+  } else if (props.isCompletionOnly) {
+    metricLabel = "IN PROGRESS";
   } else if (props.weight != null && props.reps != null) {
     const unit = props.units ? props.units.toLocaleUpperCase() : "LB";
     metricLabel = `${formatNumber(props.weight)} ${unit} × ${formatNumber(props.reps)}`;
@@ -203,15 +213,19 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
 
   const setTrackerLabel = props.isWorkoutComplete
     ? "ALL SETS COMPLETE"
+    : props.isCompletionOnly
+      ? ""
     : props.totalSets > 0
       ? `SET ${displayedSetNumber} OF ${props.totalSets}`
       : "NO ACTIVE SET";
 
-  const metricHeaderLabel = props.isWorkoutComplete ? "STATUS" : "CURRENT SET";
+  const metricHeaderLabel = props.isWorkoutComplete || props.isCompletionOnly ? "STATUS" : "CURRENT SET";
 
   const completesExercise = props.totalSets > 0 && displayedSetNumber >= props.totalSets;
 
-  const completionButtonLabel = completesExercise ? "FINISH EXERCISE" : "COMPLETE SET";
+  const completionButtonLabel = props.isCompletionOnly
+    ? "FINISH ACTIVITY"
+    : completesExercise ? "FINISH EXERCISE" : "COMPLETE SET";
 
   const completionTarget =
     !props.isWorkoutComplete && props.canCompleteCurrentSet && props.currentExerciseId && props.currentSetId
@@ -322,7 +336,9 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   const nextSetLabel =
     props.isWorkoutComplete || !props.canCompleteCurrentSet
       ? exerciseTrackerLabel
-      : `NEXT · SET ${displayedSetNumber} OF ${props.totalSets} · ${metricLabel}`;
+      : props.isCompletionOnly
+        ? exerciseTrackerLabel
+        : `NEXT · SET ${displayedSetNumber} OF ${props.totalSets} · ${metricLabel}`;
 
   // Handled by workout-live-activity-service. Format: action|workoutId|timerId[|seconds].
   const adjustTimerAction = "builtmode.adjust-timer";
@@ -334,12 +350,12 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
    * iOS draws the countdown and the bar itself, so both keep moving without
    * app updates. The countdown stops at 0:00 if the app cannot clear it.
    */
-  const renderCountdown = (size: number, width: number) => {
+  const renderCountdown = (size: number, width: number, alignment: "center" | "leading" = "center") => {
     const modifiers = [
       font({ design: "monospaced", size, weight: "bold" }),
       foregroundStyle(timerColor),
-      multilineTextAlignment("center"),
-      frame({ width, alignment: "center" }),
+      multilineTextAlignment(alignment),
+      frame({ width, alignment }),
     ];
 
     return isTimerPaused ? (
@@ -423,7 +439,76 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     </VStack>
   );
 
+  /*
+   * Apple Watch view. There is only room for three short lines and one button,
+   * so each line shrinks to fit and the button is an icon.
+   */
+  const watchLineModifiers = [lineLimit(1), minimumScaleFactor(0.7)];
+  const watchDetailFont = font({ size: 11, family: "JetBrainsMono-Medium" });
+
+  const watchExerciseLines = (
+    <VStack alignment="leading" spacing={2}>
+      <Text modifiers={[font({ size: 15, weight: "bold" }), foregroundStyle(whiteColor), ...watchLineModifiers]}>
+        {exerciseLabel}
+      </Text>
+      <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>
+        {setTrackerLabel || exerciseTrackerLabel}
+      </Text>
+      <Text modifiers={[font({ size: 16, weight: "bold" }), foregroundStyle(goldColor), ...watchLineModifiers]}>
+        {metricLabel}
+      </Text>
+    </VStack>
+  );
+
+  const watchTimerLines = (
+    <VStack alignment="leading" spacing={0}>
+      <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>{timerStatusLabel}</Text>
+      {renderCountdown(24, 76, "leading")}
+      <Text modifiers={[watchDetailFont, foregroundStyle(whiteColor), ...watchLineModifiers]}>
+        {completionTarget && !props.isCompletionOnly
+          ? `SET ${displayedSetNumber} · ${metricLabel}`
+          : exerciseTrackerLabel}
+      </Text>
+    </VStack>
+  );
+
+  const renderWatchButton = (target: string, label: string, icon: "checkmark" | "forward.end.fill") => (
+    <Button target={target} modifiers={[buttonStyle("plain"), accessibilityLabel(label)]}>
+      <Image
+        systemName={icon}
+        size={20}
+        color={backgroundColor}
+        modifiers={[frame({ width: 44, height: 44 }), background(goldColor), cornerRadius(22)]}
+      />
+    </Button>
+  );
+
+  const watchBanner = (
+    <HStack
+      alignment="center"
+      spacing={6}
+      modifiers={[
+        padding({ horizontal: 10, vertical: 6 }),
+        frame({ maxWidth: Infinity, maxHeight: Infinity }),
+        background(backgroundColor),
+      ]}
+    >
+      {hasTimer ? watchTimerLines : watchExerciseLines}
+      <Spacer />
+      {hasTimer
+        ? renderWatchButton(timerTarget(skipTimerAction), "Skip timer", "forward.end.fill")
+        : completionTarget
+          ? renderWatchButton(completionTarget, completionButtonLabel, "checkmark")
+          : null}
+    </HStack>
+  );
+
   return {
+    /**
+     * Apple Watch Smart Stack, and CarPlay.
+     */
+    bannerSmall: watchBanner,
+
     /**
      * Lock Screen Live Activity.
      */

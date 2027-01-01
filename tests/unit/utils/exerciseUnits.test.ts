@@ -48,3 +48,9 @@ test("a weight + distance exercise missing its distance unit gets yards", () => 
     distanceUnit: "m",
   });
 });
+
+test("switching metrics keeps a rep range only when the new metric counts reps", () => {
+  const bench = { metricType: "weight_reps" as const, repRange: { min: 8, max: 12 } };
+  expect(withMetricType(bench, "reps_only").repRange).toEqual({ min: 8, max: 12 });
+  expect("repRange" in withMetricType(bench, "duration")).toBe(false);
+});

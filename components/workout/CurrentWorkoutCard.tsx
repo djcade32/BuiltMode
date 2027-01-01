@@ -1,15 +1,19 @@
 import { getAllowedMetricTypes } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
+import type { Workout } from "@/functions/src/types/workout";
 import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
+import { canUseLastSet, getLastSet, type LastSet } from "@/lib/utils/lastSession";
+import { changeRepRangeInWorkout, fillLastReps, formatRepRange } from "@/lib/utils/repRange";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
-import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "@/packages/shared/src";
+import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, RepRange } from "@/packages/shared/src";
+import { countsReps } from "@/packages/shared/src/utils/exerciseUnits";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TourTarget } from "@wrack/react-native-tour-guide";
 import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { v4 as uuidv4 } from "uuid";
@@ -18,12 +22,16 @@ import DropdownMenu, { DropdownMenuOption } from "../ui/DropdownMenu";
 import ThemedButton from "../ui/ThemedButton";
 import ChangeExerciseUnitSheet from "./ChangeExerciseUnitSheet";
 import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
+import CompletionSetItem from "./exerciseSetItems/CompletionSetItem";
 import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
 import WeightAndRepsSetItem from "./exerciseSetItems/WeightAndRepsSetItem";
+import RepRangeSheet from "./RepRangeSheet";
 import RestTimerLabel from "./RestTimerLabel";
+import SetRow from "./SetRow";
+import SetTableHeader, { getSetLabel } from "./SetTableHeader";
 
 type ExerciseSetItemProps = {
   exerciseId: string;
@@ -35,6 +43,8 @@ type ExerciseSetItemProps = {
   exercise: Exercise;
   onEditSet: (exerciseId: string, setId: string, set: ExerciseSet) => void;
   onDeleteSet?: (exerciseId: string, setId: string) => void;
+  lastSet: LastSet | null;
+  onUseLastSet?: () => void;
 };
 
 const ExerciseSetItem = ({
@@ -47,6 +57,8 @@ const ExerciseSetItem = ({
   exercise,
   onEditSet,
   onDeleteSet,
+  lastSet,
+  onUseLastSet,
 }: ExerciseSetItemProps) => {
   const isCompleted = useMemo(() => {
     return completedSets.some((completedSet) => completedSet.id === set.id);
@@ -68,11 +80,6 @@ const ExerciseSetItem = ({
           setIndex={index}
           onEditSet={onEditSet}
           isActive={isActive}
-          isCompleted={isCompleted}
-          containerStyle={{
-            padding: 0,
-            backgroundColor: "transparent",
-          }}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -88,11 +95,6 @@ const ExerciseSetItem = ({
           setIndex={index}
           onEditSet={onEditSet}
           isActive={isActive}
-          isCompleted={isCompleted}
-          containerStyle={{
-            padding: 0,
-            backgroundColor: "transparent",
-          }}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -108,16 +110,10 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          containerStyle={{
-            padding: 0,
-            backgroundColor: "transparent",
-            gap: 15,
-          }}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
           usedForBuilding={false}
-          isCompleted={isCompleted}
         />
       );
     } else if (type === "duration") {
@@ -129,12 +125,6 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          isCompleted={isCompleted}
-          containerStyle={{
-            padding: 0,
-            backgroundColor: "transparent",
-            gap: 15,
-          }}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
@@ -150,16 +140,18 @@ const ExerciseSetItem = ({
           onEditSet={onEditSet}
           exerciseId={exerciseId}
           isActive={isActive}
-          isCompleted={isCompleted}
-          containerStyle={{
-            padding: 0,
-            backgroundColor: "transparent",
-            gap: 15,
-          }}
           onDeleteSet={onDeleteSet}
           exercise={exercise}
           cascade={false}
           usedForBuilding={false}
+        />
+      );
+    } else if (type === "completion") {
+      return (
+        <CompletionSetItem
+          isCompleted={isCompleted}
+          hint="Tap Finish Activity when you’re done."
+          containerStyle={{ padding: 0, backgroundColor: "transparent" }}
         />
       );
     }
@@ -174,12 +166,24 @@ const ExerciseSetItem = ({
           ? { backgroundColor: Colors.background.primary }
           : {
               borderColor: isActive ? "#c6a34a50" : "transparent",
-              borderWidth: isActive ? 2 : 0,
               backgroundColor: isActive ? "#c6a34a0c" : Colors.input,
             },
       ]}
     >
-      {content()}
+      {type === "completion" ? (
+        content()
+      ) : (
+        <SetRow
+          setLabel={getSetLabel(type)}
+          setNumber={index}
+          lastSet={lastSet}
+          onUseLastSet={onUseLastSet}
+          isActive={isActive}
+          isCompleted={isCompleted}
+        >
+          {content()}
+        </SetRow>
+      )}
     </Animated.View>
   );
 };
@@ -187,6 +191,8 @@ const ExerciseSetItem = ({
 type Props = {
   exercise: Exercise;
   index: number;
+  /** The latest workouts with this exercise, newest first. Missing until they load. */
+  lastWorkouts?: Workout[];
   supersetLabel?: string;
   onConfigureRest?: () => void;
   onCreateSuperset?: () => void;
@@ -201,6 +207,7 @@ type Props = {
 const CurrentWorkoutCard = ({
   exercise,
   index,
+  lastWorkouts,
   supersetLabel,
   onConfigureRest,
   onCreateSuperset,
@@ -211,11 +218,11 @@ const CurrentWorkoutCard = ({
   onChangeExerciseUnit,
   scrollToTop,
 }: Props) => {
-  const { updateWorkout, activeWorkoutDraft, updateWorkoutProgress, completeCurrentSet, workoutProgress } =
+  const { updateWorkout, activeWorkoutDraft, updateWorkoutProgress, completeCurrentSet, workoutProgress, durationSetTimer } =
     useWorkoutStore();
   const { user } = useUserStore();
 
-  const { name, sets, metricType, notes, units } = exercise;
+  const { name, sets, metricType, notes, units, repRange } = exercise;
   const router = useRouter();
   const exerciseDetailsHref = getExerciseDetailsHref(exercise);
 
@@ -223,12 +230,42 @@ const CurrentWorkoutCard = ({
   const activeSetIndex = getCurrentSetIndex(exercise, workoutProgress);
   const [isMetricSheetVisible, setIsMetricSheetVisible] = useState(false);
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
+  const [isRepRangeSheetVisible, setIsRepRangeSheetVisible] = useState(false);
 
   const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
+  const lastSets = useMemo(
+    () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
+    [lastWorkouts, exercise, sets],
+  );
+
+  const updateLatestExercise = useCallback(
+    (change: (current: Exercise) => Exercise) => {
+      // The rows below may have just changed this workout, so start from its latest version.
+      const draft = useWorkoutStore.getState().activeWorkoutDraft;
+      const current = draft?.exercises.find((item) => item.id === exercise.id);
+      if (!draft || !current) return;
+
+      const updated = change(current);
+      if (updated === current) return;
+      updateWorkout({
+        sessionId: draft.sessionId,
+        uid: draft.uid,
+        exercises: draft.exercises.map((item) => (item.id === updated.id ? updated : item)),
+      });
+    },
+    [exercise.id, updateWorkout],
+  );
+
+  useEffect(() => {
+    updateLatestExercise((current) => fillLastReps(current, lastSets));
+  }, [exercise, lastSets, updateLatestExercise]);
+
+  const setLabel = getSetLabel(metricType);
   const hasNotes = Boolean(notes?.trim());
   const canChangeUnit = metricType === "weight_reps" || metricType === "distance" || metricType === "weight_distance";
   const allowedMetricTypes = getAllowedMetricTypes(exercise);
-  const canChangeMetric = allowedMetricTypes.some((type) => type !== metricType);
+  const isCompletionOnly = metricType === "completion";
+  const canChangeMetric = !isCompletionOnly && allowedMetricTypes.some((type) => type !== metricType);
 
   const handleChangeMetricType = useCallback(
     (exerciseId: string, metricType: ExerciseMetricType) => {
@@ -255,6 +292,11 @@ const CurrentWorkoutCard = ({
   const handleChangeExerciseUnit = (exerciseUnit: ExerciseUnit) => {
     if (exerciseUnit === units) return;
     onChangeExerciseUnit(exercise.id, exerciseUnit);
+  };
+
+  const handleChangeRepRange = (newRange: RepRange | undefined) => {
+    const completedSetIds = completedSets.map((set) => set.id);
+    updateLatestExercise((current) => changeRepRangeInWorkout(current, newRange, completedSetIds));
   };
 
   const handleCompleteSet = () => {
@@ -294,22 +336,6 @@ const CurrentWorkoutCard = ({
     }
   }, [metricType]);
 
-  const getExerciseMetricText = useCallback(() => {
-    switch (metricType) {
-      case "weight_reps":
-      case "weight_distance":
-        return "Set";
-      case "duration":
-      case "reps_only":
-        return "Round";
-      case "distance":
-        return "Attempt";
-
-      default:
-        return "Set";
-    }
-  }, [metricType]);
-
   const handleOnEdit = (exerciseId: string, setId: string, updatedSet: ExerciseSet) => {
     if (!user?.uid || !activeWorkoutDraft) return;
 
@@ -328,6 +354,13 @@ const CurrentWorkoutCard = ({
       uid: user.uid,
       exercises: updatedExercises,
     });
+  };
+
+  const getUseLastSetHandler = (set: ExerciseSet, lastSet: LastSet | null) => {
+    // Changing the time while the set's own timer is counting would leave the two out of step.
+    const isTimed = durationSetTimer?.exerciseId === exercise.id && durationSetTimer.setId === set.id;
+    if (!lastSet || isTimed || !canUseLastSet(lastSet, set)) return undefined;
+    return () => handleOnEdit(exercise.id, set.id, { ...set, ...lastSet.values });
   };
 
   const handleAddSet = (exerciseId: string) => {
@@ -414,6 +447,15 @@ const CurrentWorkoutCard = ({
             },
           ]
         : []),
+      ...(countsReps(metricType)
+        ? [
+            {
+              text: "Rep Range",
+              onSelect: () => setIsRepRangeSheetVisible(true),
+              icon: <MaterialCommunityIcons name="target" size={14} color={Colors.icon} />,
+            },
+          ]
+        : []),
       {
         onSelect: () => setIsNotesSheetVisible(true),
         text: hasNotes ? "Edit Note" : "Add Note",
@@ -449,6 +491,7 @@ const CurrentWorkoutCard = ({
   }, [
     hasNotes,
     onConfigureRest,
+    metricType,
     exercise.id,
     exercise.supersetId,
     onDeleteExercise,
@@ -482,10 +525,12 @@ const CurrentWorkoutCard = ({
 
           <ThemedText style={styles.currentText}>CURRENT</ThemedText>
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-            <ThemedText style={styles.setTrackerText}>
-              {`${getExerciseMetricText()} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
-              {sets.length}
-            </ThemedText>
+            {!isCompletionOnly && (
+              <ThemedText style={styles.setTrackerText}>
+                {`${setLabel} ${activeSetIndex >= 0 ? activeSetIndex + 1 : sets.length}`} of{" "}
+                {sets.length}
+              </ThemedText>
+            )}
 
             <DropdownMenu
               renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
@@ -511,6 +556,21 @@ const CurrentWorkoutCard = ({
           >
             <ThemedText style={styles.exerciseName}>{name}</ThemedText>
           </TouchableOpacity>
+          {repRange && (
+            <TouchableOpacity
+              style={styles.repRange}
+              activeOpacity={0.7}
+              hitSlop={12}
+              onPress={() => setIsRepRangeSheetVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Aim for ${formatRepRange(repRange)} reps. Edit rep range`}
+            >
+              <MaterialCommunityIcons name="target" size={14} color={Colors.accent.primary} />
+              <ThemedText style={styles.repRangeText}>
+                Aim for: <ThemedText style={styles.repRangeValue}>{formatRepRange(repRange)} reps</ThemedText>
+              </ThemedText>
+            </TouchableOpacity>
+          )}
           {!exercise.supersetId && <RestTimerLabel seconds={exercise.restSeconds} />}
           {hasNotes ? (
             <TouchableOpacity
@@ -529,6 +589,7 @@ const CurrentWorkoutCard = ({
           ) : null}
         </View>
         <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.currentSets} style={styles.listContent}>
+          {!isCompletionOnly && <SetTableHeader exercise={exercise} hasTimerButton />}
           {sets.map((item, index) => (
             <ExerciseSetItem
               key={item.id}
@@ -541,25 +602,31 @@ const CurrentWorkoutCard = ({
               onEditSet={handleOnEdit}
               onDeleteSet={!exercise.supersetId && index > 0 ? handleDeleteSet : undefined}
               exercise={exercise}
+              lastSet={lastSets[index]}
+              onUseLastSet={getUseLastSetHandler(item, lastSets[index])}
             />
           ))}
         </TourTarget>
       </View>
 
       <View style={styles.footerContainer}>
-        <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
-          <Entypo name="plus" size={14} color={Colors.icon} />
-          <ThemedText style={styles.addSetButtonText}>
-            {exercise.supersetId ? "ADD ROUND" : getSetCallToActionText()}
-          </ThemedText>
-        </TouchableOpacity>
+        {!isCompletionOnly && (
+          <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
+            <Entypo name="plus" size={14} color={Colors.icon} />
+            <ThemedText style={styles.addSetButtonText}>
+              {exercise.supersetId ? "ADD ROUND" : getSetCallToActionText()}
+            </ThemedText>
+          </TouchableOpacity>
+        )}
         {currentSet && (
           <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
             <ThemedButton
               title={
-                activeSetIndex >= sets.length - 1
-                  ? "FINISH EXERCISE"
-                  : `COMPLETE ${getExerciseMetricText()?.toLocaleUpperCase()}`
+                isCompletionOnly
+                  ? "FINISH ACTIVITY"
+                  : activeSetIndex >= sets.length - 1
+                    ? "FINISH EXERCISE"
+                    : `COMPLETE ${setLabel.toLocaleUpperCase()}`
               }
               onPress={handleCompleteSet}
             />
@@ -586,6 +653,14 @@ const CurrentWorkoutCard = ({
           onSelectUnit={handleChangeExerciseUnit}
         />
       )}
+      {isRepRangeSheetVisible && (
+        <RepRangeSheet
+          exerciseName={name}
+          repRange={repRange}
+          onClose={() => setIsRepRangeSheetVisible(false)}
+          onSave={handleChangeRepRange}
+        />
+      )}
     </View>
   );
 };
@@ -601,7 +676,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   topSection: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
     paddingVertical: 16,
     backgroundColor: "#c6a34a0c",
     borderBottomColor: "#c6a34a38",
@@ -659,8 +734,23 @@ const styles = StyleSheet.create({
     fontSize: 20,
     letterSpacing: -0.5,
   },
+  repRange: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  repRangeText: {
+    color: Colors.icon,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  repRangeValue: {
+    color: Colors.accent.primary,
+    fontSize: 12,
+  },
   exercisesContainer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
   },
   list: {
     maxHeight: 250,
@@ -671,40 +761,12 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   exerciseSetContainer: {
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: "#c6a34a0c",
     borderRadius: Border.radius.md,
+    // Always there, but only visible on the current set, so every row's columns line up.
+    borderWidth: 2,
+    borderColor: "transparent",
     padding: 10,
-    gap: 20,
-  },
-  checkmarkIconContainer: {
-    width: 32,
-    height: 32,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#c6a34a38",
-    borderRadius: Border.radius.md,
-  },
-  exerciseSetSetText: {
-    color: Colors.icon,
-    fontFamily: Typography.family.secondary.regular,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    lineHeight: 16,
-  },
-  exerciseSetInputs: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-  },
-  setInput: {
-    backgroundColor: Colors.background.primary,
-    borderColor: Colors.inputBorder,
-    width: 75,
-    gap: 2,
-    paddingHorizontal: 8,
   },
   // Border radius here shapes the tour spotlight to match the button.
   tourTarget: {
@@ -712,7 +774,7 @@ const styles = StyleSheet.create({
   },
 
   footerContainer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
     paddingBottom: 20,
     gap: 10,
   },

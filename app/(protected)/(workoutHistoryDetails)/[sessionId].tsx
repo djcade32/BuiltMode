@@ -1,20 +1,26 @@
-import SupersetSummary from "@/components/workout/SupersetSummary";
-import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import FeedItemRespectUsersSheet from "@/components/feed/FeedItemRespectUsersSheet";
 import { ThemedText } from "@/components/themed-text";
 import DropdownMenu, { DropdownMenuOption } from "@/components/ui/DropdownMenu";
+import ShareWorkoutSheet from "@/components/workout/ShareWorkoutSheet";
+import SupersetSummary from "@/components/workout/SupersetSummary";
 import WorkoutHistoryExerciseBreakdown from "@/components/workout/workoutHistory/WorkoutHistoryExerciseBreakdown";
 import WorkoutNameSheet from "@/components/workout/WorkoutNameSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { Workout } from "@/functions/src/types/workout";
 import { useRespectFeedPost } from "@/hooks/social/useRespectFeedPost";
 import { useQuery } from "@/hooks/useQuery";
+import { usePastWorkoutShare } from "@/hooks/workouts/usePastWorkoutShare";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import { useWorkoutCalories } from "@/hooks/workouts/useWorkoutCalories";
+import { buildSharedWorkoutUrl } from "@/lib/utils/appLinks";
 import { breakdownSeconds } from "@/lib/utils/conversions";
 import { formatWorkoutLocalDate } from "@/lib/utils/date";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
+import { formatPastWorkoutDate } from "@/lib/utils/pastWorkoutShare";
+import { shareWorkoutText } from "@/lib/utils/shareWorkoutText";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
+import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
+import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
 import { getFeedItemRespectInfo } from "@/services/social-service";
 import { getWorkoutBySessionId } from "@/services/workout-service";
 import { useUserStore } from "@/stores/user-store";
@@ -56,7 +62,15 @@ const WorkoutHistoryDetails = () => {
   });
 
   // Calories are private to the person who did the workout.
-  const calories = useWorkoutCalories(data && data.uid === user?.uid ? data.uid : undefined, sessionId);
+  const isOwnWorkout = !!data && data.uid === user?.uid;
+  const completedAtMs = data?.completedAt?.toMillis?.();
+  const calories = useWorkoutCalories(
+    isOwnWorkout ? data.uid : undefined,
+    sessionId,
+    completedAtMs && data?.duration
+      ? { startedAtMs: completedAtMs - data.duration * 1000, completedAtMs }
+      : undefined,
+  );
 
   const feedItemId = useMemo(() => {
     if (!sessionId || !data) return null;
@@ -74,22 +88,47 @@ const WorkoutHistoryDetails = () => {
 
   const workoutPhotoUrl = (data as WorkoutWithPhoto | undefined)?.photoUrl ?? null;
 
-  const dropDownOptions: DropdownMenuOption[] = useMemo(
-    () => [
-      {
-        onSelect: () => data && handleCopyPress(data),
-        text: "Copy Workout",
-        icon: <MaterialIcons name="content-copy" size={20} color={Colors.gray} />,
-      },
-      {
-        onSelect: () => setIsWorkoutNameSheetVisible(true),
-        text: "Save As Template",
-        icon: <MaterialIcons name="save" size={20} color={Colors.gray} />,
-        disabled: !data,
-      },
-    ],
-    [data],
-  );
+  const workoutShare = usePastWorkoutShare(data, user?.username);
+  const workoutLink = buildSharedWorkoutUrl(sessionId);
+  // The link only opens completed workouts.
+  const canShare = isOwnWorkout && data.status === "completed" && !!workoutLink;
+
+  const handleShareText = async (anchorView: View | null) => {
+    if (!data || !workoutLink) return;
+    await shareWorkoutText({
+      name: data.name,
+      durationSeconds: data.duration,
+      displayDate: formatPastWorkoutDate(data.workoutLocalDisplayDate, data.workoutLocalDate),
+      displayTime: data.workoutLocalDisplayTime,
+      exercises: data.exercises,
+      link: workoutLink,
+      anchorView,
+    });
+  };
+
+  const dropDownOptions: DropdownMenuOption[] = [
+    {
+      onSelect: () => data && handleCopyPress(data),
+      text: "Copy Workout",
+      icon: <MaterialIcons name="content-copy" size={20} color={Colors.gray} />,
+    },
+    ...(canShare
+      ? [
+          {
+            onSelect: () => void workoutShare.open(),
+            text: "Share Workout",
+            icon: <MaterialIcons name="ios-share" size={20} color={Colors.gray} />,
+            disabled: workoutShare.isPreparing,
+          },
+        ]
+      : []),
+    {
+      onSelect: () => setIsWorkoutNameSheetVisible(true),
+      text: "Save As Template",
+      icon: <MaterialIcons name="save" size={20} color={Colors.gray} />,
+      disabled: !data,
+    },
+  ];
 
   const workoutName = () => {
     return data?.name === "" ? `${firstLetterToUpperCase(data?.workoutType ?? "")} Workout` : data?.name;
@@ -144,7 +183,7 @@ const WorkoutHistoryDetails = () => {
       );
     } catch (error) {
       console.error("Error saving workout as template: ", error);
-      ErrorAlert(name);
+      ErrorAlert(name, error);
     }
   }
 
@@ -166,8 +205,8 @@ const WorkoutHistoryDetails = () => {
     router.back();
   };
 
-  function ErrorAlert(name?: string) {
-    return Alert.alert("Oops", "There was an error saving workout as template.", [
+  function ErrorAlert(name?: string, error?: unknown) {
+    return Alert.alert("Unable to save template", getTemplateSaveErrorMessage(error), [
       { text: "Try again", onPress: () => handleSaveAsTemplate(name) },
       {
         text: "Close",
@@ -257,7 +296,7 @@ const WorkoutHistoryDetails = () => {
                 <View style={styles.separator} />
                 <View style={styles.moreInfoItem}>
                   <MaterialCommunityIcons name="fire" size={14} color={Colors.gray} />
-                  <ThemedText style={styles.workoutMoreInfoText}>{calories} cal</ThemedText>
+                  <ThemedText style={styles.workoutMoreInfoText}>~{calories.calories} active cal</ThemedText>
                 </View>
               </>
             ) : null}
@@ -359,7 +398,17 @@ const WorkoutHistoryDetails = () => {
         <DropdownMenu
           onOpen={() => setIsDropdownOpened(true)}
           onClose={() => setIsDropdownOpened(false)}
-          renderTriggerItem={<MaterialIcons name="more-horiz" size={22} color={Colors.icon} />}
+          renderTriggerItem={
+            workoutShare.isPreparing ? (
+              <ActivityIndicator
+                size="small"
+                color={Colors.icon}
+                accessibilityLabel="Preparing workout to share"
+              />
+            ) : (
+              <MaterialIcons name="more-horiz" size={22} color={Colors.icon} />
+            )
+          }
           options={dropDownOptions}
           menuTriggerStyle={styles.iconContainer}
         />
@@ -388,16 +437,26 @@ const WorkoutHistoryDetails = () => {
               const exerciseHref = isPostOwner ? getExerciseDetailsHref(exercise) : null;
               return (
                 <View key={exercise.id} style={styles.exerciseItemContainer}>
-                  <WorkoutHistoryExerciseBreakdown showNotes={isPostOwner} exercise={exercise}
+                  <WorkoutHistoryExerciseBreakdown
+                    showNotes={isPostOwner}
+                    exercise={exercise}
                     supersetLabel={group.kind === "superset" ? `${group.label}${index + 1}` : undefined}
-                    onPressName={exerciseHref ? () => router.push(exerciseHref) : undefined} />
+                    onPressName={exerciseHref ? () => router.push(exerciseHref) : undefined}
+                  />
                 </View>
               );
             });
-            return group.kind === "superset"
-              ? <SupersetSummary label={group.label} rounds={group.exercises[0].sets.length}
-                restSeconds={group.exercises[0].supersetRestSeconds}>{rows}</SupersetSummary>
-              : <View>{rows}</View>;
+            return group.kind === "superset" ? (
+              <SupersetSummary
+                label={group.label}
+                rounds={group.exercises[0].sets.length}
+                restSeconds={group.exercises[0].supersetRestSeconds}
+              >
+                {rows}
+              </SupersetSummary>
+            ) : (
+              <View>{rows}</View>
+            );
           }}
           keyExtractor={(group) => group.id}
           ItemSeparatorComponent={() => <View style={styles.exerciseSeparator} />}
@@ -410,6 +469,15 @@ const WorkoutHistoryDetails = () => {
           title="Name Template"
           onClose={() => setIsWorkoutNameSheetVisible(false)}
           onSave={(name) => handleSaveAsTemplate(name)}
+        />
+      )}
+      {workoutShare.share && workoutLink && (
+        <ShareWorkoutSheet
+          data={workoutShare.share.data}
+          link={workoutLink}
+          photoUri={workoutShare.share.photoUri}
+          onShareText={handleShareText}
+          onClose={workoutShare.close}
         />
       )}
       {feedItemId && isRespectUsersSheetVisible && (

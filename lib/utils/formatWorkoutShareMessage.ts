@@ -106,6 +106,7 @@ export function formatWorkoutShareMessage({
 
   const formatExercise = (exercise: Exercise, label?: string) => {
     const name = label ? `${label} · ${exercise.name}` : exercise.name;
+    if (exercise.metricType === "completion") return [name, "Completed"];
     const setText = label ? "set" : formatSetText(exercise.metricType);
     if (!exercise.sets.length) return [name, `No ${setText}s recorded`];
     return [
@@ -125,7 +126,7 @@ export function formatWorkoutShareMessage({
   });
 
   return [
-    "Check out this workout I just completed! 💪",
+    "Check out my workout! 💪",
     "",
     title,
     ...(dateLine ? [dateLine] : []),

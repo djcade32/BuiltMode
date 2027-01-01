@@ -3,6 +3,8 @@ import WorkoutLiveActivity from "@/widgets/WorkoutLiveActivity";
 import { Platform } from "react-native";
 import { waitFor } from "@testing-library/react-native";
 import { createWorkoutLiveActivityState } from "@/services/widgets/createWorkoutLiveActivityState";
+import { existsSync } from "fs";
+import { join } from "path";
 
 let mockWorkoutState: any;
 let mockStoreListeners: ((state: any, previous: any) => void)[] = [];
@@ -40,6 +42,14 @@ beforeEach(async () => {
 // Import-time initialization has no workout, just a listener.
 mockWorkoutState = { activeWorkoutDraft: null };
 (WorkoutLiveActivity.getInstances as jest.Mock).mockReturnValue([]);
+
+test("tapping the Dynamic Island opens a screen that exists", async () => {
+  await workoutLiveActivityService.sync(state());
+  const url = (WorkoutLiveActivity.start as jest.Mock).mock.calls[0][1];
+  expect(url).toBe("builtmode://activeWorkout");
+  const screen = url.replace("builtmode://", "");
+  expect(existsSync(join(process.cwd(), "app/(protected)", `${screen}.tsx`))).toBe(true);
+});
 
 test("sends no timer when none is active", async () => {
   await workoutLiveActivityService.sync(state());
@@ -208,4 +218,12 @@ test("Android performs no native live activity operations", async () => {
   await workoutLiveActivityService.sync(state());
   await workoutLiveActivityService.end();
   expect(WorkoutLiveActivity.start).not.toHaveBeenCalled();
+});
+
+test("marks a completion-only activity so the view hides set counts", async () => {
+  mockWorkoutState.activeWorkoutDraft.exercises = [{ id: "e1", name: "Yoga", metricType: "completion", sets: [{ id: "s1" }] }];
+  await workoutLiveActivityService.sync(state());
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining({
+    exerciseName: "Yoga", isCompletionOnly: true, canCompleteCurrentSet: true,
+  }), expect.any(String));
 });

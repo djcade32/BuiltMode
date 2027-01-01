@@ -212,6 +212,18 @@ jest.mock("@react-native-firebase/app", () => ({
   getApp: jest.fn(() => ({ name: "[DEFAULT]" })),
 }));
 
+jest.mock("@react-native-firebase/analytics", () => ({
+  getAnalytics: jest.fn(() => ({})),
+  logEvent: jest.fn(() => Promise.resolve()),
+  logScreenView: jest.fn(() => Promise.resolve()),
+  setAnalyticsCollectionEnabled: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock("@react-native-firebase/crashlytics", () => ({
+  getCrashlytics: jest.fn(() => ({})),
+  recordError: jest.fn(),
+}));
+
 jest.mock("@react-native-firebase/messaging", () => ({
   AuthorizationStatus: {
     AUTHORIZED: 1,

@@ -1,6 +1,8 @@
 import { ThemedText } from "@/components/themed-text";
+import WorkoutDaySheet from "@/components/workout/workoutHistory/WorkoutDaySheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useWorkoutActivity } from "@/hooks/user/useWorkoutActivity";
+import { useOpenWorkoutDay } from "@/hooks/workouts/useOpenWorkoutDay";
 import { FontAwesome5 } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
@@ -8,6 +10,7 @@ const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default function WorkoutActivityWidget() {
   const { available, activity, isPending, isError, refetch } = useWorkoutActivity();
+  const { openDay, openWorkout, loadingDate, sheetDay, closeSheet } = useOpenWorkoutDay();
   if (!available) return null;
 
   return (
@@ -57,17 +60,29 @@ export default function WorkoutActivityWidget() {
               {activity.cells.map((day, index) => (
                 <View key={day?.date ?? `blank-${index}`} style={styles.cell}>
                   {day && (
-                    <View
-                      accessible
+                    <Pressable
+                      accessibilityRole={day.trained ? "button" : undefined}
                       accessibilityLabel={`${day.label}: ${day.trained ? "Trained" : "No workout"}${day.isToday ? ", Today" : ""}`}
-                      style={[styles.dayOutline, day.isToday && styles.today]}
+                      accessibilityHint={day.trained ? "Shows what you did this day" : undefined}
+                      accessibilityState={day.trained ? { busy: loadingDate === day.date } : undefined}
+                      disabled={!day.trained}
+                      onPress={() => void openDay(day.date)}
+                      style={({ pressed }) => [
+                        styles.dayOutline,
+                        day.isToday && styles.today,
+                        pressed && styles.pressed,
+                      ]}
                     >
                       <View style={[styles.circle, day.trained && styles.trained]}>
-                        <ThemedText style={[styles.dayNumber, day.trained && styles.trainedText]}>
-                          {day.day}
-                        </ThemedText>
+                        {loadingDate === day.date ? (
+                          <ActivityIndicator size="small" color={Colors.background.primary} />
+                        ) : (
+                          <ThemedText style={[styles.dayNumber, day.trained && styles.trainedText]}>
+                            {day.day}
+                          </ThemedText>
+                        )}
                       </View>
-                    </View>
+                    </Pressable>
                   )}
                 </View>
               ))}
@@ -84,6 +99,14 @@ export default function WorkoutActivityWidget() {
             ))}
           </View>
         </>
+      )}
+      {sheetDay && (
+        <WorkoutDaySheet
+          title={sheetDay.title}
+          workouts={sheetDay.workouts}
+          onSelectWorkout={openWorkout}
+          onClose={closeSheet}
+        />
       )}
     </View>
   );
@@ -145,6 +168,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   today: { borderColor: Colors.accent.primary },
+  pressed: { opacity: 0.6 },
   circle: {
     flex: 1,
     borderRadius: 100,

@@ -32,3 +32,9 @@ test("leaves a superset member's rest to its superset summary", () => {
   render(<WorkoutHistoryExerciseBreakdown exercise={bench({ restSeconds: 90 })} showNotes={false} supersetLabel="A1" />);
   expect(screen.queryByText(/Rest between/)).toBeNull();
 });
+
+test("shows a completion-only activity as completed", () => {
+  render(<WorkoutHistoryExerciseBreakdown showNotes={false}
+    exercise={bench({ name: "Yoga", metricType: "completion", units: null, sets: [{ id: "s1" }] })} />);
+  expect(screen.getByText("Completed")).toBeTruthy();
+});

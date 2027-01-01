@@ -1,3 +1,4 @@
+import { formatRepRange } from "@/lib/utils/repRange";
 import { formatTimeInput } from "@/lib/utils/time";
 import type { Exercise, ExerciseSet } from "@builtmode/shared";
 
@@ -13,12 +14,14 @@ function getSetTarget(exercise: Exercise, set: ExerciseSet): string | null {
     case "calories":
       return set.calories ? `${set.calories} cal` : null;
     default:
+      if (exercise.repRange) return `${formatRepRange(exercise.repRange)} reps`;
       return set.reps ? `${set.reps} ${set.reps === 1 ? "rep" : "reps"}` : null;
   }
 }
 
 /** "5 × 20 reps" when every set is the same, otherwise just "5 sets". */
 export function getExerciseTarget(exercise: Exercise): string {
+  if (exercise.metricType === "completion") return "Completion only";
   const count = exercise.sets.length;
   const targets = new Set(exercise.sets.map((set) => getSetTarget(exercise, set)));
   const [target] = targets;

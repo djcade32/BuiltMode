@@ -75,7 +75,7 @@ export const buildWorkoutExerciseSteps: TourStep[] = [
     id: "exercise-menu",
     targetId: T.exerciseMenu,
     title: "Exercise options",
-    description: "Add notes, change metrics or units, or delete an exercise. Choose Create Superset to group two or more ungrouped exercises already in this workout. Add any new exercise before grouping. If set counts differ, you'll be asked whether to fill the missing sets.",
+    description: "Set a rep range to aim for, such as 8–12, add notes, change metrics or units, or delete an exercise. Choose Create Superset to group two or more ungrouped exercises already in this workout. Add any new exercise before grouping. If set counts differ, you'll be asked whether to fill the missing sets.",
     spotlightPadding: 6,
   },
   {

@@ -1,4 +1,4 @@
-import type { DistanceUnit, ExerciseMetricType, ExerciseSet, ExerciseUnit } from "../types/workout.js";
+import type { DistanceUnit, ExerciseMetricType, ExerciseSet, ExerciseUnit, RepRange } from "../types/workout.js";
 
 type ExerciseUnits = { units: ExerciseUnit | null; distanceUnit?: DistanceUnit };
 
@@ -16,14 +16,26 @@ export function getDefaultUnits(metricType: ExerciseMetricType): ExerciseUnits {
   }
 }
 
+/** True when each set of the exercise records reps, so it can have a rep range. */
+export function countsReps(metricType: ExerciseMetricType): boolean {
+  return metricType === "weight_reps" || metricType === "reps_only";
+}
+
 /** Switches an exercise to another metric with that metric's default units. Callers reset the sets. */
-export function withMetricType<T extends { metricType: ExerciseMetricType; distanceUnit?: DistanceUnit }>(
+export function withMetricType<
+  T extends { metricType: ExerciseMetricType; distanceUnit?: DistanceUnit; repRange?: RepRange },
+>(
   exercise: T,
   metricType: ExerciseMetricType,
 ): T & ExerciseUnits {
   // Drop the old distance unit so only weight + distance exercises ever carry one.
-  const { distanceUnit: _distanceUnit, ...rest } = exercise;
-  return { ...(rest as T), metricType, ...getDefaultUnits(metricType) };
+  const { distanceUnit: _distanceUnit, repRange, ...rest } = exercise;
+  return {
+    ...(rest as T),
+    ...(repRange && countsReps(metricType) && { repRange }),
+    metricType,
+    ...getDefaultUnits(metricType),
+  };
 }
 
 const DISTANCE_UNITS: readonly ExerciseUnit[] = ["mi", "km", "m", "yd"];

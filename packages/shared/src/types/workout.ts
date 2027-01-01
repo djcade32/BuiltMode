@@ -20,6 +20,8 @@ export type ExerciseMetricType =
   | "distance"
   | "calories"
   | "time"
+  /** Nothing to measure, such as a class or a sport. Has one set, which is only marked complete. */
+  | "completion"
   | "other";
 
 export type ExerciseSet = {
@@ -35,6 +37,9 @@ export type ExerciseSet = {
   completed?: boolean;
   rpe?: number;
 };
+
+/** The reps to aim for on every set. Logged reps stay on each set. */
+export type RepRange = { min: number; max: number };
 
 export type Exercise = {
   id: string;
@@ -53,6 +58,8 @@ export type Exercise = {
   units: ExerciseUnit | null;
   /** Only weight + distance exercises use this; their `units` holds the weight unit. */
   distanceUnit?: DistanceUnit;
+  /** Only exercises that count reps use this. */
+  repRange?: RepRange;
   notes?: string;
 };
 
@@ -75,6 +82,10 @@ export type ActiveWorkoutDraft = {
   status: "active" | "finishing";
   lastEditedAtMs: number;
   crewWorkout?: CrewWorkoutLink;
+  /** When the user tapped Complete Workout. Kept while the save is retried, so the workout keeps its real finish. */
+  finishedAtMs?: number;
+  /** The workout's length at `finishedAtMs`. */
+  finishedDurationSec?: number;
 };
 
 export type CompleteWorkoutRequest = {
@@ -85,6 +96,8 @@ export type CompleteWorkoutRequest = {
   name?: string;
   duration: number; // seconds
   crewWorkout?: CrewWorkoutLink;
+  /** When the workout ended on the phone. The server uses it only for recent finishes in the current week. */
+  finishedAtMs?: number;
 };
 
 /** The parts of a completed workout anyone with its link can load. Never includes notes. */

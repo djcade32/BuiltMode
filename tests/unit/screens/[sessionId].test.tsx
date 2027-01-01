@@ -11,6 +11,7 @@ const mockSaveWorkoutAsTemplate = jest.fn();
 const mockSetInitialWorkout = jest.fn();
 const mockToastShow = jest.fn();
 const mockToggleRespect = jest.fn();
+jest.mock("@/components/workout/ShareWorkoutSheet", () => () => null);
 jest.mock("@/hooks/social/useRespectFeedPost", () => ({
   useRespectFeedPost: () => ({ toggleRespect: mockToggleRespect, isPending: false }),
 }));

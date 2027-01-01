@@ -2,11 +2,12 @@ import {
   Exercise,
   getBestRecordCandidates,
   getExerciseId,
+  isRemovedSet,
   NewExerciseRecord,
   RecordCandidate,
   RecordType,
 } from "@builtmode/shared";
-import { ExerciseRecordHistoryEntry, ExerciseStats } from "@builtmode/shared/schemas/exerciseStats";
+import { ExerciseRecordHistoryEntry, ExerciseRecordSettings, ExerciseStats } from "@builtmode/shared/schemas/exerciseStats";
 import { Timestamp, Transaction } from "firebase-admin/firestore";
 import { db } from "../lib/firebaseAdmin.js";
 
@@ -33,14 +34,32 @@ export function getWorkoutExerciseIds(exercises: Exercise[]): string[] {
   return [...new Set(ids)];
 }
 
+/** Only the settings that are present, since Firestore rejects undefined fields. */
+export function getRecordSettings(stats?: ExerciseRecordSettings): ExerciseRecordSettings {
+  return {
+    ...(stats?.freshStartAt && { freshStartAt: stats.freshStartAt }),
+    ...(stats?.removedSets?.length && { removedSets: stats.removedSets }),
+  };
+}
+
+/** The exercise's sets that count toward PRs: none before a fresh start, and never removed ones. */
+function getCountedSets(exercise: Exercise, workout: CompletedWorkout, settings: ExerciseRecordSettings) {
+  if (settings.freshStartAt && workout.completedAt.toMillis() < settings.freshStartAt.toMillis()) return [];
+  return exercise.sets.filter((set) => !isRemovedSet(settings.removedSets, workout.sessionId, set.id));
+}
+
 /** The same exercise can appear more than once in a workout; keep its best set per record type. */
-function getBestCandidatesById(exercises: Exercise[]): Map<string, RecordCandidate[]> {
+function getBestCandidatesById(
+  workout: CompletedWorkout,
+  getSettings: (exerciseId: string) => ExerciseRecordSettings,
+): Map<string, RecordCandidate[]> {
   const bestById = new Map<string, Map<RecordType, RecordCandidate>>();
-  for (const exercise of exercises) {
+  for (const exercise of workout.exercises) {
     const id = getExerciseId(exercise);
     if (!id) continue;
+    const sets = getCountedSets(exercise, workout, getSettings(id));
     const best = bestById.get(id) ?? new Map<RecordType, RecordCandidate>();
-    for (const candidate of getBestRecordCandidates(exercise)) {
+    for (const candidate of getBestRecordCandidates({ ...exercise, sets })) {
       const current = best.get(candidate.type);
       if (!current || candidate.score > current.score) best.set(candidate.type, candidate);
     }
@@ -54,6 +73,9 @@ function getBestCandidatesById(exercises: Exercise[]): Map<string, RecordCandida
  * Pure (no Firestore calls) so workout completion and the backfill share it.
  * Workouts must be applied in completion order.
  *
+ * `settingsById` is for rebuilding from an empty `statsById`. Otherwise the settings come from
+ * the current stats.
+ *
  * @return `newRecords`: records this workout beat. A first-ever set is stored but not
  *   reported, so every exercise in a user's first workout is not announced as a PR.
  *   `recordHistory`: every record this workout set, first-ever ones included.
@@ -61,12 +83,16 @@ function getBestCandidatesById(exercises: Exercise[]): Map<string, RecordCandida
 export function applyWorkoutToExerciseStats(
   statsById: Map<string, ExerciseStats>,
   workout: CompletedWorkout,
+  settingsById: Map<string, ExerciseRecordSettings> = new Map(),
 ): { newRecords: NewExerciseRecord[]; recordHistory: RecordHistoryWrite[] } {
   const { uid, sessionId, completedAt, exercises } = workout;
   const newRecords: NewExerciseRecord[] = [];
   const recordHistory: RecordHistoryWrite[] = [];
 
-  for (const [exerciseId, candidates] of getBestCandidatesById(exercises)) {
+  const getSettings = (exerciseId: string) =>
+    getRecordSettings(settingsById.get(exerciseId) ?? statsById.get(exerciseId));
+
+  for (const [exerciseId, candidates] of getBestCandidatesById(workout, getSettings)) {
     // The last instance's name and metric type describe the exercise most recently.
     const latest = [...exercises].reverse().find((exercise) => getExerciseId(exercise) === exerciseId)!;
     const current = statsById.get(exerciseId);
@@ -105,6 +131,7 @@ export function applyWorkoutToExerciseStats(
       records,
       // Firestore rejects undefined fields, so add latestRecord only once there is one.
       ...(latestRecord && { latestRecord }),
+      ...getSettings(exerciseId),
       updatedAt: completedAt,
     });
   }

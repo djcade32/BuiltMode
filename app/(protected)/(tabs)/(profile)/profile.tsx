@@ -10,20 +10,16 @@ import WorkoutHistoryCard from "@/components/workout/workoutHistory/WorkoutHisto
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useQuery } from "@/hooks/useQuery";
 import { useCurrentWeekAggregate } from "@/hooks/user/useCurrentWeekAggregate";
+import { useShareInvite } from "@/hooks/user/useShareInvite";
 import { useUserWorkoutsInfinite } from "@/hooks/workouts/useUserWorkoutsInfinite";
-import { buildInvitationUrl } from "@/lib/utils/appLinks";
 import { fetchUserStats } from "@/services/user-service";
 import { useUserStore } from "@/stores/user-store";
 import { FontAwesome5, FontAwesome6, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  findNodeHandle,
-  Platform,
   ScrollView,
-  Share,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -51,28 +47,12 @@ const Profile = () => {
   const { user } = useUserStore();
   const uid = user?.uid ?? "";
   const router = useRouter();
-  const invitationUrl = buildInvitationUrl(uid);
-  const sharingProfile = useRef(false);
-  const shareButtonRef = useRef<View>(null);
-  const [isSharingProfile, setIsSharingProfile] = useState(false);
-
-  const handleShareProfile = async () => {
-    if (!invitationUrl || sharingProfile.current) return;
-    sharingProfile.current = true;
-    setIsSharingProfile(true);
-    try {
-      const anchor = Platform.OS === "ios" ? findNodeHandle(shareButtonRef.current) : null;
-      await Share.share(
-        { message: `Invite me to your training circle on BuiltMode!\n${invitationUrl}` },
-        { dialogTitle: "Share profile", ...(anchor ? { anchor } : {}) },
-      );
-    } catch {
-      Alert.alert("Unable to share profile", "We couldn’t open sharing. Please try again.");
-    } finally {
-      sharingProfile.current = false;
-      setIsSharingProfile(false);
-    }
-  };
+  const { shareInvite, shareButtonRef, isSharing, canShare } = useShareInvite({
+    source: "profile",
+    message: "Invite me to your training circle on BuiltMode!",
+    dialogTitle: "Share profile",
+    errorTitle: "Unable to share profile",
+  });
 
   const { data: userStats, isLoading: isLoadingUserStats } = useQuery({
     queryKey: ["user-stats", uid],
@@ -125,9 +105,9 @@ const Profile = () => {
           style={styles.iconContainer}
           accessibilityRole="button"
           accessibilityLabel="Share profile"
-          accessibilityState={{ disabled: !invitationUrl || isSharingProfile }}
-          disabled={!invitationUrl || isSharingProfile}
-          onPress={handleShareProfile}
+          accessibilityState={{ disabled: !canShare || isSharing }}
+          disabled={!canShare || isSharing}
+          onPress={shareInvite}
         >
           <MaterialIcons name="ios-share" size={20} color={Colors.gray} />
         </TouchableOpacity>

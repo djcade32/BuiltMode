@@ -1,6 +1,6 @@
 import Signup from "@/app/(auth)/signup";
 import TermsAcceptanceGate from "@/components/auth/TermsAcceptanceGate";
-import { acceptCurrentTerms, hasAcceptedCurrentTerms } from "@/services/legal-service";
+import { acceptCurrentTerms, hasAcceptedCurrentTerms, InvalidSignInError } from "@/services/legal-service";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Text, TextInput, View } from "react-native";
@@ -8,7 +8,11 @@ import { Text, TextInput, View } from "react-native";
 const mockSignup = jest.fn();
 const mockSignout = jest.fn();
 const mockPush = jest.fn();
-jest.mock("@/services/legal-service", () => ({ acceptCurrentTerms: jest.fn(), hasAcceptedCurrentTerms: jest.fn() }));
+jest.mock("@/services/legal-service", () => ({
+  acceptCurrentTerms: jest.fn(),
+  hasAcceptedCurrentTerms: jest.fn(),
+  InvalidSignInError: class InvalidSignInError extends Error {},
+}));
 jest.mock("@/stores/auth-store", () => ({
   useAuthStore: Object.assign(() => ({ signup: mockSignup, isSigningIn: false, error: null }), { getState: () => ({ signout: mockSignout }) }),
 }));
@@ -110,14 +114,50 @@ test("failed save preserves explicit consent for retry", async () => {
   fireEvent.press(screen.getByText("AGREE & CONTINUE"));
   await waitFor(() => expect(screen.getByText("Protected content")).toBeTruthy());
 });
-test("read failure offers retry and does not treat a network error as missing consent", async () => {
-  (hasAcceptedCurrentTerms as jest.Mock).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(true);
-  render(gate());
-  await waitFor(() => expect(screen.getByText("TRY AGAIN")).toBeTruthy());
-  expect(screen.queryByRole("checkbox")).toBeNull();
-  expect(screen.queryByText("Protected content")).toBeNull();
-  fireEvent.press(screen.getByText("TRY AGAIN"));
-  await waitFor(() => expect(screen.getByText("Protected content")).toBeTruthy());
+describe("while checking", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const wait = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+
+  test("shows only the logo, then explains a long wait", async () => {
+    (hasAcceptedCurrentTerms as jest.Mock).mockReturnValue(new Promise(() => {}));
+    render(gate());
+    expect(screen.getByLabelText("BuiltMode is loading")).toBeTruthy();
+    for (const text of ["Before you continue", "SIGN OUT", "TRY AGAIN"]) expect(screen.queryByText(text)).toBeNull();
+    await wait(4000);
+    expect(screen.queryByText("Waiting for connection…")).toBeNull();
+    await wait(1000);
+    expect(screen.getByText("Waiting for connection…")).toBeTruthy();
+  });
+
+  test("keeps trying without a connection and never signs out", async () => {
+    (hasAcceptedCurrentTerms as jest.Mock)
+      .mockRejectedValueOnce(new Error("Offline")).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(true);
+    render(gate());
+    await wait(3000);
+    expect(screen.queryByText("Protected content")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await wait(3000);
+    expect(screen.getByText("Protected content")).toBeTruthy();
+    expect(mockSignout).not.toHaveBeenCalled();
+  });
+
+  test("signs out when the saved sign-in no longer works", async () => {
+    (hasAcceptedCurrentTerms as jest.Mock).mockRejectedValue(new InvalidSignInError());
+    render(gate());
+    await wait(0);
+    expect(mockSignout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Protected content")).toBeNull();
+  });
+
+  test("stops trying after it closes", async () => {
+    (hasAcceptedCurrentTerms as jest.Mock).mockRejectedValue(new Error("Offline"));
+    const view = render(gate());
+    await wait(0);
+    view.unmount();
+    await wait(10000);
+    expect(hasAcceptedCurrentTerms).toHaveBeenCalledTimes(1);
+  });
 });
 test("users can decline by signing out without saving acceptance", async () => {
   render(gate());

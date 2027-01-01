@@ -78,6 +78,26 @@ const getWorkoutTimezoneFields = (completedAt: Date, workoutTimezone: string) =>
   };
 };
 
+/** How long after finishing a workout can still be saved with its real finish time. */
+const MAX_SAVE_DELAY_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * When the workout counts as completed. A save that was delayed, such as by a lost
+ * connection, keeps the finish time from the phone. To prevent backdating, that time must be
+ * within the last 12 hours and in the current BuiltMode week. Otherwise the workout counts now.
+ */
+const getCompletedAt = (finishedAtMs: number | undefined, now: Timestamp, homeTimezone: string): Timestamp => {
+  if (finishedAtMs === undefined) return now;
+  const delayMs = now.toMillis() - finishedAtMs;
+  if (delayMs < 0 || delayMs > MAX_SAVE_DELAY_MS) return now;
+
+  const finishedAt = Timestamp.fromMillis(finishedAtMs);
+  const isSameWeek =
+    handleGetWeekWindow(finishedAt.toDate(), homeTimezone).weekId ===
+    handleGetWeekWindow(now.toDate(), homeTimezone).weekId;
+  return isSameWeek ? finishedAt : now;
+};
+
 /**
  * Rebuilds the completion response for a workout that is already saved, without
  * writing anything. Used when the app retries a completion so nothing is counted twice.
@@ -139,7 +159,7 @@ export async function handleCompleteWorkout(
   uid: string,
   workout: CompleteWorkoutRequest,
 ): Promise<CompleteWorkoutResponse> {
-  const { sessionId, workoutType, notes, exercises, name, duration, crewWorkout } = workout;
+  const { sessionId, workoutType, notes, exercises, name, duration, crewWorkout, finishedAtMs } = workout;
 
   const result = await db.runTransaction(async (tx) => {
     const savedWorkout = await tx.get(db.collection("workouts").doc(sessionId));
@@ -171,7 +191,8 @@ export async function handleCompleteWorkout(
     const workoutTimezone = homeTimezone;
     const officialStartWeekId = user.get("officialStartWeekId");
 
-    const completedAtDate = now.toDate();
+    const completedAt = getCompletedAt(finishedAtMs, now, homeTimezone);
+    const completedAtDate = completedAt.toDate();
     const workoutTimezoneFields = getWorkoutTimezoneFields(completedAtDate, workoutTimezone);
 
     const weekId = handleGetWeekId(completedAtDate, workoutTimezone);
@@ -287,7 +308,7 @@ export async function handleCompleteWorkout(
       feedStatus: "pending_publish",
       feedPublishedAt: null,
       caption: null,
-      completedAt: now,
+      completedAt,
       createdAt: now,
       localDateKey,
       localDate,
@@ -375,7 +396,7 @@ export async function handleCompleteWorkout(
         uid, weekId, score: modeScore, previousScore: userStats.modeScore ?? 0,
         scoreVersion: MODE_SCORE_VERSION, achievedAt: now.toMillis(), now, sessionId,
       }) : () => {};
-    const exerciseStats = await prepareExerciseStats(tx, { uid, sessionId, completedAt: now, exercises });
+    const exerciseStats = await prepareExerciseStats(tx, { uid, sessionId, completedAt, exercises });
     writeActivityMilestone();
     writeScoreMilestone();
     exerciseStats.write();

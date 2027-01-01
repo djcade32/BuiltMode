@@ -17,12 +17,14 @@ import Input from "../ui/Input";
 import ThemedButton from "../ui/ThemedButton";
 
 const SECTION_TITLES = ["strength", "conditioning", "cardio"];
-const METRICS = ["Weight + Reps", "Weight + Distance", "Reps Only", "Duration", "Distance"];
+const COMPLETION_OPTION = "Completion Only";
+const METRICS = ["Weight + Reps", "Weight + Distance", "Reps Only", "Duration", "Distance", COMPLETION_OPTION];
 
 const METRIC_LABELS: Partial<Record<ExerciseMetricType, string>> = {
   weight_reps: "Weight + Reps",
   weight_distance: "Weight + Distance",
   reps_only: "Reps Only",
+  completion: "Completion Only",
 };
 
 type ExerciseOption = {
@@ -123,6 +125,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
   const buildExerciseObject = (item: ExerciseOption) => {
     const { name, metricType, exerciseId } = item;
     const id = `${uuidv4()}-exercise`;
+    const setCount = metricType === "completion" ? 1 : 3;
 
     const exercise: Exercise = {
       id,
@@ -130,7 +133,7 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
       name,
       metricType,
       ...getDefaultUnits(metricType),
-      sets: [{ id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }, { id: `${uuidv4()}-set` }],
+      sets: Array.from({ length: setCount }, () => ({ id: `${uuidv4()}-set` })),
     };
     return exercise;
   };
@@ -170,6 +173,8 @@ const AddExerciseSheetContent = ({ onAdd, uid, onSavingChange, onDone }: Content
         return "distance";
       case "Duration":
         return "duration";
+      case COMPLETION_OPTION:
+        return "completion";
       default:
         return "weight_reps";
     }

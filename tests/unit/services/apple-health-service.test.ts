@@ -1,7 +1,7 @@
 import { getAuth } from "firebase/auth";
 import { useAppleHealthPreferencesStore } from "@/stores/apple-health-preferences-store";
 import { appleHealthExportKey, useAppleHealthExportStore } from "@/stores/apple-health-export-store";
-import { getWorkoutCalories, processAppleHealthExports, queueCompletedWorkoutForAppleHealth, retryAppleHealthExport, mapAppleHealthActivityType } from "@/services/apple-health-service";
+import { getWorkoutCalories, isSameWorkout, processAppleHealthExports, removeLateDuplicateWorkouts, queueCompletedWorkoutForAppleHealth, retryAppleHealthExport, mapAppleHealthActivityType } from "@/services/apple-health-service";
 import { getAppleHealthWorkoutAuthorizationStatus, requestAppleHealthWorkoutAuthorization } from "@/services/apple-health-service";
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
@@ -11,6 +11,8 @@ jest.mock("expo", () => ({ requireOptionalNativeModule: jest.fn() }));
 const nativeModule = {
   saveWorkout: jest.fn(),
   getActiveCalories: jest.fn(),
+  getOtherAppWorkouts: jest.fn(),
+  deleteWorkout: jest.fn(),
   isAvailable: jest.fn(),
   getWorkoutAuthorizationStatus: jest.fn(),
   requestWorkoutAuthorization: jest.fn(),
@@ -24,6 +26,8 @@ beforeEach(() => {
   jest.replaceProperty(Platform, "OS", "ios");
   jest.mocked(requireOptionalNativeModule).mockReturnValue(nativeModule);
   nativeModule.isAvailable.mockReturnValue(true);
+  nativeModule.getOtherAppWorkouts.mockResolvedValue([]);
+  nativeModule.deleteWorkout.mockResolvedValue(undefined);
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -189,15 +193,15 @@ const readCalories = (uid = "alice", sessionId = "session-1") => getWorkoutCalor
 
 test.each(["ios", "android"] as const)("%s reads rounded calories for the exact workout window", async (platform) => {
   jest.replaceProperty(Platform, "OS", platform);
-  nativeModule.getActiveCalories.mockResolvedValue(319.6);
+  nativeModule.getActiveCalories.mockResolvedValue({ calories: 319.6, source: "com.apple.health.watch", sourceName: "Apple Watch" });
   queue();
   const { startedAtMs, completedAtMs } = useAppleHealthExportStore.getState().jobs[jobKey].workout;
-  expect(await readCalories()).toBe(320);
-  expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(startedAtMs, completedAtMs);
+  expect(await readCalories()).toEqual({ calories: 320, sourceName: "Apple Watch" });
+  expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(startedAtMs, completedAtMs, null);
 });
 
 test.each([null, 0, 0.2])("a reading of %s shows no calories", async (reading) => {
-  nativeModule.getActiveCalories.mockResolvedValue(reading);
+  nativeModule.getActiveCalories.mockResolvedValue(reading === null ? null : { calories: reading, source: "watch", sourceName: null });
   queue();
   expect(await readCalories()).toBeNull();
 });
@@ -223,4 +227,117 @@ test("older builds without the calorie function show no calories", async () => {
   jest.mocked(requireOptionalNativeModule).mockReturnValue(olderModule);
   queue();
   expect(await readCalories()).toBeNull();
+});
+
+const MINUTE = 60_000;
+const minutes = (start: number, end: number) => ({ startedAtMs: start * MINUTE, completedAtMs: end * MINUTE });
+
+test.each([
+  ["a watch stopped two minutes late", minutes(0, 62), true],
+  ["a watch covering exactly half", minutes(30, 60), true],
+  ["a 15 minute warm-up run", minutes(0, 15), false],
+  ["a watch left running for three hours", minutes(0, 180), false],
+  ["a workout right after", minutes(60, 120), false],
+])("a 60 minute workout compared with %s", (_name, other, expected) => {
+  expect(isSameWorkout(minutes(0, 60), other)).toBe(expected);
+});
+
+describe("workouts another app already logged", () => {
+  const watchWorkout = { startedAtMs: 2000, completedAtMs: 125000 };
+  const job = () => useAppleHealthExportStore.getState().jobs[jobKey];
+  const saveThenSyncWatch = async () => {
+    queue();
+    await processAppleHealthExports("alice");
+    expect(job().status).toBe("saved");
+    nativeModule.getOtherAppWorkouts.mockResolvedValue([watchWorkout]);
+  };
+  beforeEach(() => {
+    nativeModule.getWorkoutAuthorizationStatus.mockResolvedValue("authorized");
+    jest.spyOn(Date, "now").mockReturnValue(130000);
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  test("are not saved again, and retrying does not save them", async () => {
+    nativeModule.getOtherAppWorkouts.mockResolvedValue([watchWorkout]);
+    queue();
+    await processAppleHealthExports("alice");
+    retryAppleHealthExport("alice", "session-1");
+    await processAppleHealthExports("alice");
+    expect(nativeModule.getOtherAppWorkouts).toHaveBeenCalledWith(1000, 121000);
+    expect(nativeModule.saveWorkout).not.toHaveBeenCalled();
+    expect(job()).toMatchObject({ status: "skipped", message: "Already in Apple Health from your watch or another app." });
+  });
+
+  test("a failed check or an older build still saves", async () => {
+    nativeModule.getOtherAppWorkouts.mockRejectedValue(new Error("Locked"));
+    queue();
+    await processAppleHealthExports("alice");
+    expect(job().status).toBe("saved");
+
+    useAppleHealthExportStore.setState({ jobs: {} });
+    const { getOtherAppWorkouts, ...olderModule } = nativeModule;
+    jest.mocked(requireOptionalNativeModule).mockReturnValue(olderModule);
+    queue();
+    await processAppleHealthExports("alice");
+    expect(job().status).toBe("saved");
+  });
+
+  test("that sync later replace BuiltMode's copy once", async () => {
+    await saveThenSyncWatch();
+    await removeLateDuplicateWorkouts("alice");
+    await removeLateDuplicateWorkouts("alice");
+    expect(nativeModule.deleteWorkout).toHaveBeenCalledTimes(1);
+    expect(nativeModule.deleteWorkout).toHaveBeenCalledWith("builtmode:session-1");
+    expect(job().status).toBe("skipped");
+  });
+
+  test("a failed removal is tried again next time", async () => {
+    await saveThenSyncWatch();
+    nativeModule.deleteWorkout.mockRejectedValueOnce(new Error("Locked"));
+    await removeLateDuplicateWorkouts("alice");
+    expect(job().status).toBe("saved");
+    await removeLateDuplicateWorkouts("alice");
+    expect(job().status).toBe("skipped");
+  });
+
+  test.each([
+    ["after 48 hours", () => jest.spyOn(Date, "now").mockReturnValue(121000 + 48 * 60 * MINUTE)],
+    ["after an account change", () => jest.mocked(getAuth).mockReturnValue({ currentUser: { uid: "bob" } } as any)],
+    ["when the connection is off", () => useAppleHealthPreferencesStore.getState().setEnabled("alice", false)],
+  ])("nothing is removed %s", async (_name, setUp) => {
+    await saveThenSyncWatch();
+    setUp();
+    await removeLateDuplicateWorkouts("alice");
+    expect(nativeModule.deleteWorkout).not.toHaveBeenCalled();
+    expect(job().status).toBe("saved");
+  });
+});
+
+describe("calorie sources", () => {
+  const reading = (source: string, sourceName: string | null = null) => ({ calories: 250, source, sourceName });
+
+  test("the app that logged the matching workout is preferred", async () => {
+    nativeModule.getOtherAppWorkouts.mockResolvedValue([
+      { startedAtMs: 0, completedAtMs: 10 * 60_000, source: "com.strava" },
+      { startedAtMs: 2000, completedAtMs: 125000, source: "com.garmin.connect" },
+    ]);
+    nativeModule.getActiveCalories.mockResolvedValue(reading("com.garmin.connect", "Garmin Connect"));
+    queue();
+    expect(await readCalories()).toEqual({ calories: 250, sourceName: "Garmin Connect" });
+    expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(1000, 121000, "com.garmin.connect");
+  });
+
+  test("a workout this phone has no record of uses its saved times", async () => {
+    nativeModule.getActiveCalories.mockResolvedValue(reading("watch"));
+    const savedTimes = { startedAtMs: 5000, completedAtMs: 65000 };
+    expect(await getWorkoutCalories({ params: { uid: "alice", sessionId: "reinstalled", savedTimes } })).toEqual({ calories: 250, sourceName: null });
+    expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(5000, 65000, null);
+  });
+
+  test("exact times from this phone win over saved times", async () => {
+    nativeModule.getActiveCalories.mockResolvedValue(reading("watch"));
+    queue();
+    await getWorkoutCalories({ params: { uid: "alice", sessionId: "session-1", savedTimes: { startedAtMs: 5000, completedAtMs: 65000 } } });
+    expect(nativeModule.getActiveCalories).toHaveBeenCalledWith(1000, 121000, null);
+  });
 });

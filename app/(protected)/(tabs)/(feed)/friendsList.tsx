@@ -67,7 +67,7 @@ const SearchEmptyState = () => {
   return (
     <View style={styles.searchEmptyStateContainer}>
       <ThemedText style={styles.searchEmptyStateTitle}>No match found</ThemedText>
-      <ThemedText style={styles.searchEmptyStateText}>Try another part of your friend’s username.</ThemedText>
+      <ThemedText style={styles.searchEmptyStateText}>Try another part of your friend’s name or username.</ThemedText>
     </View>
   );
 };
@@ -145,7 +145,7 @@ const FriendsList = () => {
     queryFn: getUserFriends,
     params: {
       uid,
-      searchUsername: submittedSearch,
+      searchTerm: submittedSearch,
     },
     enabled: !!uid,
   });
@@ -201,7 +201,7 @@ const FriendsList = () => {
 
   const normalizedSearch = searchQuery.trim().toLowerCase().replace(/^@/, "");
   useEffect(() => {
-    if (!/^[a-z0-9_.]{1,20}$/.test(normalizedSearch)) return;
+    if (!normalizedSearch) return;
     const timer = setTimeout(() => setSubmittedSearch(normalizedSearch), 300);
     return () => clearTimeout(timer);
   }, [normalizedSearch]);
@@ -220,7 +220,7 @@ const FriendsList = () => {
         <Input
           selectTextOnFocus
           clearable
-          placeholder="Search by username"
+          placeholder="Search by name or username"
           placeholderTextColor={Colors.icon}
           value={searchQuery}
           autoCapitalize="none"
@@ -236,7 +236,7 @@ const FriendsList = () => {
           containerStyle={styles.searchInput}
           preIcon={{
             familyIcon: MaterialIcons,
-            name: "alternate-email",
+            name: "search",
           }}
         />
       </View>

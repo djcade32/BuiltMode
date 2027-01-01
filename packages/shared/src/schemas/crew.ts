@@ -77,7 +77,7 @@ export const makePledgeRequestSchema = z.object({
   exercises: z.array(z.object({
     exerciseId: z.string().max(200).regex(EXERCISE_ID_PATTERN),
     name: z.string().trim().min(1).max(100),
-    metricType: z.enum(["weight_reps", "weight_distance", "reps_only", "duration", "distance", "calories", "time", "other"]),
+    metricType: z.enum(["weight_reps", "weight_distance", "reps_only", "duration", "distance", "calories", "time", "completion", "other"]),
   }).strict()).min(1).max(PLEDGE_MAX_EXERCISES),
   minimum: z.object({
     amount: z.number().positive().max(100000),

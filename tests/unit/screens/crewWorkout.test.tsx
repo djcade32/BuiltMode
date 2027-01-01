@@ -111,4 +111,5 @@ test("describes each exercise's target", () => {
   expect(getExerciseTarget(run)).toBe("1 × 400 m");
   expect(getExerciseTarget({ ...run, sets: [...run.sets, { id: "2", distanceMiles: 800 }] })).toBe("2 sets");
   expect(getExerciseTarget({ ...run, sets: [{ id: "1" }] })).toBe("1 set");
+  expect(getExerciseTarget({ ...exercises[0], repRange: { min: 8, max: 12 } })).toBe("2 × 8–12 reps");
 });

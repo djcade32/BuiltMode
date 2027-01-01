@@ -252,3 +252,15 @@ test("the search clear button empties the search and keeps the selection", () =>
   expect(screen.getByText("Ab Wheel Rollout")).toBeTruthy();
   expect(screen.getByText("1 selected")).toBeTruthy();
 });
+
+test("creates a completion-only activity with a single entry", async () => {
+  render(sheet());
+  fireEvent.changeText(screen.getByPlaceholderText("Search exercises"), "HIIT Class");
+  fireEvent.press(screen.getByRole("button", { name: "CREATE EXERCISE" }));
+  fireEvent.press(screen.getByText("Completion Only"));
+  fireEvent.press(screen.getByRole("button", { name: "SAVE & ADD EXERCISE" }));
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+  expect(onAdd.mock.calls[0][0]).toEqual([
+    expect.objectContaining({ name: "HIIT Class", metricType: "completion", units: null, sets: [{ id: expect.any(String) }] }),
+  ]);
+});

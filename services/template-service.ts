@@ -1,7 +1,7 @@
 import { Template } from "@/functions/src/types/template";
 import { InfinitePage } from "@/hooks/useInfiniteQuery";
 import { db, functions } from "@/lib/firebase";
-import { SaveAsTemplateRequest, SaveAsTemplateResponse } from "@/packages/shared/src";
+import { SaveAsTemplateRequest, SaveAsTemplateResponse, SetTemplateDaysRequest } from "@/packages/shared/src";
 import {
   collection,
   DocumentData,
@@ -72,6 +72,16 @@ export const getUserTemplates = async ({
       hasMore: false,
     };
   }
+};
+
+/** Every template the user has given at least one day. */
+export const getScheduledTemplates = async (uid: string): Promise<Template[]> => {
+  const snapshot = await getDocs(query(collection(db, "templates"), where("uid", "==", uid)));
+  return snapshot.docs.map((doc) => doc.data() as Template).filter((template) => template.weekdays?.length);
+};
+
+export const setTemplateDays = async (request: SetTemplateDaysRequest): Promise<void> => {
+  await httpsCallable<SetTemplateDaysRequest>(functions, "setTemplateDays")(request);
 };
 
 export const deleteTemplate = async (id: string): Promise<DeleteTemplateResult> => {

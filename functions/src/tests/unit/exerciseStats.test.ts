@@ -140,3 +140,34 @@ test("weight + distance records keep their distance unit", () => {
   apply(statsById, "s2", [bench("row", [{ id: "b", weight: 225, reps: 5 }])], 2000);
   expect(statsById.get("bench-press")!.records.maxWeight).not.toHaveProperty("distanceUnit");
 });
+
+describe("record settings", () => {
+  test("the first workout after a fresh start sets a new baseline, and the setting is kept", () => {
+    const statsById = new Map<string, ExerciseStats>();
+    apply(statsById, "s1", [bench("row", [{ id: "a", weight: 225, reps: 5 }])], 1000);
+    const freshStartAt = Timestamp.fromMillis(1500);
+    statsById.set("bench-press", { ...statsById.get("bench-press")!, records: {}, freshStartAt });
+
+    // Lighter than before the fresh start, and not announced because it is a baseline.
+    expect(apply(statsById, "s2", [bench("row", [{ id: "b", weight: 135, reps: 5 }])], 2000).newRecords).toEqual([]);
+    expect(statsById.get("bench-press")).toMatchObject({ freshStartAt, records: { maxWeight: { sessionId: "s2" } } });
+
+    const { newRecords } = apply(statsById, "s3", [bench("row", [{ id: "c", weight: 145, reps: 5 }])], 3000);
+    expect(newRecords.map(({ recordType }) => recordType)).toEqual(["maxWeight", "bestSet"]);
+    expect(statsById.get("bench-press")?.freshStartAt).toEqual(freshStartAt);
+  });
+
+  test("a rebuild skips removed sets only in the workout they were removed from", () => {
+    const statsById = new Map<string, ExerciseStats>();
+    const settings = new Map([["bench-press", { removedSets: [{ sessionId: "s1", setId: "a" }] }]]);
+    const run = (sessionId: string, weight: number, ms: number) => applyWorkoutToExerciseStats(statsById, {
+      uid: "alice", sessionId, completedAt: Timestamp.fromMillis(ms), exercises: [bench("row", [{ id: "a", weight, reps: 5 }])],
+    }, settings);
+    run("s1", 2250, 1000);
+    run("s2", 225, 2000);
+
+    expect(statsById.get("bench-press")).toMatchObject({
+      totalSessions: 2, records: { maxWeight: { sessionId: "s2" } }, removedSets: [{ sessionId: "s1", setId: "a" }],
+    });
+  });
+});

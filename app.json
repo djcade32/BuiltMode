@@ -2,7 +2,7 @@
   "expo": {
     "name": "BuiltMode",
     "slug": "BuiltMode",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/ios-icon.png",
     "scheme": "builtmode",
@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.djcade32.BuiltMode",
       "associatedDomains": ["applinks:links.getbuiltmode.com"],
       "infoPlist": {
-        "NSHealthShareUsageDescription": "BuiltMode reads the active calories recorded during workouts you complete and shows them to you. For example, if your Apple Watch records 320 calories during a strength workout, BuiltMode shows 320 calories on that workout.",
+        "NSHealthShareUsageDescription": "BuiltMode reads the active calories recorded during workouts you complete and shows them to you. For example, if your Apple Watch records 320 calories during a strength workout, BuiltMode shows 320 calories on that workout. BuiltMode also reads workouts saved by other apps so it does not save the same workout twice.",
         "NSHealthUpdateUsageDescription": "BuiltMode saves workouts you complete to Apple Health, including the workout type, time, and duration. For example, a completed strength workout can appear in your Apple Health workout history.",
         "NSCameraUsageDescription": "BuiltMode uses your camera to take a profile picture or attach a photo to a completed workout. For example, you can take a post-workout selfie and share it with your friends in the feed.",
         "NSPhotoLibraryUsageDescription": "Allow access to save workout photos.",
@@ -39,7 +39,8 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.RECORD_AUDIO",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "com.google.android.gms.permission.AD_ID"
       ],
       "googleServicesFile": "./google-services.json",
       "package": "com.djcade32.BuiltMode",
@@ -148,7 +149,9 @@
             }
           }
         }
-      ]
+      ],
+      ["@react-native-firebase/analytics", { "ios": { "withoutAdIdSupport": true } }],
+      "@react-native-firebase/crashlytics"
     ],
     "experiments": {
       "typedRoutes": true,

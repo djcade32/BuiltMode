@@ -17,6 +17,7 @@ import WorkoutNoteSheet from "@/components/workout/WorkoutNoteSheet";
 import { Border, Colors, Typography } from "@/constants/theme";
 import { useFirstVisitTour } from "@/hooks/tours/useFirstVisitTour";
 import { useTourScrollOffset } from "@/hooks/tours/useTourScrollOffset";
+import { useLastWorkouts } from "@/hooks/workouts/useExerciseStats";
 import { useSaveWorkoutTemplate } from "@/hooks/workouts/useSaveWorkoutTemplate";
 import {
   BUILD_TOUR_TARGETS,
@@ -24,8 +25,10 @@ import {
   buildWorkoutExerciseSteps,
 } from "@/lib/tours/buildWorkoutTours";
 import { TOUR_IDS } from "@/lib/tours/tourConfig";
+import { withRepRange } from "@/lib/utils/repRange";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { flattenWorkoutGroups, getWorkoutGroups, type WorkoutGroup } from "@/lib/utils/workoutGroups";
+import { getTemplateSaveErrorMessage } from "@/lib/utils/workoutSaveError";
 import {
   addExercisesToSuperset,
   addSupersetRound,
@@ -41,6 +44,8 @@ import {
   ExerciseMetricType,
   ExerciseSet,
   ExerciseUnit,
+  getExerciseId,
+  RepRange,
   withExerciseUnit,
   withMetricType,
   WorkoutType,
@@ -114,6 +119,10 @@ const BuildWorkout = () => {
 
   const hasAtLeastOneSet = exercises.some((exercise) => exercise.sets.length > 0);
   const firstExerciseId = exercises[0]?.id;
+  const lastWorkouts = useLastWorkouts(
+    user?.uid ?? "",
+    exercises.map(getExerciseId).filter((id): id is string => id !== null),
+  );
 
   const { trackScrollOffset, getCurrentScrollOffset } = useTourScrollOffset();
 
@@ -174,8 +183,8 @@ const BuildWorkout = () => {
 
   const handleSaveAsTemplate = useCallback(
     async function saveBuiltWorkout() {
-      function ErrorAlert() {
-        return Alert.alert("Oops", "There was an error saving workout as template.", [
+      function ErrorAlert(error?: unknown) {
+        return Alert.alert("Unable to save template", getTemplateSaveErrorMessage(error), [
           { text: "Try again", onPress: saveBuiltWorkout },
           {
             text: "Close",
@@ -205,7 +214,7 @@ const BuildWorkout = () => {
         );
       } catch (error) {
         console.error("Error saving workout as template: ", error);
-        ErrorAlert();
+        ErrorAlert(error);
       }
     },
     [
@@ -442,6 +451,12 @@ const BuildWorkout = () => {
     );
   };
 
+  const handleChangeRepRange = (exerciseId: string, repRange: RepRange | undefined) => {
+    setExercises((prevExercises) =>
+      prevExercises.map((exercise) => (exercise.id === exerciseId ? withRepRange(exercise, repRange) : exercise)),
+    );
+  };
+
   const handleCompleteBuild = () => {
     console.log("Build Workout: ", exercises);
 
@@ -548,10 +563,11 @@ const BuildWorkout = () => {
       <BuildExerciseItem
         key={exercise.id}
         exercise={exercise}
-        onConfigureRest={!exercise.supersetId ? () => setRestExerciseId(exercise.id) : undefined}
+        lastWorkouts={lastWorkouts[getExerciseId(exercise) ?? ""]}
+        onConfigureRest={!exercise.supersetId && exercise.metricType !== "completion" ? () => setRestExerciseId(exercise.id) : undefined}
         supersetLabel={item.kind === "superset" ? `${item.label}${index + 1}` : undefined}
         isTourTarget={exercise.id === firstExerciseId}
-        onCreateSuperset={handleOpenSuperset}
+        onCreateSuperset={exercise.metricType !== "completion" ? handleOpenSuperset : undefined}
         onDeleteExercise={handleDelete}
         onAddSet={handleAddSet}
         onDeleteSet={handleDeleteSet}
@@ -559,6 +575,7 @@ const BuildWorkout = () => {
         onChangeExerciseNotes={handleChangeExerciseNotes}
         onChangeMetricType={handleChangeMetricType}
         onChangeExerciseUnit={handleChangeExerciseUnit}
+        onChangeRepRange={handleChangeRepRange}
         onExerciseInputFocus={handleExerciseInputFocus}
         onExerciseInputBlur={handleExerciseInputBlur}
       />
@@ -587,6 +604,19 @@ const BuildWorkout = () => {
       </>
     );
   };
+
+  const workoutNoteCard = hasWorkoutNotes ? (
+    <TouchableOpacity activeOpacity={0.85} style={styles.workoutNotePreviewCard} onPress={handleOpenWorkoutNoteSheet}>
+      <View style={styles.workoutNotePreviewIcon}>
+        <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
+      </View>
+
+      <View style={styles.workoutNotePreviewCopy}>
+        <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
+        <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
+      </View>
+    </TouchableOpacity>
+  ) : null;
 
   const noExercisesView = (
     <View style={styles.noExercisesContainer}>
@@ -686,23 +716,6 @@ const BuildWorkout = () => {
               </TourTarget>
             )}
 
-            {hasWorkoutNotes && !isExerciseEditingMode ? (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.workoutNotePreviewCard}
-                onPress={handleOpenWorkoutNoteSheet}
-              >
-                <View style={styles.workoutNotePreviewIcon}>
-                  <FontAwesome5 name="sticky-note" size={11} color={Colors.accent.primary} />
-                </View>
-
-                <View style={styles.workoutNotePreviewCopy}>
-                  <ThemedText style={styles.workoutNotePreviewLabel}>WORKOUT NOTE</ThemedText>
-                  <ThemedText style={styles.workoutNotePreviewText}>{workoutNotes}</ThemedText>
-                </View>
-              </TouchableOpacity>
-            ) : null}
-
             <View style={styles.exerciseListContainer}>
               {exercises.length ? (
                 <FlatList
@@ -720,6 +733,8 @@ const BuildWorkout = () => {
                   onScroll={(event) => trackScrollOffset(event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={16}
                   onScrollToIndexFailed={handleScrollToIndexFailed}
+                  // Stays in place while typing, because removing it would make the focused input jump.
+                  ListHeaderComponent={workoutNoteCard}
                   keyboardShouldPersistTaps="handled"
                   keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
                   ListFooterComponentStyle={styles.listFooterComponent}
@@ -750,7 +765,10 @@ const BuildWorkout = () => {
                   }}
                 />
               ) : (
-                noExercisesView
+                <>
+                  <View style={styles.emptyStateNote}>{workoutNoteCard}</View>
+                  {noExercisesView}
+                </>
               )}
             </View>
 
@@ -758,7 +776,7 @@ const BuildWorkout = () => {
               <CreateSupersetSheet
                 key={supersetSource.id}
                 members={supersetMembers}
-                exercises={exercises}
+                exercises={exercises.filter((exercise) => exercise.metricType !== "completion")}
                 onClose={() => setSupersetSourceId(null)}
                 onConfirm={handleConfirmSuperset}
               />
@@ -885,7 +903,7 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 12,
     flex: 1,
   },
 
@@ -914,8 +932,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(198, 163, 74, 0.08)",
     borderWidth: 1,
     borderColor: "rgba(198, 163, 74, 0.18)",
-    marginTop: 12,
-    marginBottom: 8,
+  },
+
+  // Matches the space the exercise list leaves above its first item.
+  emptyStateNote: {
+    paddingTop: 10,
   },
 
   workoutNotePreviewIcon: {

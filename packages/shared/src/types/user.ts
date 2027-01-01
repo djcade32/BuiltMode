@@ -111,6 +111,7 @@ export type CreateUserProfileRequest = {
   avatarUrl?: string;
   homeTimezone: HomeTimezone;
   displayName: string;
+  invitedByUid?: string;
 };
 
 export type CreateUserProfileResponse = {

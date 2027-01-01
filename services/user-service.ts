@@ -134,6 +134,17 @@ export const createUserProfile = async (user: CreateUserProfileRequest): Promise
   }
 };
 
+/** The days in a week the user logged a workout, as YYYY-MM-DD. */
+export const fetchActiveDateKeys = async ({
+  params: { uid, weekId },
+}: {
+  params: { uid: string; weekId: string };
+}): Promise<string[]> => {
+  const days = collection(db, "userWeekDays", `${uid}_${weekId}`, "days");
+  const snapshot = await getDocs(query(days, where("uid", "==", uid)));
+  return snapshot.docs.map((day) => day.id);
+};
+
 export const fetchUserWeekAggregate = async ({
   params,
 }: {

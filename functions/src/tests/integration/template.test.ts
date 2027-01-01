@@ -1,8 +1,9 @@
 /// <reference types="jest" />
 import { ExerciseMetricType, WorkoutType } from "@builtmode/shared/";
+import { saveAsTemplateRequestSchema } from "@builtmode/shared/schemas/template";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
-import { handleDeleteTemplate, handleSaveAsTemplate } from "../../functions/template";
+import { handleDeleteTemplate, handleSaveAsTemplate, handleSetTemplateDays } from "../../functions/template";
 import { db } from "../../lib/firebaseAdmin.js";
 
 const TEST_UID = "test-user-template-uid";
@@ -72,6 +73,20 @@ describe("template handlers integration", () => {
   });
 
   describe("handleSaveAsTemplate", () => {
+    it("saves an exercise's rep range and rejects an invalid one", async () => {
+      await createTestUser();
+      const [exercise] = buildWorkoutRequest().exercises;
+      const withRange = (min: number, max: number) =>
+        saveAsTemplateRequestSchema.safeParse(buildWorkoutRequest({ exercises: [{ ...exercise, repRange: { min, max } }] }));
+
+      expect(withRange(12, 8).success).toBe(false);
+      expect(withRange(0, 8).success).toBe(false);
+
+      await handleSaveAsTemplate(TEST_UID, withRange(8, 12).data!);
+      const saved = await db.doc(`templates/${TEMPLATE_ID}`).get();
+      expect(saved.get("exercises")[0].repRange).toEqual({ min: 8, max: 12 });
+    });
+
     it("requires confirmation for a matching name and type, then replaces the same document", async () => {
       await createTestUser();
       await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest());
@@ -198,6 +213,63 @@ describe("template handlers integration", () => {
       const templateSnap = await db.doc(`templates/${TEMPLATE_ID}`).get();
 
       expect(templateSnap.exists).toBe(false);
+    });
+  });
+
+  describe("handleSetTemplateDays", () => {
+    const saveTemplate = (id: string, weekdays?: number[], uid = TEST_UID) =>
+      db.doc(`templates/${id}`).set({ id, uid, name: id, ...(weekdays && { weekdays }) });
+    const getDays = async (id: string) => (await db.doc(`templates/${id}`).get()).get("weekdays");
+
+    it("saves the days in order without repeats, and clears them", async () => {
+      await saveTemplate(TEMPLATE_ID);
+
+      await handleSetTemplateDays(TEST_UID, { id: TEMPLATE_ID, weekdays: [4, 1, 4] });
+      expect(await getDays(TEMPLATE_ID)).toEqual([1, 4]);
+
+      await handleSetTemplateDays(TEST_UID, { id: TEMPLATE_ID, weekdays: [] });
+      expect(await getDays(TEMPLATE_ID)).toEqual([]);
+    });
+
+    it("moves a day from the user's other template but not from another user's", async () => {
+      await saveTemplate(TEMPLATE_ID, [1]);
+      await saveTemplate("template-second", [2, 5]);
+      await saveTemplate("template-other-owner", [2], "another-owner");
+
+      await handleSetTemplateDays(TEST_UID, { id: TEMPLATE_ID, weekdays: [1, 2] });
+
+      expect(await getDays(TEMPLATE_ID)).toEqual([1, 2]);
+      expect(await getDays("template-second")).toEqual([5]);
+      expect(await getDays("template-other-owner")).toEqual([2]);
+    });
+
+    it("gives a day to only one template when two are saved at the same time", async () => {
+      await saveTemplate(TEMPLATE_ID);
+      await saveTemplate("template-second");
+
+      await Promise.all([TEMPLATE_ID, "template-second"].map((id) =>
+        handleSetTemplateDays(TEST_UID, { id, weekdays: [3] })));
+
+      expect([...await getDays(TEMPLATE_ID), ...await getDays("template-second")]).toEqual([3]);
+    });
+
+    it("rejects missing templates and templates owned by someone else", async () => {
+      await saveTemplate("template-other-owner", [2], "another-owner");
+
+      for (const id of ["template-other-owner", "missing-template-id"]) {
+        await expect(handleSetTemplateDays(TEST_UID, { id, weekdays: [1] })).rejects.toMatchObject({ code: "not-found" });
+      }
+      expect(await getDays("template-other-owner")).toEqual([2]);
+    });
+
+    it("keeps the days when the template is overwritten", async () => {
+      await createTestUser();
+      await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest());
+      await handleSetTemplateDays(TEST_UID, { id: TEMPLATE_ID, weekdays: [1, 4] });
+
+      await handleSaveAsTemplate(TEST_UID, buildWorkoutRequest({ overwriteTemplateId: TEMPLATE_ID, notes: "New" }));
+
+      expect(await getDays(TEMPLATE_ID)).toEqual([1, 4]);
     });
   });
 

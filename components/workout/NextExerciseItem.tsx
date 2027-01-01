@@ -34,6 +34,7 @@ const NextExerciseItem = ({
   onPress,
 }: Props) => {
   const { sets, name, metricType } = exercise;
+  const isCompletionOnly = metricType === "completion";
 
   const getExerciseMetricText = useCallback(() => {
     switch (metricType) {
@@ -116,12 +117,16 @@ const NextExerciseItem = ({
               color: Colors.accent.primary,
             }}
           >
-            {isCompleted ? "Completed" : `${setsCompleted} of ${exercise.sets.length} sets completed`}
+            {isCompleted
+              ? "Completed"
+              : isCompletionOnly
+                ? "In progress"
+                : `${setsCompleted} of ${exercise.sets.length} sets completed`}
           </ThemedText>
         ) : (
-          <ThemedText
-            style={styles.exercisesSetText}
-          >{`${sets.length} ${getExerciseMetricText()}${sets.length > 1 ? "s" : ""}`}</ThemedText>
+          <ThemedText style={styles.exercisesSetText}>
+            {isCompletionOnly ? "Activity" : `${sets.length} ${getExerciseMetricText()}${sets.length > 1 ? "s" : ""}`}
+          </ThemedText>
         )}
       </View>
       {isNext && !isCompleted && <ThemedText style={styles.nextText}>NEXT</ThemedText>}

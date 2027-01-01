@@ -104,7 +104,7 @@ export default function AppleHealthSetting({ uid }: { uid: string }) {
     setBusy(true);
     Alert.alert(
       `Connect ${appName}?`,
-      `Allow BuiltMode to save workouts from this account to this device’s ${appName}, including workout type, time, and duration. BuiltMode can also read the active calories a watch or tracker recorded during your workouts and show them to you. Only connect if this account’s workouts belong in your health history. Turning this off later won’t delete saved workouts.`,
+      `Allow BuiltMode to save workouts from this account to this device’s ${appName}, including workout type, time, and duration. BuiltMode can also read the active calories a watch or tracker recorded during your workouts and show them to you, and skip saving a workout your watch already logged so it isn’t counted twice. Only connect if this account’s workouts belong in your health history. Turning this off later won’t delete saved workouts.`,
       [
         { text: "Cancel", style: "cancel", onPress: finishChange },
         { text: "Continue", onPress: enable },

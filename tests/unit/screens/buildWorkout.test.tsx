@@ -4,9 +4,9 @@ import { makeExercise, makeInitialWorkout } from "../../test-utils/workout-fixtu
 import { v4 as uuidv4 } from "uuid";
 import BuildWorkout from "@/app/(protected)/(tabs)/(workout)/buildWorkout";
 import { useWorkoutStore } from "@/stores/workout-store";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, FlatList, TextInput } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Toast from "react-native-toast-message";
 import { resetWorkoutStore } from "../../test-utils/reset-workout-store";
@@ -25,6 +25,12 @@ jest.mock("@/components/workout/exerciseSetItems/WeightAndRepsSetItem", () => ()
 jest.mock("@/components/workout/exerciseSetItems/RepsOnlySetItem", () => () => null);
 jest.mock("@/components/workout/exerciseSetItems/DurationSetItem", () => () => null);
 jest.mock("@/components/workout/exerciseSetItems/DistanceSetItem", () => () => null);
+jest.mock("@expo/vector-icons", () => ({
+  MaterialIcons: "MaterialIcons", MaterialCommunityIcons: "MaterialCommunityIcons", Entypo: "Entypo", FontAwesome6: "FontAwesome6",
+  FontAwesome5: "FontAwesome5", Ionicons: "Ionicons", Feather: "Feather",
+}));
+let mockLastWorkouts: Record<string, any[]> = {};
+jest.mock("@/hooks/workouts/useExerciseStats", () => ({ useLastWorkouts: () => mockLastWorkouts }));
 let mockListProps: any;
 const mockPush = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
@@ -103,6 +109,7 @@ describe("BuildWorkout", () => {
   beforeEach(() => {
     resetWorkoutStore();
     jest.clearAllMocks();
+    mockLastWorkouts = {};
     let nextId = 0;
     jest.mocked(uuidv4).mockImplementation(() => `generated-${nextId++}` as any);
 
@@ -146,6 +153,81 @@ describe("BuildWorkout", () => {
     fireEvent.press(view.getByText("SAVE REST TIMER"));
     expect(view.getAllByText("Rest between rounds: 2:00")).toHaveLength(1);
     expect(view.queryByText(/Rest between sets:/)).toBeNull();
+  });
+
+  describe("previous results", () => {
+    // Weight and distance uses the real inputs in this file, so filling in the sets below is covered too.
+    const setupCarry = () => {
+      const carry = makeExercise({
+        id: "carry", exerciseId: "farmers-carry", name: "Farmer’s Carry", metricType: "weight_distance",
+        units: "lbs", distanceUnit: "yd",
+        sets: ["c1", "c2", "c3"].map((id) => ({ id, weight: 100, distanceMiles: 20 })),
+      });
+      useWorkoutStore.getState().setInitialWorkout({ name: "Workout", workoutType: "strength", exercises: [carry] });
+      mockLastWorkouts = {
+        "farmers-carry": [{
+          sessionId: "past", workoutLocalDate: "2025-12-19", completedAt: { seconds: 0, nanoseconds: 0 },
+          exercises: [{ ...carry, sets: [
+            { id: "p1", weight: 120, distanceMiles: 40 }, { id: "p2", weight: 110, distanceMiles: 40 },
+          ] }],
+        }],
+      };
+      return render(<BuildWorkout />);
+    };
+    const savedSets = (view: ReturnType<typeof render>) => {
+      fireEvent.press(view.getByText("COMPLETE BUILD"));
+      return useWorkoutStore.getState().initialWorkout!.exercises[0].sets
+        .map(({ weight, distanceMiles }) => [weight, distanceMiles]);
+    };
+
+    it("shows the headings and a previous result for each set without changing the plan", () => {
+      const view = setupCarry();
+      ["SET", "PREVIOUS", "LBS", "YD", "120 × 40", "110 × 40", "—"].forEach((text) =>
+        expect(view.getByText(text)).toBeTruthy());
+      expect(savedSets(view)).toEqual([[100, 20], [100, 20], [100, 20]]);
+    });
+
+    it("fills unchanged sets below, like typing does", () => {
+      const view = setupCarry();
+      fireEvent.press(view.getByText("120 × 40"));
+      expect(savedSets(view)).toEqual([[120, 40], [120, 40], [120, 40]]);
+    });
+
+    it("keeps a filled-in set when a set above it changes later", () => {
+      const view = setupCarry();
+      fireEvent.press(view.getByText("110 × 40"));
+      fireEvent.press(view.getByText("120 × 40"));
+      expect(savedSets(view)).toEqual([[120, 40], [110, 40], [110, 40]]);
+    });
+  });
+
+  describe("workout note", () => {
+    const setupNote = (exercises = [makeExercise({ metricType: "weight_distance", distanceUnit: "yd" })]) => {
+      useWorkoutStore.getState().setInitialWorkout({ ...makeInitialWorkout({ exercises }), notes: "Warm up first" });
+      return render(<BuildWorkout />);
+    };
+
+    it("scrolls with the exercises and opens the note editor", () => {
+      const view = setupNote();
+      const list = within(view.UNSAFE_getByType(FlatList));
+      expect(list.getByText("Warm up first")).toBeTruthy();
+      fireEvent.press(list.getByText("Warm up first"));
+      expect(view.getByDisplayValue("Warm up first")).toBeTruthy();
+    });
+
+    it("stays in place while a set is being edited", () => {
+      const view = setupNote();
+      const list = within(view.UNSAFE_getByType(FlatList));
+      fireEvent(list.UNSAFE_getAllByType(TextInput)[0], "focus");
+      expect(view.queryByText("WORKOUT TYPE")).toBeNull();
+      expect(view.getByText("Warm up first")).toBeTruthy();
+    });
+
+    it("still shows when there are no exercises", () => {
+      const view = setupNote([]);
+      expect(view.getByText("Start empty or build first")).toBeTruthy();
+      expect(view.getByText("Warm up first")).toBeTruthy();
+    });
   });
 
   const savedExercises = () => useWorkoutStore.getState().initialWorkout!.exercises;
@@ -448,6 +530,18 @@ describe("BuildWorkout", () => {
         }),
       );
     });
+  });
+
+  it("offers no sets, rest, metric or superset options for a completion-only activity", () => {
+    useWorkoutStore.getState().setInitialWorkout(makeInitialWorkout({
+      exercises: [makeExercise({ name: "Yoga", metricType: "completion", sets: [{ id: "1" }] })],
+    }));
+    const view = render(<BuildWorkout />);
+    expect(view.getByText("COMPLETION ONLY")).toBeTruthy();
+    expect(view.getByText("No sets or reps. Just finish it.")).toBeTruthy();
+    for (const label of ["ADD SET", "Rest Timer", "Change Metric", "Create Superset"]) {
+      expect(view.queryByText(label)).toBeNull();
+    }
   });
 
   it("toast view action navigates to view templates", async () => {
