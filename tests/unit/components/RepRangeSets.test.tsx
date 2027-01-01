@@ -41,6 +41,8 @@ const Logger = ({ lastWorkouts }: { lastWorkouts?: any[] }) => {
 };
 const getSets = () => useWorkoutStore.getState().activeWorkoutDraft!.exercises[0].sets;
 
+afterEach(() => jest.useRealTimers());
+
 describe("logging", () => {
   beforeEach(() => {
     resetWorkoutStore();
@@ -84,6 +86,7 @@ test("the builder shows the range on each set and opens its sheet", () => {
 });
 
 test("in the builder, last time's result fills in only the weight", () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 20, 12) });
   const exercise = { ...bench, sets: [{ id: "1", weight: 130, reps: 8 }, { id: "2", weight: 135, reps: 8 }] };
   const onEditSet = jest.fn();
   const view = render(
