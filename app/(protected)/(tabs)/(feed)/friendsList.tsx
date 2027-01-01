@@ -92,11 +92,13 @@ const FriendsList = () => {
   const [requestsSheetTab, setRequestsSheetTab] = useState<RequestTab>("incoming");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [totalFriends, setTotalFriends] = useState(0);
   const [removeFriendUid, setRemoveFriendUid] = useState<string | null>(null);
 
   const isSearching = submittedSearch.trim().length > 0;
-  const hasSearchText = searchQuery.trim().length > 0;
+  // Hides friend requests, which moves the search bar up and leaves more room for results.
+  const isSearchOpen = isSearchFocused || searchQuery.trim().length > 0;
 
   const clearSearch = () => {
     setSubmittedSearch("");
@@ -226,6 +228,8 @@ const FriendsList = () => {
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
+          onFocus={() => setIsSearchFocused(true)}
+          onBlur={() => setIsSearchFocused(false)}
           onChangeText={(e) => {
             if (e.trim().replace(/^@/, "") === "" && submittedSearch !== "") {
               setSubmittedSearch("");
@@ -284,7 +288,11 @@ const FriendsList = () => {
                 key={value}
                 activeOpacity={0.85}
                 style={[styles.tabButton, isActive && styles.tabButtonActive]}
-                onPress={() => setScreenTab(value)}
+                onPress={() => {
+                  setScreenTab(value);
+                  // Leaving Friends removes the search bar, which may not report losing focus.
+                  if (value === "crews") setIsSearchFocused(false);
+                }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isActive }}
                 accessibilityLabel={value === "crews" && crewInvitationCount > 0
@@ -312,7 +320,7 @@ const FriendsList = () => {
 
         {screenTab === "crews" ? <CrewsTab invitationCrewId={crewId} /> : <View style={styles.content}>
           {/* REQUESTS */}
-          {!hasSearchText && <View style={styles.requestsSection}>
+          {!isSearchOpen && <View style={styles.requestsSection}>
             <ThemedText style={styles.sectionTitle}>FRIEND REQUESTS</ThemedText>
 
             <IncomingRequestsButton
