@@ -294,6 +294,11 @@ export function formatShortDate(date: Date, today = new Date()): string {
   return `${month} ${date.getDate()}${year}`;
 }
 
+/** "12/9/26", for narrow spaces. */
+export function formatNumericDate(date: Date): string {
+  return `${date.getMonth() + 1}/${date.getDate()}/${String(date.getFullYear()).slice(-2)}`;
+}
+
 /** "Dec 9, 2026". */
 export function formatFullDate(date: Date): string {
   return `${date.toLocaleString("en-US", { month: "short" })} ${date.getDate()}, ${date.getFullYear()}`;

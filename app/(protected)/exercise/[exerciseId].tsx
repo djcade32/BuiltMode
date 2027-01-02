@@ -17,6 +17,7 @@ import {
   formatRecordGain,
   formatRecordSet,
   formatRecordValue,
+  formatNumericDate,
   formatShortDate,
   getRecordChartPoints,
   getRecordUnit,
@@ -271,7 +272,7 @@ const ExerciseDetails = () => {
             </>
           )}
           <Stat
-            value={stats ? formatShortDate(new Date(stats.lastPerformedAt.seconds * 1000)) : "—"}
+            value={stats ? formatNumericDate(new Date(stats.lastPerformedAt.seconds * 1000)) : "—"}
             label="Last trained"
           />
         </View>
@@ -388,7 +389,12 @@ const ExerciseDetails = () => {
 
 const Stat = ({ value, label, color }: { value: string; label: string; color?: string }) => (
   <View style={styles.stat}>
-    <ThemedText style={[styles.statValue, color ? { color } : null]} numberOfLines={1}>
+    <ThemedText
+      style={[styles.statValue, color ? { color } : null]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
+    >
       {value}
     </ThemedText>
     <ThemedText style={styles.statLabel} numberOfLines={1}>
