@@ -32,6 +32,15 @@ test("returns only what a non-friend needs to repeat the workout", async () => {
   });
 });
 
+test("leaves out how a run's pace changed", async () => {
+  const workout = records.get("workouts/session-1") as object;
+  const run = { id: "e1", name: "Outdoor Running", metricType: "distance", units: "mi",
+    sets: [{ id: "s1", distanceMiles: 3, durationSec: 1500, paceSignature: [1, 1.1] }] };
+  records.set("workouts/session-1", { ...workout, exercises: [run] });
+  const { exercises } = await handleGetSharedWorkout("stranger", "session-1");
+  expect(exercises[0].sets).toEqual([{ id: "s1", distanceMiles: 3, durationSec: 1500 }]);
+});
+
 test.each([
   ["the recipient blocked the owner", "users/stranger/blockedUsers/owner"],
   ["the owner blocked the recipient", "users/owner/blockedUsers/stranger"],

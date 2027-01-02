@@ -1,5 +1,5 @@
 import {
-  addPointsToRun, getRunDistance, getRunElapsedSeconds, getRunLabels, isGpsRun, isTrackedRun, needsRunStart, shouldUpdateRunCard,
+  addPointsToRun, getPaceSignature, getProgressFromSignature, getRunDistance, getRunElapsedSeconds, getRunLabels, isGpsRun, isTrackedRun, needsRunStart, shouldUpdateRunCard,
   type ActiveRun, type RunPoint,
 } from "@/lib/utils/runTracker";
 
@@ -80,4 +80,63 @@ test("the Lock Screen card updates every 25 meters, and right away when the run 
   expect(shouldUpdateRunCard(before, null)).toBe(true);
   expect(shouldUpdateRunCard(null, before)).toBe(true);
   expect(shouldUpdateRunCard(before, before)).toBe(false);
+});
+
+describe("the pace signature", () => {
+  /** Runs 2 km north, at this speed for each 1 km half, with a GPS point every two seconds. */
+  const runTwoKm = (firstSpeed: number, secondSpeed: number, start = run({ progress: [] })) => {
+    const points: RunPoint[] = [];
+    let seconds = 1;
+    for (let meters = 0; meters <= 2000; meters += 2 * (meters < 1000 ? firstSpeed : secondSpeed)) {
+      points.push(point(meters, seconds));
+      seconds += 2;
+    }
+    return addPointsToRun(start, points);
+  };
+
+  test("is flat for a steady run", () => {
+    const signature = getPaceSignature(runTwoKm(4, 4))!;
+    expect(signature).toHaveLength(40);
+    for (const speed of signature) expect(speed).toBeCloseTo(1, 1);
+  });
+
+  test("is higher where the run was faster", () => {
+    const signature = getPaceSignature(runTwoKm(4, 5))!;
+    expect(signature[5]).toBeCloseTo(0.9, 1);
+    expect(signature[35]).toBeCloseTo(1.13, 1);
+  });
+
+  test("shows a stop that wasn't paused, but not a pause", () => {
+    const before = addPointsToRun(run({ progress: [] }), Array.from({ length: 101 }, (_, i) => point(i * 10, i * 2)));
+    const after = (startSeconds: number) => Array.from({ length: 101 }, (_, i) => point(1010 + i * 10, startSeconds + i * 2));
+
+    const stopped = getPaceSignature(addPointsToRun(before, after(400)))!;
+    expect(Math.min(...stopped)).toBeLessThan(0.3);
+
+    const resumed = { ...before, previousElapsedMs: 200_000, startedAtMs: 400_000, lastPoint: null };
+    const paused = getPaceSignature(addPointsToRun(resumed, after(400)))!;
+    expect(Math.min(...paused)).toBeGreaterThan(0.9);
+  });
+
+  test("is left out for short runs and runs that weren't fully measured", () => {
+    const short = addPointsToRun(run({ progress: [] }), Array.from({ length: 90 }, (_, i) => point(i * 10, i * 3)));
+    expect(getPaceSignature(short)).toBeNull();
+    expect(getPaceSignature(runTwoKm(4, 4, run()))).toBeNull();
+    expect(getPaceSignature(run({ usesGps: false, distanceMeters: 5000 }))).toBeNull();
+  });
+
+  test("keeps few notes on a long run", () => {
+    const marathon = addPointsToRun(run({ progress: [] }), Array.from({ length: 4220 }, (_, i) => point(i * 10, i * 3)));
+    expect(marathon.progress!.length).toBeLessThan(400);
+    expect(getPaceSignature(marathon)).toHaveLength(40);
+  });
+
+  test("survives being continued", () => {
+    const signature = Array.from({ length: 40 }, (_, index) => (index < 20 ? 0.9 : 1.13));
+    const progress = getProgressFromSignature(signature, 2000, 600_000);
+    expect(progress.at(-1)!.meters).toBe(2000);
+    expect(progress.at(-1)!.elapsedMs).toBeCloseTo(600_000);
+    const rebuilt = getPaceSignature(run({ distanceMeters: 2000, progress }))!;
+    rebuilt.forEach((speed, index) => expect(speed).toBeCloseTo(signature[index], 1));
+  });
 });

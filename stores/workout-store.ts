@@ -1,5 +1,15 @@
 import { clearPlannedReps, withShownReps } from "@/lib/utils/repRange";
-import { addPointsToRun, getRunDistance, getRunElapsedMs, isRunOnSet, toMeters, type ActiveRun, type RunPoint } from "@/lib/utils/runTracker";
+import {
+  addPointsToRun,
+  getPaceSignature,
+  getProgressFromSignature,
+  getRunDistance,
+  getRunElapsedMs,
+  isRunOnSet,
+  toMeters,
+  type ActiveRun,
+  type RunPoint,
+} from "@/lib/utils/runTracker";
 import { isRetryableSaveError } from "@/lib/utils/workoutSaveError";
 import { getAutomaticRestSeconds, getTimerRemainingSeconds, isExerciseFinished, type WorkoutTimer } from "@/lib/utils/restTimer";
 import { getCurrentSetIndex, getNextExerciseIndex } from "@/lib/utils/workoutProgression";
@@ -191,10 +201,21 @@ function cancelWorkoutTimerNotification(timer: WorkoutTimer | null) {
   }
 }
 
-/** A run's time is a result, so repeating, copying or saving a workout as a template starts without it. */
+/** A run's time and pace are results, so repeating, copying or saving a workout as a template starts without them. */
 function withoutDistanceTimes(exercise: Exercise): Exercise {
   if (exercise.metricType !== "distance") return exercise;
-  return { ...exercise, sets: exercise.sets.map(({ durationSec: _durationSec, ...set }) => set) };
+  return {
+    ...exercise,
+    sets: exercise.sets.map(({ durationSec: _durationSec, paceSignature: _paceSignature, ...set }) => set),
+  };
+}
+
+/** Where a run's pace notes start. Undefined when the whole run can't be measured, so it gets no pace signature. */
+function getStartingProgress(set: ExerciseSet, usesGps: boolean, distanceMeters: number): ActiveRun["progress"] {
+  if (!usesGps) return undefined;
+  if (!set.durationSec) return [];
+  if (!set.paceSignature || !distanceMeters) return undefined;
+  return getProgressFromSignature(set.paceSignature, distanceMeters, set.durationSec * 1000);
 }
 
 export const useWorkoutStore = create<WorkoutState>()(
@@ -222,6 +243,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         if (workoutTimer?.kind === "rest") get().stopWorkoutTimer();
         // Without a time, the set's distance is only what the user planned to run.
         const isContinuing = Boolean(runSet.durationSec);
+        const distanceMeters = isContinuing ? toMeters(runSet.distanceMiles ?? 0, exercise.units) : 0;
         set({
           activeRun: {
             exerciseId,
@@ -229,8 +251,9 @@ export const useWorkoutStore = create<WorkoutState>()(
             usesGps,
             startedAtMs: Date.now(),
             previousElapsedMs: (runSet.durationSec ?? 0) * 1000,
-            distanceMeters: isContinuing ? toMeters(runSet.distanceMiles ?? 0, exercise.units) : 0,
+            distanceMeters,
             lastPoint: null,
+            progress: getStartingProgress(runSet, usesGps, distanceMeters),
           },
         });
       },
@@ -253,11 +276,21 @@ export const useWorkoutStore = create<WorkoutState>()(
         const exercises = activeWorkoutDraft?.exercises.map((exercise) => {
           if (exercise.id !== run.exerciseId) return exercise;
           const distance = run.usesGps ? getRunDistance(run, exercise.units) : 0;
+          const paceSignature = getPaceSignature(run);
           const result = {
             durationSec: Math.max(1, Math.floor(getRunElapsedMs(run) / 1000)),
             ...(distance > 0 && { distanceMiles: distance }),
+            ...(paceSignature && { paceSignature }),
           };
-          return { ...exercise, sets: exercise.sets.map((item) => (item.id === run.setId ? { ...item, ...result } : item)) };
+          return {
+            ...exercise,
+            sets: exercise.sets.map((item) => {
+              if (item.id !== run.setId) return item;
+              // The old signature no longer matches a run that was continued or started again.
+              const { paceSignature: _oldSignature, ...set } = item;
+              return { ...set, ...result };
+            }),
+          };
         });
         set({
           activeRun: null,

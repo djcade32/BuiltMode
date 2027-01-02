@@ -600,7 +600,14 @@ export async function handleGetSharedWorkout(uid: string, sessionId: string): Pr
       name: workout.name ?? "",
       workoutType: workout.workoutType ?? "other",
       exercises: workout.exercises.map((exercise) => {
-        const sharedExercise = { ...exercise };
+        const sharedExercise = {
+          ...exercise,
+          sets: exercise.sets.map((set) => {
+            const sharedSet = { ...set };
+            delete sharedSet.paceSignature;
+            return sharedSet;
+          }),
+        };
         delete sharedExercise.notes;
         return sharedExercise;
       }),

@@ -48,6 +48,22 @@ jest.mock("@/components/workout/MuscleShareCard", () => {
   return { __esModule: true, default: Card };
 });
 
+/** Hoisted, because the mocks below run before the rest of this file. */
+function mockCard(name: string) {
+  const React = require("react");
+  const { View } = require("react-native");
+  const Card = React.forwardRef(({ onReady }: any, ref: any) => {
+    React.useEffect(() => onReady?.(), []); // eslint-disable-line react-hooks/exhaustive-deps
+    return <View ref={ref} testID={name} />;
+  });
+  Card.displayName = name;
+  return Card;
+}
+jest.mock("@/components/workout/RunSignatureCard", () => (
+  { __esModule: true, default: mockCard("RunSignatureCard"), RUN_STICKER_HEIGHT: 300 }
+));
+jest.mock("@/components/workout/RunCommitmentCard", () => ({ __esModule: true, default: mockCard("RunCommitmentCard") }));
+
 const data: WorkoutShareCardData = { title: "Push Day", stats: [], rows: [], moreCount: 0 };
 
 const getCardWithMuscles = (exerciseIds: string[]): WorkoutShareCardData => ({
@@ -173,4 +189,42 @@ test("sends no background photo for the regular workout card", async () => {
   fireEvent.press(await view.findByText("SHARE TO INSTAGRAM STORY"));
   await waitFor(() => expect(RNShare.shareSingle).toHaveBeenCalledTimes(1));
   expect(RNShare.shareSingle).toHaveBeenCalledWith(expect.objectContaining({ backgroundImage: undefined }));
+});
+
+describe("a workout with a run", () => {
+  const run = { distance: "3.11", unit: "MILES", stats: [] };
+  const gpsRun = { ...data, run: { ...run, paceSignature: Array(40).fill(1) } };
+
+  test("shows the run first and its see-through card with the other one at the end", async () => {
+    jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+    const view = renderSheet("file:///photo.jpg", gpsRun);
+    await waitFor(() => expect(Linking.canOpenURL).toHaveBeenCalled());
+    expect(view.getAllByLabelText(/preview:/).map((preview) => preview.props.accessibilityLabel)).toEqual([
+      "Run image preview: Push Day",
+      "Workout image preview: Push Day",
+      "Workout photo preview: Push Day",
+      "See-through run image preview: Push Day",
+      "See-through workout image preview: Push Day",
+    ]);
+    expect(view.getAllByTestId("RunSignatureCard")).toHaveLength(2);
+  });
+
+  test("uses the commitment card when there are no pace bars", async () => {
+    jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+    const view = renderSheet(undefined, { ...data, run });
+    await waitFor(() => expect(Linking.canOpenURL).toHaveBeenCalled());
+    expect(view.getByTestId("RunCommitmentCard")).toBeTruthy();
+    expect(view.queryByTestId("RunSignatureCard")).toBeNull();
+    expect(view.queryByLabelText(/See-through run/)).toBeNull();
+  });
+
+  test("puts the see-through run over the workout photo in the Story", async () => {
+    jest.spyOn(Linking, "canOpenURL").mockResolvedValue(true);
+    const view = renderSheet("file:///photo.jpg", gpsRun);
+    const button = await view.findByText("SHARE TO INSTAGRAM STORY");
+    swipeToPage(view, 3);
+    fireEvent.press(button);
+    await waitFor(() => expect(RNShare.shareSingle).toHaveBeenCalledTimes(1));
+    expect(RNShare.shareSingle).toHaveBeenCalledWith(expect.objectContaining({ backgroundImage: "file:///photo.jpg" }));
+  });
 });

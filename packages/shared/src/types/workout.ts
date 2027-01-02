@@ -36,6 +36,11 @@ export type ExerciseSet = {
   timeSeconds?: number;
   completed?: boolean;
   rpe?: number;
+  /**
+   * How a GPS run's speed changed: 40 equal distances, each compared to the run's average, so
+   * 1.1 is 10% faster. Holds no location.
+   */
+  paceSignature?: number[];
 };
 
 /** The reps to aim for on every set. Logged reps stay on each set. */

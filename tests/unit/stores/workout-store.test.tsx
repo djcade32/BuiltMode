@@ -710,7 +710,7 @@ it("starts a rep range without planned reps, and completing a set saves the low 
 
 it("starts repeated, copied and saved runs without the old time", async () => {
   resetWorkoutStore();
-  const run = { ...makeExercises()[0], metricType: "distance" as const, sets: [{ id: "1", distanceMiles: 3, durationSec: 1650 }] };
+  const run = { ...makeExercises()[0], metricType: "distance" as const, sets: [{ id: "1", distanceMiles: 3, durationSec: 1650, paceSignature: [1, 1] }] };
   const plank = { ...makeExercises()[0], metricType: "duration" as const, sets: [{ id: "2", durationSec: 60 }] };
   const workout = makeInitialWorkout({ exercises: [run, plank] });
 
@@ -762,6 +762,21 @@ describe("timing a run", () => {
     expect(store().activeRun).toMatchObject({ setId: "r2", previousElapsedMs: 0, distanceMeters: 0 });
     // Starting another run saved the first one.
     expect(getSets()[0]).toMatchObject({ durationSec: 600, distanceMiles: 1 });
+  });
+
+  it("saves how the pace changed, and keeps it when the run is continued", () => {
+    store().startRun({ ...runId, usesGps: true });
+    const progress = Array.from({ length: 41 }, (_, index) => ({ meters: index * 50, elapsedMs: index * 15_000 }));
+    useWorkoutStore.setState({ activeRun: { ...store().activeRun!, distanceMeters: 2000, progress } });
+    store().finishRun();
+    expect(getSets()[0].paceSignature).toEqual(Array(40).fill(1));
+
+    store().startRun({ ...runId, usesGps: true });
+    expect(store().activeRun!.progress).toHaveLength(41);
+    // Without GPS, the rest of the run has no pace, so the old signature no longer fits.
+    useWorkoutStore.setState({ activeRun: { ...store().activeRun!, usesGps: false, progress: undefined } });
+    store().finishRun();
+    expect(getSets()[0]).not.toHaveProperty("paceSignature");
   });
 
   it("can't be completed or deleted until the run is finished", () => {
