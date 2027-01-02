@@ -246,3 +246,17 @@ test("volume leaves out removed sets and workouts before a fresh start", () => {
   // The same set ID in another workout still counts, as does a workout at the exact start time.
   expect(points.map(({ sessionId, value }) => [sessionId, value])).toEqual([["s2", 1000], ["s3", 500]]);
 });
+
+test("shows a run's time with its PR and its average pace with past performances", () => {
+  const run = (sets: object[], units = "mi") =>
+    summarizeSession([{ metricType: "distance", units, sets }] as any)
+      .map(({ value, label, labelFirst }) => (labelFirst ? `${label} ${value}` : `${value} ${label}`)).join(" · ");
+
+  expect(formatRecordSet(record({ set: { id: "s", distanceMiles: 3, durationSec: 1650 }, units: "mi" }))).toBe("3 mi in 27:30");
+  expect(run([{ id: "a", distanceMiles: 2, durationSec: 1064 }, { id: "b", distanceMiles: 2, durationSec: 1050 }]))
+    .toBe("2 sets · 4 mi total · 8:49 /mi pace");
+  // One attempt has no time, so there is no honest average.
+  expect(run([{ id: "a", distanceMiles: 2, durationSec: 1064 }, { id: "b", distanceMiles: 3 }]))
+    .toBe("2 sets · Longest 3 mi · 5 mi total");
+  expect(run([{ id: "a", distanceMiles: 400, durationSec: 90 }], "m")).toBe("1 set · Longest 400 m · 400 m total");
+});

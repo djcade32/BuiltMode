@@ -5,6 +5,7 @@ export const resetWorkoutStore = () => {
     duration: undefined,
     workoutTimer: null,
     durationSetTimer: null,
+    activeRun: null,
     isLoggingWorkout: false,
     initialWorkout: null,
     activeWorkoutDraft: null,

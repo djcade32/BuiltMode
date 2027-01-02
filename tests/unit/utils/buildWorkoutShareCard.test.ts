@@ -130,3 +130,41 @@ test("a class on its own is shown without a set count, and never adds to other e
   expect(mixed.rows).toHaveLength(2);
   expect(mixed.stats).toContainEqual({ label: "Sets", value: "3" });
 });
+
+describe("the run image", () => {
+  const signature = Array(40).fill(1);
+  const outdoorRun = (values: Partial<Exercise> = {}) =>
+    exercise({ name: "Outdoor Running", exerciseId: "outdoor-running", metricType: "distance", units: "mi", ...values });
+  const getRun = (...exercises: Exercise[]) => buildWorkoutShareCard({ exercises }).run;
+
+  test("shows the longest GPS run, not the total", () => {
+    expect(getRun(outdoorRun({ sets: [
+      { id: "1", distanceMiles: 1, durationSec: 600, paceSignature: signature },
+      { id: "2", distanceMiles: 3.11, durationSec: 1531, paceSignature: signature },
+      { id: "3", distanceMiles: 5, durationSec: 2500 },
+    ] }))).toEqual({
+      distance: "3.11", unit: "MILES", paceSignature: signature,
+      stats: [{ label: "PACE /MI", value: "8:12" }, { label: "TIME", value: "25:31" }],
+    });
+  });
+
+  test("adds up runs without pace bars, in the first run's unit", () => {
+    const treadmill = outdoorRun({ exerciseId: "running-treadmill", units: "km", sets: [{ id: "1", distanceMiles: 2, durationSec: 600 }] });
+    const typedIn = outdoorRun({ id: "e2", units: "m", sets: [{ id: "2", distanceMiles: 3000, durationSec: 900 }] });
+    expect(getRun(treadmill, typedIn)).toEqual({
+      distance: "5", unit: "KILOMETERS", stats: [{ label: "PACE /KM", value: "5:00" }, { label: "TIME", value: "25:00" }],
+    });
+  });
+
+  test("leaves out pace and time when a run has no time", () => {
+    const run = getRun(outdoorRun({ sets: [{ id: "1", distanceMiles: 1, durationSec: 600 }, { id: "2", distanceMiles: 1 }] }));
+    expect(run).toMatchObject({ distance: "2", stats: [] });
+    expect(getRun(outdoorRun({ sets: [{ id: "1", distanceMiles: 1 }] }))?.unit).toBe("MILE");
+  });
+
+  test("is left out without a run", () => {
+    expect(getRun(exercise())).toBeUndefined();
+    expect(getRun(outdoorRun({ exerciseId: "cycling" }))).toBeUndefined();
+    expect(getRun(outdoorRun({ sets: [{ id: "1" }] }))).toBeUndefined();
+  });
+});

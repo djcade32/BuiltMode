@@ -64,6 +64,7 @@ export const exerciseSetSchema = z.object({
   timeSeconds: z.number().nonnegative().optional(),
   completed: z.boolean().optional(),
   rpe: z.number().min(1).max(10).optional(),
+  paceSignature: z.array(z.number().positive()).max(40).optional(),
 });
 
 /** A PR set by the workout being completed, so the app can celebrate it. */

@@ -1,8 +1,11 @@
 import dayjs from "@/lib/dayjs";
+import { formatPace } from "@/lib/utils/pace";
+import { fromMeters, isTrackedRun, toMeters } from "@/lib/utils/runTracker";
+import { durationTimeString } from "@/lib/utils/time";
 import { getWorkoutGroups } from "@/lib/utils/workoutGroups";
 import { getWorkoutMuscles, type WorkoutMuscles } from "@/lib/utils/workoutMuscles";
 import type { CustomExercise } from "@/packages/shared/src/schemas/custom-exercise";
-import type { Exercise, ExerciseSet, NewExerciseRecord } from "@/packages/shared/src/types/workout";
+import type { Exercise, ExerciseSet, ExerciseUnit, NewExerciseRecord } from "@/packages/shared/src/types/workout";
 import { getExerciseId } from "@/packages/shared/src/utils/exerciseRecords";
 
 /** Rows the card has room for, including the "+N more" line. */
@@ -35,6 +38,18 @@ export type ShareCardWeek =
 /** What the weekly target image shows. */
 export type ShareCardTarget = { days: number; streakWeeks: number; weekLine: string; finishLine: string };
 
+/** What the run images show. */
+export type ShareCardRun = {
+  /** "3.11" */
+  distance: string;
+  /** "MILES" */
+  unit: string;
+  /** Pace and time. Empty when the run has no time. */
+  stats: { label: string; value: string }[];
+  /** Set only for a GPS run long enough to show how its pace changed. */
+  paceSignature?: number[];
+};
+
 export type WorkoutShareCardData = {
   title: string;
   dateLine?: string;
@@ -46,6 +61,7 @@ export type WorkoutShareCardData = {
   target?: ShareCardTarget;
   /** Missing when no main muscle is known, as for a run. */
   muscles?: WorkoutMuscles;
+  run?: ShareCardRun;
   handle?: string;
 };
 
@@ -128,6 +144,41 @@ function buildTarget(week: ShareCardWeek | undefined, name = "", displayDate = "
   };
 }
 
+const DISTANCE_UNIT_LABELS: Partial<Record<ExerciseUnit, string>> = { mi: "MILE", km: "KILOMETER", m: "METER", yd: "YARD" };
+
+/**
+ * The longest GPS run with a pace signature, so the bars match the numbers. Without one,
+ * all of the workout's runs are added together.
+ */
+function buildRun(exercises: Exercise[]): ShareCardRun | null {
+  const runs = exercises.filter(isTrackedRun).flatMap((exercise) => exercise.sets
+    .filter((set) => recorded(set.distanceMiles))
+    .map((set) => {
+      const unit = exercise.units ?? set.distanceUnit ?? "mi";
+      return { unit, meters: toMeters(set.distanceMiles!, unit), seconds: set.durationSec, paceSignature: set.paceSignature };
+    }));
+  if (!runs.length) return null;
+
+  const longest = runs.filter((run) => run.paceSignature).sort((a, b) => b.meters - a.meters)[0];
+  const shown = longest ? [longest] : runs;
+  const { unit } = shown[0];
+  const distance = fromMeters(shown.reduce((total, run) => total + run.meters, 0), unit);
+  // A total time that misses one of the runs would make the pace look too fast.
+  const hasTimes = shown.every((run) => recorded(run.seconds));
+  const seconds = hasTimes ? shown.reduce((total, run) => total + run.seconds!, 0) : 0;
+  const [pace, paceUnit] = formatPace(distance, seconds, unit)?.split(" ") ?? [];
+
+  return {
+    distance: distance.toLocaleString("en-US"),
+    unit: `${DISTANCE_UNIT_LABELS[unit] ?? "MILE"}${distance === 1 ? "" : "S"}`,
+    stats: [
+      ...(pace ? [{ label: `PACE ${paceUnit.toUpperCase()}`, value: pace }] : []),
+      ...(seconds ? [{ label: "TIME", value: durationTimeString(seconds) }] : []),
+    ],
+    ...(longest && { paceSignature: longest.paceSignature }),
+  };
+}
+
 /** Builds everything the share image shows from the finished workout. */
 export function buildWorkoutShareCard({
   name,
@@ -179,6 +230,7 @@ export function buildWorkoutShareCard({
   const when = displayDate && displayTime ? `${displayDate} · ${displayTime}` : displayDate || displayTime;
   const handle = username?.trim();
   const target = buildTarget(week, name, displayDate);
+  const run = buildRun(exercises);
   const muscles = getWorkoutMuscles(
     exercises.map((exercise) => ({ exerciseId: getExerciseId(exercise), setCount: countLoggedSets(exercise) })),
     customExercises,
@@ -198,6 +250,7 @@ export function buildWorkoutShareCard({
     ...(week ? { week } : {}),
     ...(target ? { target } : {}),
     ...(muscles ? { muscles } : {}),
+    ...(run ? { run } : {}),
     ...(handle ? { handle: `@${handle}` } : {}),
   };
 }

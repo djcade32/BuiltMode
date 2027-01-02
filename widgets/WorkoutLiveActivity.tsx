@@ -80,6 +80,11 @@ export type WorkoutLiveActivityProps = {
   canCompleteCurrentSet: boolean;
 
   /**
+   * True before a run starts. Runs start in the app, so the views say where.
+   */
+  needsRunStart: boolean;
+
+  /**
    * True for an activity with no sets or values, such as a class.
    */
   isCompletionOnly: boolean;
@@ -138,6 +143,16 @@ export type WorkoutLiveActivityProps = {
    */
   setTimerEndsAtMs: number | null;
   setTimerPausedSeconds: number | null;
+
+  /**
+   * The run being timed on the current set. Only one of the first two is set at
+   * a time: when the run clock started, or the seconds on it while paused.
+   * Distance and pace, such as "2.01 mi" and "8:48 /mi", are null without GPS.
+   */
+  runStartedAtMs: number | null;
+  runPausedSeconds: number | null;
+  runDistance: string | null;
+  runPace: string | null;
 
   /**
    * Shared App Group URI for the BuiltMode logo.
@@ -239,7 +254,11 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     metricHeaderLabel = "STATUS";
   } else if (hasSetTimer) {
     metricHeaderLabel = isSetTimerPaused ? "PAUSED" : "TIME LEFT";
+  } else if (props.needsRunStart) {
+    metricHeaderLabel = props.distance != null ? `PLANNED · ${metricLabel}` : "READY";
   }
+
+  const phoneMetricLabel = props.needsRunStart ? "Open BuiltMode to start your run" : metricLabel;
 
   const completesExercise = props.totalSets > 0 && displayedSetNumber >= props.totalSets;
 
@@ -351,7 +370,14 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
   const timerEndsAtMs = props.timerEndsAtMs ?? 0;
   const timerStatusLabel = isTimerPaused ? "PAUSED" : props.timerKind === "rest" ? "REST" : "TIMER";
   const timerColor = isTimerPaused ? mutedColor : goldColor;
-  const statusIcon = hasTimer || hasSetTimer ? "timer" : "figure.strengthtraining.traditional";
+
+  /*
+   * Run view: replaces the other views while a run is being timed. iOS counts
+   * the time up itself, so it keeps moving without app updates.
+   */
+  const isRunPaused = props.runPausedSeconds != null;
+  const hasRun = !props.isWorkoutComplete && (isRunPaused || props.runStartedAtMs != null);
+  const statusIcon = hasRun ? "figure.run" : hasTimer || hasSetTimer ? "timer" : "figure.strengthtraining.traditional";
 
   const nextSetLabel =
     props.isWorkoutComplete || !props.canCompleteCurrentSet
@@ -417,6 +443,108 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
       />
     );
 
+  const renderRunTime = (size: number, width: number, alignment: "center" | "leading" = "leading") => {
+    const modifiers = [
+      font({ design: "monospaced", size, weight: "bold" }),
+      foregroundStyle(isRunPaused ? mutedColor : whiteColor),
+      multilineTextAlignment(alignment),
+      lineLimit(1),
+      minimumScaleFactor(0.7),
+      frame({ width, alignment }),
+    ];
+    const pausedSeconds = props.runPausedSeconds ?? 0;
+    const hours = Math.floor(pausedSeconds / 3600);
+    const minutes = Math.floor((pausedSeconds % 3600) / 60);
+    // Matches the native clock, which shows "1:05:00" from an hour on.
+    const pausedLabel =
+      hours > 0
+        ? `${hours}:${minutes < 10 ? "0" : ""}${formatDuration(pausedSeconds % 3600)}`
+        : formatDuration(pausedSeconds);
+    const startedAtMs = props.runStartedAtMs ?? 0;
+
+    return isRunPaused ? (
+      <Text modifiers={modifiers}>{pausedLabel}</Text>
+    ) : (
+      <Text
+        timerInterval={{ lower: new Date(startedAtMs), upper: new Date(startedAtMs + 24 * 60 * 60 * 1000) }}
+        countsDown={false}
+        modifiers={modifiers}
+      />
+    );
+  };
+
+  const runLabelModifiers = [font({ size: 9, family: "JetBrainsMono-Medium" }), foregroundStyle(mutedColor)];
+  const renderRunStat = (label: string, value: string, color: string, size: number) => (
+    <VStack alignment="leading" spacing={2}>
+      <Text modifiers={runLabelModifiers}>{label}</Text>
+      <Text
+        modifiers={[
+          font({ design: "monospaced", size, weight: "bold" }),
+          foregroundStyle(color),
+          lineLimit(1),
+          minimumScaleFactor(0.7),
+        ]}
+      >
+        {value}
+      </Text>
+    </VStack>
+  );
+
+  // Handled by workout-live-activity-service. Format: action|workoutId|setId.
+  const runTarget = [
+    isRunPaused ? "builtmode.resume-run" : "builtmode.pause-run",
+    encodeURIComponent(props.workoutId),
+    encodeURIComponent(props.currentSetId ?? ""),
+  ].join("|");
+  const runButtonLabel = isRunPaused ? "RESUME" : "PAUSE";
+
+  const renderRun = (titleSize: number, timeSize: number, statSize: number) => (
+    <VStack alignment="leading" spacing={8}>
+      <HStack alignment="center">
+        <Text modifiers={[font({ size: titleSize, weight: "bold" }), foregroundStyle(whiteColor), lineLimit(1)]}>
+          {exerciseLabel}
+        </Text>
+        <Spacer />
+        <Button
+          target={runTarget}
+          label={runButtonLabel}
+          systemImage={isRunPaused ? "play.fill" : "pause.fill"}
+          modifiers={[
+            buttonStyle(isRunPaused ? "borderedProminent" : "bordered"),
+            controlSize("mini"),
+            tint(isRunPaused ? goldColor : whiteColor),
+          ]}
+        />
+      </HStack>
+      <HStack alignment="bottom">
+        <VStack alignment="leading" spacing={2}>
+          <Text modifiers={runLabelModifiers}>{isRunPaused ? "PAUSED" : "TIME"}</Text>
+          {renderRunTime(timeSize, 112)}
+        </VStack>
+        <Spacer />
+        {props.runDistance != null ? renderRunStat("DISTANCE", props.runDistance, whiteColor, statSize) : null}
+        {props.runDistance != null ? <Spacer /> : null}
+        {props.runPace != null ? renderRunStat("PACE", props.runPace, goldColor, statSize) : null}
+      </HStack>
+    </VStack>
+  );
+
+  const runBanner = (
+    <VStack
+      alignment="leading"
+      spacing={8}
+      modifiers={[
+        padding({ horizontal: 16, vertical: 12 }),
+        background(backgroundColor),
+        border({ color: borderColor, width: 1 }),
+        cornerRadius(18),
+      ]}
+    >
+      {header}
+      {renderRun(18, 24, 16)}
+    </VStack>
+  );
+
   const smallButtonModifiers = [buttonStyle("bordered"), controlSize("mini"), tint(whiteColor)];
 
   const renderTimerControls = (countdownSize: number) => (
@@ -479,10 +607,16 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
       <Text modifiers={[font({ size: 15, weight: "bold" }), foregroundStyle(whiteColor), ...watchLineModifiers]}>
         {exerciseLabel}
       </Text>
-      <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>
-        {setTrackerLabel || exerciseTrackerLabel}
-      </Text>
-      {hasSetTimer ? (
+      {props.needsRunStart ? null : (
+        <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>
+          {setTrackerLabel || exerciseTrackerLabel}
+        </Text>
+      )}
+      {props.needsRunStart ? (
+        <Text modifiers={[font({ size: 14, weight: "bold" }), foregroundStyle(goldColor), lineLimit(2), minimumScaleFactor(0.7)]}>
+          Start your run on your phone
+        </Text>
+      ) : hasSetTimer ? (
         renderCountdown(16, 76, "leading")
       ) : (
         <Text modifiers={[font({ size: 16, weight: "bold" }), foregroundStyle(goldColor), ...watchLineModifiers]}>
@@ -504,7 +638,25 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     </VStack>
   );
 
-  const renderWatchButton = (target: string, label: string, icon: "checkmark" | "forward.end.fill") => (
+  const watchRunLines = (
+    <VStack alignment="leading" spacing={0}>
+      <Text modifiers={[watchDetailFont, foregroundStyle(mutedColor), ...watchLineModifiers]}>
+        {isRunPaused ? "PAUSED" : exerciseLabel}
+      </Text>
+      {renderRunTime(22, 90)}
+      {props.runDistance != null ? (
+        <Text modifiers={[watchDetailFont, foregroundStyle(whiteColor), ...watchLineModifiers]}>
+          {props.runPace != null ? `${props.runDistance} · ${props.runPace}` : props.runDistance}
+        </Text>
+      ) : null}
+    </VStack>
+  );
+
+  const renderWatchButton = (
+    target: string,
+    label: string,
+    icon: "checkmark" | "forward.end.fill" | "pause.fill" | "play.fill",
+  ) => (
     <Button target={target} modifiers={[buttonStyle("plain"), accessibilityLabel(label)]}>
       <Image
         systemName={icon}
@@ -525,9 +677,11 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
         background(backgroundColor),
       ]}
     >
-      {hasTimer ? watchTimerLines : watchExerciseLines}
+      {hasRun ? watchRunLines : hasTimer ? watchTimerLines : watchExerciseLines}
       <Spacer />
-      {hasTimer
+      {hasRun
+        ? renderWatchButton(runTarget, isRunPaused ? "Resume run" : "Pause run", isRunPaused ? "play.fill" : "pause.fill")
+        : hasTimer
         ? renderWatchButton(timerTarget(skipTimerAction), "Skip timer", "forward.end.fill")
         : completionTarget
           ? renderWatchButton(completionTarget, completionButtonLabel, "checkmark")
@@ -544,7 +698,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Lock Screen Live Activity.
      */
-    banner: hasTimer ? restBanner : (
+    banner: hasRun ? runBanner : hasTimer ? restBanner : (
       <VStack
         alignment="leading"
         spacing={8}
@@ -625,13 +779,13 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
               <Text
                 modifiers={[
                   font({
-                    size: props.isWorkoutComplete ? 18 : 20,
+                    size: props.needsRunStart ? 16 : props.isWorkoutComplete ? 18 : 20,
                     weight: "bold",
                   }),
                   foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
                 ]}
               >
-                {metricLabel}
+                {phoneMetricLabel}
               </Text>
             )}
           </VStack>
@@ -658,7 +812,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island compact trailing region.
      */
-    compactTrailing: hasTimer || hasSetTimer ? renderCountdown(12, compactCountdownWidth) : (
+    compactTrailing: hasRun ? renderRunTime(12, 54, "center") : hasTimer || hasSetTimer ? renderCountdown(12, compactCountdownWidth) : (
       <Text
         timerInterval={{
           lower: timerLowerDate,
@@ -752,7 +906,11 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
     /**
      * Dynamic Island expanded bottom region.
      */
-    expandedBottom: hasTimer ? (
+    expandedBottom: hasRun ? (
+      <VStack alignment="leading" modifiers={[padding({ all: 8 })]}>
+        {renderRun(15, 20, 14)}
+      </VStack>
+    ) : hasTimer ? (
       <VStack alignment="leading" spacing={6} modifiers={[padding({ all: 8 })]}>
         {renderTimerSummary(15)}
         {progressBar}
@@ -808,7 +966,7 @@ function WorkoutLiveActivityView(props: WorkoutLiveActivityProps) {
                   foregroundStyle(props.isWorkoutComplete ? goldColor : whiteColor),
                 ]}
               >
-                {metricLabel}
+                {phoneMetricLabel}
               </Text>
             )}
           </VStack>

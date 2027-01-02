@@ -5,9 +5,11 @@ import { ACTIVE_WORKOUT_TOUR_TARGETS } from "@/lib/tours/activeWorkoutTours";
 import { getExerciseDetailsHref } from "@/lib/utils/exerciseRecordDisplay";
 import { canUseLastSet, getLastSet, type LastSet } from "@/lib/utils/lastSession";
 import { changeRepRangeInWorkout, fillLastReps, formatRepRange } from "@/lib/utils/repRange";
+import { isRunOnSet, isTrackedRun, type ActiveRun } from "@/lib/utils/runTracker";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { Exercise, ExerciseMetricType, ExerciseSet, ExerciseUnit, RepRange } from "@/packages/shared/src";
 import { countsReps } from "@/packages/shared/src/utils/exerciseUnits";
+import { startRun } from "@/services/run-location-service";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { Entypo, FontAwesome5, FontAwesome6, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
@@ -23,7 +25,7 @@ import ThemedButton from "../ui/ThemedButton";
 import ChangeExerciseUnitSheet from "./ChangeExerciseUnitSheet";
 import ChangeMetricTypeSheet from "./ChangeMetricTypeSheet";
 import CompletionSetItem from "./exerciseSetItems/CompletionSetItem";
-import DistanceSetItem from "./exerciseSetItems/DistanceSetItem";
+import ActiveDistanceSetItem from "./exerciseSetItems/ActiveDistanceSetItem";
 import DurationSetItem from "./exerciseSetItems/DurationSetItem";
 import RepsOnlySetItem from "./exerciseSetItems/RepsOnlySetItem";
 import WeightAndDistanceSetItem from "./exerciseSetItems/WeightAndDistanceSetItem";
@@ -45,6 +47,9 @@ type ExerciseSetItemProps = {
   onDeleteSet?: (exerciseId: string, setId: string) => void;
   lastSet: LastSet | null;
   onUseLastSet?: () => void;
+  showsRunTracker: boolean;
+  run: ActiveRun | null;
+  onEnterManually?: () => void;
 };
 
 const ExerciseSetItem = ({
@@ -59,6 +64,9 @@ const ExerciseSetItem = ({
   onDeleteSet,
   lastSet,
   onUseLastSet,
+  showsRunTracker,
+  run,
+  onEnterManually,
 }: ExerciseSetItemProps) => {
   const isCompleted = useMemo(() => {
     return completedSets.some((completedSet) => completedSet.id === set.id);
@@ -103,17 +111,19 @@ const ExerciseSetItem = ({
       );
     } else if (type === "distance") {
       return (
-        <DistanceSetItem
-          key={set.id}
-          set={set}
-          setIndex={index}
-          onEditSet={onEditSet}
-          exerciseId={exerciseId}
-          isActive={isActive}
-          onDeleteSet={onDeleteSet}
+        <ActiveDistanceSetItem
           exercise={exercise}
-          cascade={false}
-          usedForBuilding={false}
+          set={set}
+          setNumber={index}
+          isActive={isActive}
+          isCompleted={isCompleted}
+          showsRunTracker={showsRunTracker}
+          run={run}
+          onEnterManually={onEnterManually}
+          lastSet={lastSet}
+          onUseLastSet={onUseLastSet}
+          onEditSet={onEditSet}
+          onDeleteSet={onDeleteSet}
         />
       );
     } else if (type === "duration") {
@@ -170,7 +180,7 @@ const ExerciseSetItem = ({
             },
       ]}
     >
-      {type === "completion" ? (
+      {type === "completion" || type === "distance" ? (
         content()
       ) : (
         <SetRow
@@ -218,7 +228,7 @@ const CurrentWorkoutCard = ({
   onChangeExerciseUnit,
   scrollToTop,
 }: Props) => {
-  const { updateWorkout, activeWorkoutDraft, updateWorkoutProgress, completeCurrentSet, workoutProgress, durationSetTimer } =
+  const { updateWorkout, activeWorkoutDraft, updateWorkoutProgress, completeCurrentSet, workoutProgress, durationSetTimer, activeRun } =
     useWorkoutStore();
   const { user } = useUserStore();
 
@@ -232,7 +242,16 @@ const CurrentWorkoutCard = ({
   const [isUnitSheetVisible, setIsUnitSheetVisible] = useState(false);
   const [isRepRangeSheetVisible, setIsRepRangeSheetVisible] = useState(false);
 
-  const currentSet = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
+  // Missing once every set is complete, so always read it with `?.` or after a check.
+  const currentSet: ExerciseSet | undefined = useMemo(() => sets[activeSetIndex], [sets, activeSetIndex]);
+
+  // A run is timed until it has a time, unless the user chose to type it in.
+  const [manualRunSetId, setManualRunSetId] = useState<string | null>(null);
+  const canTrackRun = Boolean(currentSet) && isTrackedRun(exercise);
+  const currentRun = isRunOnSet(activeRun, exercise.id, currentSet?.id) ? activeRun : null;
+  const showsRunTracker =
+    canTrackRun && (currentRun !== null || (!currentSet?.durationSec && manualRunSetId !== currentSet?.id));
+
   const lastSets = useMemo(
     () => sets.map((_, setIndex) => (lastWorkouts ? getLastSet(lastWorkouts, exercise, setIndex) : null)),
     [lastWorkouts, exercise, sets],
@@ -273,7 +292,8 @@ const CurrentWorkoutCard = ({
         onChangeMetricType(exerciseId, metricType);
         return;
       }
-      if (workoutProgress && workoutProgress[exerciseId] && workoutProgress[exerciseId].sets.length > 0) {
+      const hasRun = activeRun?.exerciseId === exerciseId;
+      if (hasRun || (workoutProgress && workoutProgress[exerciseId] && workoutProgress[exerciseId].sets.length > 0)) {
         return Alert.alert("Are You Sure?", "All exercise progress will be lost.", [
           {
             text: "Continue",
@@ -286,7 +306,7 @@ const CurrentWorkoutCard = ({
 
       onChangeMetricType(exerciseId, metricType);
     },
-    [onChangeMetricType, workoutProgress, exercise.supersetId],
+    [onChangeMetricType, workoutProgress, exercise.supersetId, activeRun?.exerciseId],
   );
 
   const handleChangeExerciseUnit = (exerciseUnit: ExerciseUnit) => {
@@ -317,6 +337,12 @@ const CurrentWorkoutCard = ({
     }
 
     result.completedExercise && scrollToTop();
+  };
+
+  const handleReturnToRun = () => {
+    setManualRunSetId(null);
+    // A run that already has a time continues from it. Otherwise the timer waits for Start Run.
+    if (currentSet?.durationSec) void startRun(exercise, currentSet.id);
   };
 
   const getSetCallToActionText = useCallback(() => {
@@ -589,7 +615,7 @@ const CurrentWorkoutCard = ({
           ) : null}
         </View>
         <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.currentSets} style={styles.listContent}>
-          {!isCompletionOnly && <SetTableHeader exercise={exercise} hasTimerButton />}
+          {!isCompletionOnly && metricType !== "distance" && <SetTableHeader exercise={exercise} hasTimerButton />}
           {sets.map((item, index) => (
             <ExerciseSetItem
               key={item.id}
@@ -604,13 +630,16 @@ const CurrentWorkoutCard = ({
               exercise={exercise}
               lastSet={lastSets[index]}
               onUseLastSet={getUseLastSetHandler(item, lastSets[index])}
+              showsRunTracker={showsRunTracker && index === activeSetIndex}
+              run={index === activeSetIndex ? currentRun : null}
+              onEnterManually={canTrackRun && index === activeSetIndex ? () => setManualRunSetId(item.id) : undefined}
             />
           ))}
         </TourTarget>
       </View>
 
       <View style={styles.footerContainer}>
-        {!isCompletionOnly && (
+        {!isCompletionOnly && !showsRunTracker && (
           <TouchableOpacity style={styles.addSetButtonContainer} onPress={() => handleAddSet(exercise.id)}>
             <Entypo name="plus" size={14} color={Colors.icon} />
             <ThemedText style={styles.addSetButtonText}>
@@ -618,7 +647,7 @@ const CurrentWorkoutCard = ({
             </ThemedText>
           </TouchableOpacity>
         )}
-        {currentSet && (
+        {currentSet && !showsRunTracker && (
           <TourTarget id={ACTIVE_WORKOUT_TOUR_TARGETS.completeSet} style={styles.tourTarget}>
             <ThemedButton
               title={
@@ -631,6 +660,13 @@ const CurrentWorkoutCard = ({
               onPress={handleCompleteSet}
             />
           </TourTarget>
+        )}
+        {canTrackRun && !showsRunTracker && (
+          <TouchableOpacity style={styles.runButton} onPress={handleReturnToRun} accessibilityRole="button">
+            <ThemedText style={styles.runButtonText}>
+              {currentSet?.durationSec ? "Continue run" : "Use the timer"}
+            </ThemedText>
+          </TouchableOpacity>
         )}
       </View>
 
@@ -821,6 +857,14 @@ const styles = StyleSheet.create({
     color: Colors.icon,
     fontFamily: Typography.family.primary.semibold,
     fontSize: 12,
+  },
+  runButton: {
+    alignItems: "center",
+    paddingTop: 8,
+  },
+  runButtonText: {
+    color: Colors.accent.primary,
+    fontSize: 14,
   },
   iconContainer: {
     width: 32,

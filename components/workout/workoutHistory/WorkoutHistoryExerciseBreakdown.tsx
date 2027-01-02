@@ -1,7 +1,7 @@
 import { ThemedText } from "@/components/themed-text";
 import RestTimerLabel from "@/components/workout/RestTimerLabel";
 import { Border, Colors, Typography } from "@/constants/theme";
-import { breakdownSeconds } from "@/lib/utils/conversions";
+import { formatPace } from "@/lib/utils/pace";
 import { formatRepRange } from "@/lib/utils/repRange";
 import { formatTimeInput } from "@/lib/utils/time";
 import { Exercise, ExerciseMetricType, ExerciseSet } from "@/packages/shared/src";
@@ -31,22 +31,16 @@ const WorkoutHistoryExerciseBreakdown = ({ exercise, showNotes = false, superset
         </View>
       );
     } else if (type === "distance") {
+      const distance = formatNumber(set.distanceMiles, ` ${units ?? "mi"}`);
+      const pace = formatPace(set.distanceMiles, set.durationSec, units);
       return (
-        <View>
-          {supersetLabel && <ThemedText style={styles.setText}>Set {order}</ThemedText>}
-          {set.durationSec !== undefined && (
-            <View style={styles.exerciseSetContainer}>
-              <ThemedText style={styles.setText}>Duration</ThemedText>
-              <ThemedText style={{ ...styles.setWeightText, color: Colors.accent.secondary }}>
-                {breakdownSeconds(set.durationSec).minutes} mins
-              </ThemedText>
-            </View>
-          )}
-          <View style={styles.exerciseSetContainer}>
-            <ThemedText style={styles.setText}>Distance</ThemedText>
-            <ThemedText style={{ ...styles.setWeightText, color: Colors.accent.secondary }}>
-              {formatNumber(set.distanceMiles, ` ${units ?? "mi"}`)}
+        <View style={styles.exerciseSetContainer}>
+          <ThemedText style={styles.setText}>{supersetLabel ? "Set" : "Attempt"} {order}</ThemedText>
+          <View style={{ alignItems: "flex-end" }}>
+            <ThemedText style={styles.setDistanceText}>
+              {set.durationSec ? `${distance} · ${formatTimeInput(set.durationSec)}` : distance}
             </ThemedText>
+            {pace && <ThemedText style={styles.setText}>{pace}</ThemedText>}
           </View>
         </View>
       );
@@ -211,6 +205,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: Typography.family.secondary.semibold,
     color: Colors.accent.primary,
+  },
+  setDistanceText: {
+    fontSize: 14,
+    fontFamily: Typography.family.secondary.semibold,
+    color: Colors.text.primary,
   },
 
   // Notes

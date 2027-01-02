@@ -707,3 +707,101 @@ it("starts a rep range without planned reps, and completing a set saves the low 
   expect(getExercise().sets).toEqual([{ id: "1", weight: 135, reps: 8 }, { id: "2", weight: 135 }]);
   expect(useWorkoutStore.getState().workoutProgress?.[bench.id].sets).toEqual([{ id: "1", weight: 135, reps: 8 }]);
 });
+
+it("starts repeated, copied and saved runs without the old time", async () => {
+  resetWorkoutStore();
+  const run = { ...makeExercises()[0], metricType: "distance" as const, sets: [{ id: "1", distanceMiles: 3, durationSec: 1650, paceSignature: [1, 1] }] };
+  const plank = { ...makeExercises()[0], metricType: "duration" as const, sets: [{ id: "2", durationSec: 60 }] };
+  const workout = makeInitialWorkout({ exercises: [run, plank] });
+
+  useWorkoutStore.getState().setInitialWorkout(workout);
+  const copied = useWorkoutStore.getState().initialWorkout!.exercises;
+  expect(copied.map((exercise) => exercise.sets)).toEqual([[{ id: "1", distanceMiles: 3 }], [{ id: "2", durationSec: 60 }]]);
+
+  await useWorkoutStore.getState().saveWorkoutAsTemplate(workout);
+  const saved = jest.mocked(saveAsTemplate).mock.lastCall![0].exercises;
+  expect(saved.map((exercise) => exercise.sets)).toEqual(copied.map((exercise) => exercise.sets));
+  expect(run.sets[0].durationSec).toBe(1650);
+});
+
+describe("timing a run", () => {
+  const START = 1_000_000;
+  const outdoorRun = { ...makeExercises()[0], name: "Outdoor Running", metricType: "distance" as const, units: "mi" as const,
+    sets: [{ id: "r1" }, { id: "r2" }] };
+  const store = () => useWorkoutStore.getState();
+  const runId = { exerciseId: outdoorRun.id, setId: "r1" };
+  const getSets = () => store().activeWorkoutDraft!.exercises[0].sets;
+  const edit = (change: Parameters<ReturnType<typeof store>["editActiveWorkout"]>[1]) => store().editActiveWorkout("s1", change);
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: START });
+    resetWorkoutStore();
+    store().startWorkout({ name: "Run", sessionId: "s1", uid: "u1", workoutType: "cardio", exercises: [outdoorRun, makeExercises()[1]] });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("leaves pauses out of the time and saves the measured distance", () => {
+    store().startRun({ ...runId, usesGps: true });
+    jest.advanceTimersByTime(60_000);
+    store().pauseRun();
+    jest.advanceTimersByTime(300_000);
+    store().resumeRun();
+    jest.advanceTimersByTime(30_500);
+    useWorkoutStore.setState({ activeRun: { ...store().activeRun!, distanceMeters: 482.8 } });
+    store().finishRun();
+    expect(getSets()[0]).toEqual({ id: "r1", durationSec: 90, distanceMiles: 0.3 });
+    expect(store().activeRun).toBeNull();
+  });
+
+  it("continues a finished run from its time and distance, but ignores a planned distance", () => {
+    useWorkoutStore.setState({ activeWorkoutDraft: { ...store().activeWorkoutDraft!,
+      exercises: [{ ...outdoorRun, sets: [{ id: "r1", distanceMiles: 1, durationSec: 600 }, { id: "r2", distanceMiles: 5 }] }] } });
+    store().startRun({ ...runId, usesGps: true });
+    expect(store().activeRun).toMatchObject({ previousElapsedMs: 600_000, distanceMeters: 1609.344 });
+    store().startRun({ ...runId, setId: "r2", usesGps: true });
+    expect(store().activeRun).toMatchObject({ setId: "r2", previousElapsedMs: 0, distanceMeters: 0 });
+    // Starting another run saved the first one.
+    expect(getSets()[0]).toMatchObject({ durationSec: 600, distanceMiles: 1 });
+  });
+
+  it("saves how the pace changed, and keeps it when the run is continued", () => {
+    store().startRun({ ...runId, usesGps: true });
+    const progress = Array.from({ length: 41 }, (_, index) => ({ meters: index * 50, elapsedMs: index * 15_000 }));
+    useWorkoutStore.setState({ activeRun: { ...store().activeRun!, distanceMeters: 2000, progress } });
+    store().finishRun();
+    expect(getSets()[0].paceSignature).toEqual(Array(40).fill(1));
+
+    store().startRun({ ...runId, usesGps: true });
+    expect(store().activeRun!.progress).toHaveLength(41);
+    // Without GPS, the rest of the run has no pace, so the old signature no longer fits.
+    useWorkoutStore.setState({ activeRun: { ...store().activeRun!, usesGps: false, progress: undefined } });
+    store().finishRun();
+    expect(getSets()[0]).not.toHaveProperty("paceSignature");
+  });
+
+  it("can't be completed or deleted until the run is finished", () => {
+    store().startRun({ ...runId, usesGps: false });
+    expect(store().completeCurrentSet({ workoutId: "s1", ...runId }).completedSet).toBe(false);
+    expect(edit({ kind: "deleteExercise", exerciseId: outdoorRun.id, confirmed: true })).toMatch(/Finish your run/);
+    expect(store().activeRun).not.toBeNull();
+    store().finishRun();
+    expect(store().completeCurrentSet({ workoutId: "s1", ...runId }).completedSet).toBe(true);
+  });
+
+  it("is dropped when its attempt is replaced or the workout ends", () => {
+    store().startRun({ ...runId, usesGps: true });
+    store().updateWorkout({ sessionId: "s1", uid: "u1", exercises: [{ ...outdoorRun, sets: [{ id: "new" }] }] });
+    expect(store().activeRun).toBeNull();
+    store().startRun({ ...runId, setId: "new", usesGps: true });
+    store().clearWorkout();
+    expect(store().activeRun).toBeNull();
+  });
+
+  it("ends a rest and survives closing the app", () => {
+    useWorkoutStore.setState({ workoutTimer: { id: "t", revision: 0, workoutId: "s1", kind: "rest", label: "Rest",
+      endsAtMs: START + 60_000, pausedSeconds: 0 } });
+    store().startRun({ ...runId, usesGps: true });
+    expect(store().workoutTimer).toBeNull();
+    expect(JSON.parse(mmkvStorage.getItem("workout-store") as string).state.activeRun).toEqual(store().activeRun);
+  });
+});

@@ -254,3 +254,56 @@ test("marks a completion-only activity so the view hides set counts", async () =
     exerciseName: "Yoga", isCompletionOnly: true, canCompleteCurrentSet: true,
   }), expect.any(String));
 });
+
+test("a run with a time still shows its distance", async () => {
+  Object.assign(mockWorkoutState.activeWorkoutDraft.exercises[0], {
+    metricType: "distance", units: "mi", sets: [{ id: "s1", distanceMiles: 3, durationSec: 1650 }],
+  });
+  await workoutLiveActivityService.sync(state());
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(
+    expect.objectContaining({ distance: 3, durationSeconds: undefined }), expect.any(String));
+});
+
+test("a run sends its clock, distance and pace, and its buttons pause and resume only that run", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  const workoutId = mockWorkoutState.activeWorkoutDraft.sessionId;
+  mockWorkoutState.activeWorkoutDraft.exercises = [
+    { id: "e1", name: "Outdoor Running", metricType: "distance", units: "mi", sets: [{ id: "s1" }] },
+  ];
+  Object.assign(mockWorkoutState, { pauseRun: jest.fn(), resumeRun: jest.fn() });
+  await workoutLiveActivityService.sync(state());
+  const noRun = { runStartedAtMs: null, runPausedSeconds: null, runDistance: null, runPace: null };
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(expect.objectContaining(noRun), expect.any(String));
+
+  const startedAtMs = Date.now();
+  const run = { exerciseId: "e1", setId: "s1", usesGps: true, startedAtMs, previousElapsedMs: 60_000, distanceMeters: 804.672, lastPoint: null };
+  setStoreState({ activeRun: run });
+  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(1));
+  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({
+    runStartedAtMs: startedAtMs - 60_000, runPausedSeconds: null, runDistance: "0.50 mi", runPace: expect.stringMatching(/^2:0\d \/mi$/),
+  }));
+  tap("builtmode.pause-run", workoutId, "s1");
+  expect(mockWorkoutState.pauseRun).toHaveBeenCalledTimes(1);
+
+  setStoreState({ activeRun: { ...run, startedAtMs: null } });
+  await waitFor(() => expect(instance.update).toHaveBeenCalledTimes(2));
+  expect(instance.update).toHaveBeenLastCalledWith(expect.objectContaining({ runStartedAtMs: null, runPausedSeconds: 60 }));
+  tap("builtmode.resume-run", workoutId, "s1");
+  tap("builtmode.resume-run", workoutId, "an-older-set");
+  tap("builtmode.resume-run", "another-workout", "s1");
+  expect(mockWorkoutState.resumeRun).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+});
+
+test("a run can't be completed from the Lock Screen or watch until it has a time", async () => {
+  const sets = (set: object) => [{ id: "e1", name: "Outdoor Running", metricType: "distance", units: "mi", sets: [{ id: "s1", ...set }] }];
+  mockWorkoutState.activeWorkoutDraft.exercises = sets({ distanceMiles: 3 });
+  await workoutLiveActivityService.sync(state());
+  expect(WorkoutLiveActivity.start).toHaveBeenCalledWith(
+    expect.objectContaining({ needsRunStart: true, canCompleteCurrentSet: false, distance: 3 }), expect.any(String));
+
+  mockWorkoutState.activeWorkoutDraft.exercises = sets({ distanceMiles: 3, durationSec: 1650 });
+  await workoutLiveActivityService.sync(state());
+  expect(instance.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ needsRunStart: false, canCompleteCurrentSet: true }));
+});

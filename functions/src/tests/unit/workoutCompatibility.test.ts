@@ -40,6 +40,12 @@ test.each([
   { ...exercise, sets: [{ id: "s1", reps: 1.5 }] },
 ])("invalid data remains rejected", (value) => expect(parse(value).success).toBe(false));
 
+test("a run keeps its pace signature", () => {
+  const sets = [{ id: "s1", distanceMiles: 3, durationSec: 1500, paceSignature: Array(40).fill(1) }];
+  const result = parse({ ...exercise, metricType: "distance", units: "mi", sets });
+  expect(result.success && result.data.exercises[0].sets).toEqual(sets);
+});
+
 test("the template callable accepts the same legacy exercise data", () => {
   const result = saveAsTemplateRequestSchema.safeParse({ id: "t1", name: "Test", workoutType: "strength", exercises: [exercise] });
   expect(result.success).toBe(true);

@@ -47,16 +47,19 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("react-timer-hook", () => ({
-  useStopwatch: () => ({
-    pause: jest.fn(),
-    start: jest.fn(),
-    reset: jest.fn(),
-    hours: 0,
-    minutes: 7,
-    seconds: mockElapsedSeconds % 60,
-    isRunning: true,
-    totalSeconds: mockElapsedSeconds,
-  }),
+  useStopwatch: () => {
+    const [isRunning, setIsRunning] = jest.requireActual("react").useState(true);
+    return {
+      pause: () => setIsRunning(false),
+      start: () => setIsRunning(true),
+      reset: jest.fn(),
+      hours: 0,
+      minutes: 7,
+      seconds: mockElapsedSeconds % 60,
+      isRunning,
+      totalSeconds: mockElapsedSeconds,
+    };
+  },
 }));
 
 jest.mock("@/hooks/useWorkoutLiveActivity", () => ({
@@ -186,6 +189,56 @@ describe("activeWorkout", () => {
     expect(useWorkoutStore.getState().activeWorkoutDraft!.exercises[0].restSeconds).toBe(90);
     fireEvent.press(view.getByLabelText("Stop timer"));
     expect(view.getByLabelText("Start workout timer")).toBeTruthy();
+  });
+
+  describe("pausing during a run", () => {
+    const isRunGoing = () => useWorkoutStore.getState().activeRun?.startedAtMs != null;
+    const openWorkoutWithRun = () => {
+      useWorkoutStore.getState().startRun({ exerciseId: "exercise-1", setId: "set-1", usesGps: true });
+      expect(isRunGoing()).toBe(true);
+      return render(<ActiveWorkout />);
+    };
+
+    it("pauses and resumes the run with the workout", () => {
+      const view = openWorkoutWithRun();
+      fireEvent.press(view.getByText("Pause"));
+      expect(view.getByText("Resume")).toBeTruthy();
+      expect(isRunGoing()).toBe(false);
+
+      fireEvent.press(view.getByText("Resume"));
+      expect(view.getByText("Pause")).toBeTruthy();
+      expect(isRunGoing()).toBe(true);
+    });
+
+    it("leaves a run paused when the user had paused it first", () => {
+      const view = openWorkoutWithRun();
+      act(() => useWorkoutStore.getState().pauseRun());
+      fireEvent.press(view.getByText("Pause"));
+      fireEvent.press(view.getByText("Resume"));
+      expect(view.getByText("Pause")).toBeTruthy();
+      expect(isRunGoing()).toBe(false);
+    });
+
+    it("keeps the workout going when only the run is paused", () => {
+      const view = openWorkoutWithRun();
+      act(() => useWorkoutStore.getState().pauseRun());
+      expect(view.getByText("Pause")).toBeTruthy();
+    });
+
+    it("resumes the workout when its run resumes", () => {
+      const view = openWorkoutWithRun();
+      fireEvent.press(view.getByText("Pause"));
+      act(() => useWorkoutStore.getState().resumeRun());
+      expect(view.getByText("Pause")).toBeTruthy();
+    });
+
+    it("resumes the workout when a new run starts", () => {
+      const view = render(<ActiveWorkout />);
+      fireEvent.press(view.getByText("Pause"));
+      expect(view.getByText("Resume")).toBeTruthy();
+      act(() => useWorkoutStore.getState().startRun({ exerciseId: "exercise-1", setId: "set-1", usesGps: true }));
+      expect(view.getByText("Pause")).toBeTruthy();
+    });
   });
 
   describe("renaming the workout", () => {

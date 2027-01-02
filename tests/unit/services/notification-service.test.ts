@@ -24,6 +24,7 @@ jest.mock("@react-native-firebase/messaging", () => ({
   getInitialNotification: jest.fn(),
 }));
 jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
   cancelAllScheduledNotificationsAsync: jest.fn(),
   scheduleNotificationAsync: jest.fn(),
   SchedulableTriggerInputTypes: { TIME_INTERVAL: "timeInterval" },
@@ -155,6 +156,11 @@ test("system permission overrides an enabled preference", async () => {
   useNotificationPreferencesStore.getState().setEnabled("alice", true);
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue(denied);
   expect(await areNotificationsEnabled("alice")).toBe(false);
+});
+
+test("turns off Expo's system banners while the app is open", () => {
+  subscribeToForegroundNotifications();
+  expect(Notifications.setNotificationHandler).toHaveBeenCalledWith(null);
 });
 
 test("disabled notifications suppress foreground banners and timer scheduling", async () => {

@@ -9,6 +9,8 @@ import AppBottomSheet, { AppBottomSheetRef } from "@/components/ui/AppBottomShee
 import SheetCloseButton from "@/components/ui/SheetCloseButton";
 import ThemedButton from "@/components/ui/ThemedButton";
 import MuscleShareCard from "@/components/workout/MuscleShareCard";
+import RunCommitmentCard from "@/components/workout/RunCommitmentCard";
+import RunSignatureCard, { RUN_STICKER_HEIGHT } from "@/components/workout/RunSignatureCard";
 import StickerShareCard, { STICKER_CARD_HEIGHT } from "@/components/workout/StickerShareCard";
 import TargetShareCard from "@/components/workout/TargetShareCard";
 import WorkoutShareCard, { SHARE_CARD_HEIGHT, SHARE_CARD_RADIUS, SHARE_CARD_WIDTH } from "@/components/workout/WorkoutShareCard";
@@ -20,18 +22,25 @@ import { getMuscleCharts, type MuscleChart } from "@/lib/utils/workoutMuscles";
 /** Space between previews when there is more than one. */
 const PREVIEW_GAP = 12;
 
-type CardKind = "target" | "workout" | "muscles" | "sticker" | "photo";
+type CardKind = "target" | "run" | "workout" | "muscles" | "photo" | "runSticker" | "sticker";
 
 const PREVIEW_LABELS: Record<CardKind, string> = {
   target: "Weekly target image preview",
+  run: "Run image preview",
   workout: "Workout image preview",
   muscles: "Muscles trained image preview",
+  runSticker: "See-through run image preview",
   sticker: "See-through workout image preview",
   photo: "Workout photo preview",
 };
 
-/** The see-through card is shorter than the others, so it isn't shared with empty space. */
-const cardHeight = (kind: CardKind) => (kind === "sticker" ? STICKER_CARD_HEIGHT : SHARE_CARD_HEIGHT);
+const isSeeThrough = (kind: CardKind) => kind === "sticker" || kind === "runSticker";
+
+/** The see-through cards are shorter than the others, so they aren't shared with empty space. */
+const cardHeight = (kind: CardKind) => {
+  if (kind === "sticker") return STICKER_CARD_HEIGHT;
+  return kind === "runSticker" ? RUN_STICKER_HEIGHT : SHARE_CARD_HEIGHT;
+};
 
 const CHART_LABELS: Record<MuscleChart, string> = { body: "Body map", bars: "Bar chart", radar: "Radar chart" };
 
@@ -46,7 +55,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** The usual "this is see-through" pattern, behind the see-through card's preview. */
+/** The usual "this is see-through" pattern, behind the see-through cards' previews. */
 const Checkerboard = () => (
   <Svg style={StyleSheet.absoluteFill}>
     <Defs>
@@ -65,8 +74,10 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const { width: windowWidth } = useWindowDimensions();
   const cardRefs: Record<CardKind, RefObject<View | null>> = {
     target: useRef<View>(null),
+    run: useRef<View>(null),
     workout: useRef<View>(null),
     muscles: useRef<View>(null),
+    runSticker: useRef<View>(null),
     sticker: useRef<View>(null),
     photo: useRef<View>(null),
   };
@@ -76,8 +87,10 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   const sheetRef = useRef<AppBottomSheetRef>(null);
   const [ready, setReady] = useState<Record<CardKind, boolean>>({
     target: false,
+    run: false,
     workout: false,
     muscles: false,
+    runSticker: false,
     sticker: false,
     photo: false,
   });
@@ -100,10 +113,12 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
   // In swipe order. Reaching the weekly target is the bigger news, so it goes first.
   const kinds: CardKind[] = [
     ...(data.target ? ["target" as const] : []),
+    ...(data.run ? ["run" as const] : []),
     "workout",
     ...(data.muscles ? ["muscles" as const] : []),
     ...(photoUri ? ["photo" as const] : []),
-    // Always last: it's the one to place over another picture, not a finished image.
+    // Always last: these are for placing over another picture, not finished images.
+    ...(data.run?.paceSignature ? ["runSticker" as const] : []),
     "sticker",
   ];
   const selected = kinds[page];
@@ -144,8 +159,8 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
 
   const shareStory = () => run("story", async () => {
     try {
-      // With a workout photo, the see-through card goes over it as the Story's background.
-      const background = selected === "sticker" && photoUri ? photoUri : undefined;
+      // With a workout photo, a see-through card goes over it as the Story's background.
+      const background = isSeeThrough(selected) && photoUri ? photoUri : undefined;
       await shareToInstagramStory(cardRefs[selected], cardHeight(selected), background);
     } catch {
       Alert.alert("Unable to share to Instagram", "We couldn’t open Instagram. Try Share Image instead.");
@@ -167,6 +182,15 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
     const onReady = () => setReady((current) => ({ ...current, [kind]: true }));
     if (kind === "sticker") {
       return <StickerShareCard ref={cardRefs.sticker} data={data} onReady={onReady} />;
+    }
+    if (kind === "runSticker" && data.run) {
+      return (
+        <RunSignatureCard ref={cardRefs.runSticker} run={data.run} week={data.week} handle={data.handle} isSeeThrough onReady={onReady} />
+      );
+    }
+    if (kind === "run" && data.run) {
+      const RunCard = data.run.paceSignature ? RunSignatureCard : RunCommitmentCard;
+      return <RunCard ref={cardRefs.run} run={data.run} week={data.week} handle={data.handle} onReady={onReady} />;
     }
     if (kind === "target" && data.target) {
       return <TargetShareCard ref={cardRefs.target} target={data.target} handle={data.handle} onReady={onReady} />;
@@ -211,7 +235,7 @@ export default function ShareWorkoutSheet({ data, link, photoUri, onShareText, o
         accessibilityValue={isMuscleCard ? { text: CHART_LABELS[muscleChart] } : undefined}
         accessibilityHint={isMuscleCard ? "Shows the next chart" : undefined}
       >
-        {kind === "sticker" ? <Checkerboard /> : null}
+        {isSeeThrough(kind) ? <Checkerboard /> : null}
         <View style={{ transform: [{ scale: previewScale }], transformOrigin: "top left" }}>
           {renderCard(kind)}
         </View>

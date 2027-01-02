@@ -1,8 +1,10 @@
 import { auth } from "@/lib/firebase";
+import { getRunElapsedSeconds, getRunLabels, isRunOnSet, needsRunStart, shouldUpdateRunCard, type ActiveRun } from "@/lib/utils/runTracker";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
 import { setNativeTimerBell } from "@/services/widgets/native-timer-bell";
 import { getWorkoutNotificationModule, type WorkoutNotificationTimer } from "@/modules/builtmode-workout-notification";
-import type { ActiveWorkoutDraft, ExerciseSet, WorkoutLiveActivityState } from "@/packages/shared/src";
+import { durationTimeString } from "@/lib/utils/time";
+import type { ActiveWorkoutDraft, Exercise, ExerciseSet, WorkoutLiveActivityState } from "@/packages/shared/src";
 import { wantsNotifications } from "@/stores/notification-preferences-store";
 import { useUserStore } from "@/stores/user-store";
 import { useWorkoutStore } from "@/stores/workout-store";
@@ -45,6 +47,24 @@ function getTimerView(workout: ActiveWorkoutDraft, nextText: string): WorkoutNot
   };
 }
 
+/**
+ * The run being timed, shown with its own clock instead of the workout's. It has
+ * no button, because finishing the set would skip saving the run.
+ */
+function getRunView(run: ActiveRun, exercise: Exercise) {
+  const { distance, pace } = getRunLabels(run, exercise.units);
+  const isPaused = run.startedAtMs === null;
+  const pausedText = isPaused ? `Paused at ${durationTimeString(getRunElapsedSeconds(run))}` : null;
+  return {
+    text: [exercise.name, distance, pace, pausedText].filter(Boolean).join(" · "),
+    // Counting from a start shifted by any earlier time shows the full run time.
+    timerStartedAtMs: (run.startedAtMs ?? 0) - run.previousElapsedMs,
+    isPaused,
+    exerciseId: null,
+    setId: null,
+  };
+}
+
 async function dismiss() {
   lastSignature = null;
   timerSnapshot = null;
@@ -72,10 +92,13 @@ export function reconcileWorkoutNotification(force = false): Promise<void> {
     const set = exercise?.sets[setIndex];
     const snapshot = timerSnapshot?.workoutId === workout.sessionId ? timerSnapshot : null;
     const paused = snapshot?.isPaused ?? false;
-    const canComplete = !state.isWorkoutComplete && !state.isLoggingWorkout && !!set;
+    const isRunNotStarted = needsRunStart(exercise, set, state.activeRun);
+    const canComplete = !state.isWorkoutComplete && !state.isLoggingWorkout && !!set && !isRunNotStarted;
     const isCompletionOnly = exercise?.metricType === "completion";
     const text = state.isWorkoutComplete
       ? "All sets complete · Open BuiltMode to review and save"
+      : isRunNotStarted
+      ? `${exercise.name} · Open BuiltMode to start your run`
       : `${exercise?.name ?? "Ready to train"}${set && !isCompletionOnly ? ` · Set ${setIndex + 1} of ${exercise.sets.length}` : ""}`;
     const payload = {
       workoutId: workout.sessionId,
@@ -92,7 +115,10 @@ export function reconcileWorkoutNotification(force = false): Promise<void> {
     const nextText = set && !isCompletionOnly
       ? `Next: Set ${setIndex + 1} of ${exercise.sets.length}${target ? ` · ${target}` : ""}`
       : text;
-    const payloadWithTimer = { ...payload, timer: getTimerView(workout, nextText) };
+    const run = exercise && isRunOnSet(state.activeRun, exercise.id, set?.id) ? state.activeRun : null;
+    const payloadWithTimer = run && exercise
+      ? { ...payload, ...getRunView(run, exercise), timer: null }
+      : { ...payload, timer: getTimerView(workout, nextText) };
     const signature = JSON.stringify(payloadWithTimer);
     if (!force && signature === lastSignature) return;
     const shown = await getWorkoutNotificationModule()?.show(payloadWithTimer);
@@ -120,11 +146,11 @@ export const workoutLiveActivityService = {
 };
 
 /*
- * Starting, adjusting, pausing, skipping, or finishing a timer only changes
- * the store, so refresh the card whenever the timer changes.
+ * Starting, adjusting, pausing, skipping, or finishing a timer or run only changes
+ * the store, so refresh the card whenever either one changes.
  */
 useWorkoutStore.subscribe((current, previous) => {
-  if (current.workoutTimer === previous.workoutTimer) return;
+  if (current.workoutTimer === previous.workoutTimer && !shouldUpdateRunCard(current.activeRun, previous.activeRun)) return;
   void reconcileWorkoutNotification().catch((error) => {
     console.error("Failed to refresh the workout notification timer:", error);
   });

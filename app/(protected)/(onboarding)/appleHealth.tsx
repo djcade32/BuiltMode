@@ -35,7 +35,7 @@ export default function AppleHealth() {
     if (!isCurrentAccount() || continued.current) return;
     continued.current = true;
     nextScreen();
-    router.replace("/(protected)/(onboarding)/milestoneSharing");
+    router.replace("/(protected)/(onboarding)/location");
   };
 
   const handleConnect = async () => {

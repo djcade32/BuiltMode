@@ -1,4 +1,5 @@
 import type { Workout } from "@/functions/src/types/workout";
+import { formatPace } from "@/lib/utils/pace";
 import { formatTimeInput } from "@/lib/utils/time";
 import { getExerciseId, isRemovedSet } from "@builtmode/shared";
 import type {
@@ -78,12 +79,15 @@ export function formatRecordValue(type: RecordType, value: number): string {
   return type === "longestDuration" ? formatTimeInput(value) : `${value}`;
 }
 
-/** The set that earned a record, such as "225 lbs × 5" or "90 lbs × 40 yd". */
+/** The set that earned a record, such as "225 lbs × 5", "90 lbs × 40 yd" or "3 mi in 27:30". */
 export function formatRecordSet(record: RecordValues): string {
   const { set, units, distanceUnit } = record;
   if (set.weight && set.reps) return `${set.weight} ${units ?? "lbs"} × ${set.reps}`;
   if (set.weight && set.distanceMiles) return `${set.weight} ${units ?? "lbs"} × ${set.distanceMiles} ${distanceUnit ?? "yd"}`;
-  if (set.distanceMiles) return `${set.distanceMiles} ${units ?? "mi"}`;
+  if (set.distanceMiles) {
+    const distance = `${set.distanceMiles} ${units ?? "mi"}`;
+    return set.durationSec ? `${distance} in ${formatTimeInput(set.durationSec)}` : distance;
+  }
   if (set.reps) return `${set.reps} reps`;
   if (set.durationSec) return formatTimeInput(set.durationSec);
   return "";
@@ -190,10 +194,17 @@ export function summarizeSession(
       ];
     case "distance": {
       const unit = units ?? "mi";
+      const distance = sum((set) => set.distanceMiles ?? 0);
+      const total = { value: `${formatAmount(distance)} ${unit}`, label: "total" };
+      // A set missing its distance or time would make the average wrong.
+      const hasEveryResult = sets.every((set) => set.distanceMiles && set.durationSec);
+      const pace = hasEveryResult ? formatPace(distance, sum((set) => set.durationSec ?? 0), unit) : null;
+      // Pace takes the place of the longest set, so the summary still fits one line.
+      if (pace) return [count, total, { value: pace, label: "pace" }];
       return [
         count,
         best("Longest", `${formatAmount(Math.max(...sets.map((set) => set.distanceMiles ?? 0)))} ${unit}`),
-        { value: `${formatAmount(sum((set) => set.distanceMiles ?? 0))} ${unit}`, label: "total" },
+        total,
       ];
     }
     case "calories":

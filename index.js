@@ -14,5 +14,8 @@ if (Platform.OS === "android") {
   });
 }
 
+// Receives GPS points during a run, including while the phone is locked.
+require("./services/run-location-service");
+
 // Register background handlers before the router initializes the app.
 require("expo-router/entry");

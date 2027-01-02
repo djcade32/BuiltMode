@@ -27,6 +27,7 @@ const OnboardingLayout = () => {
       <Stack.Screen name="homeTimezone" />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="appleHealth" />
+      <Stack.Screen name="location" />
       <Stack.Screen name="milestoneSharing" />
       <Stack.Screen name="modeScore" />
       <Stack.Screen name="inviteFriends" />

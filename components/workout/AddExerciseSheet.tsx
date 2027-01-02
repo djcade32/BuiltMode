@@ -4,6 +4,7 @@ import { useUserStore } from "@/stores/user-store";
 import { ThemedText } from "@/components/themed-text";
 import { EXERCISES_GROUPED, type MuscleGroup } from "@/constants/exercises";
 import { Border, Colors, Typography } from "@/constants/theme";
+import { getStartingSetCount } from "@/lib/utils/startingSets";
 import { firstLetterToUpperCase } from "@/lib/utils/string";
 import { Exercise, ExerciseMetricType, ExerciseType, getDefaultUnits, toCustomExerciseId } from "@builtmode/shared";
 import { Entypo, MaterialIcons } from "@expo/vector-icons";
@@ -157,7 +158,6 @@ const AddExerciseSheetContent = ({ onAdd, recoveryFirst, uid, onSavingChange, on
   const buildExerciseObject = (item: ExerciseOption) => {
     const { name, metricType, exerciseId } = item;
     const id = `${uuidv4()}-exercise`;
-    const setCount = metricType === "completion" ? 1 : 3;
 
     const exercise: Exercise = {
       id,
@@ -165,7 +165,7 @@ const AddExerciseSheetContent = ({ onAdd, recoveryFirst, uid, onSavingChange, on
       name,
       metricType,
       ...getDefaultUnits(metricType),
-      sets: Array.from({ length: setCount }, () => ({ id: `${uuidv4()}-set` })),
+      sets: Array.from({ length: getStartingSetCount(item) }, () => ({ id: `${uuidv4()}-set` })),
     };
     return exercise;
   };

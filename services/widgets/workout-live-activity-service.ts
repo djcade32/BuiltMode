@@ -1,5 +1,6 @@
+import { getRunElapsedSeconds, getRunLabels, isRunOnSet, needsRunStart, shouldUpdateRunCard } from "@/lib/utils/runTracker";
 import { getCurrentSetIndex } from "@/lib/utils/workoutProgression";
-import type { WorkoutLiveActivityState } from "@/packages/shared/src";
+import type { Exercise, WorkoutLiveActivityState } from "@/packages/shared/src";
 import { CompleteCurrentSetPayload, useWorkoutStore } from "@/stores/workout-store";
 import { getWorkoutWidgetLogoUri } from "@/widgets/getWorkoutWidgetLogoUri";
 import WorkoutLiveActivity, { WorkoutLiveActivityProps } from "@/widgets/WorkoutLiveActivity";
@@ -18,6 +19,9 @@ const COMPLETE_CURRENT_SET_ACTION = "builtmode.complete-current-set";
 // Timer buttons in the rest view. Format: action|workoutId|timerId[|seconds].
 const ADJUST_TIMER_ACTION = "builtmode.adjust-timer";
 const SKIP_TIMER_ACTION = "builtmode.skip-timer";
+// Run view buttons. Format: action|workoutId|setId.
+const PAUSE_RUN_ACTION = "builtmode.pause-run";
+const RESUME_RUN_ACTION = "builtmode.resume-run";
 const TIMER_ADJUSTMENTS = [-15, 15];
 /** Opened by a Dynamic Island tap. Must match a screen in app/, or the user lands on "not found". */
 const ACTIVE_WORKOUT_URL = "builtmode://activeWorkout";
@@ -99,6 +103,22 @@ const getSetTimerProps = (exerciseId?: string, setId?: string) => {
   };
 };
 
+/** The run being timed on the current set. */
+const getRunProps = (exercise?: Exercise, setId?: string) => {
+  const run = useWorkoutStore.getState().activeRun;
+  if (!exercise || !isRunOnSet(run, exercise.id, setId)) {
+    return { runStartedAtMs: null, runPausedSeconds: null, runDistance: null, runPace: null };
+  }
+  const { distance, pace } = getRunLabels(run, exercise.units);
+  return {
+    // Shifted by the time before any pause, so the native clock shows the full run time.
+    runStartedAtMs: run.startedAtMs === null ? null : run.startedAtMs - run.previousElapsedMs,
+    runPausedSeconds: run.startedAtMs === null ? getRunElapsedSeconds(run) : null,
+    runDistance: distance,
+    runPace: pace,
+  };
+};
+
 const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<WorkoutLiveActivityProps> => {
   const logoUri = await getLogoUri();
   const workoutState = useWorkoutStore.getState();
@@ -122,8 +142,10 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
       currentExerciseId: null,
       currentSetId: null,
       canCompleteCurrentSet: false,
+      needsRunStart: false,
       isCompletionOnly: false,
       ...getSetTimerProps(),
+      ...getRunProps(),
       logoUri,
     };
   }
@@ -132,6 +154,7 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
   const currentExercise = activeWorkoutDraft.exercises[workoutState.currentExerciseIndex];
   const currentSetIndex = getCurrentSetIndex(currentExercise, workoutState.workoutProgress);
   const currentSet = currentExercise?.sets[currentSetIndex];
+  const isRunNotStarted = needsRunStart(currentExercise, currentSet, workoutState.activeRun);
 
   return {
     ...state,
@@ -143,16 +166,19 @@ const createWidgetProps = async (state: WorkoutLiveActivityState): Promise<Worko
     totalSets: currentExercise?.sets.length ?? 0,
     weight: currentSet?.weight,
     reps: currentSet?.reps,
-    durationSeconds: currentSet?.durationSec,
+    // A run can have a time too, but the Lock Screen shows its distance.
+    durationSeconds: currentExercise?.metricType === "distance" ? undefined : currentSet?.durationSec,
     distance: currentSet?.distanceMiles,
     // Weight + distance keeps its distance unit apart from `units`, which holds the weight unit.
     distanceUnit: currentExercise?.distanceUnit ?? currentSet?.distanceUnit,
     currentExerciseId: currentExercise?.id ?? null,
     currentSetId: currentSet?.id ?? null,
-    canCompleteCurrentSet: Boolean(currentExercise && currentSet),
+    canCompleteCurrentSet: Boolean(currentExercise && currentSet) && !isRunNotStarted,
+    needsRunStart: isRunNotStarted,
     isCompletionOnly: currentExercise?.metricType === "completion",
     ...timerProps,
     ...getSetTimerProps(currentExercise?.id, currentSet?.id),
+    ...getRunProps(currentExercise, currentSet?.id),
     logoUri,
   };
 };
@@ -309,8 +335,31 @@ const handleTimerAction = (target: string): boolean => {
   return true;
 };
 
+/**
+ * Handles the run view's Pause and Resume buttons. Returns false when the target
+ * is not a run action. A tap on a run that has since finished is ignored.
+ */
+const handleRunAction = (target: string): boolean => {
+  const [action, workoutId, setId] = target.split("|");
+  if (action !== PAUSE_RUN_ACTION && action !== RESUME_RUN_ACTION) return false;
+
+  const workoutState = useWorkoutStore.getState();
+  const isCurrentRun =
+    workoutId === encodeURIComponent(workoutState.activeWorkoutDraft?.sessionId ?? "") &&
+    setId === encodeURIComponent(workoutState.activeRun?.setId ?? "");
+  if (!isCurrentRun) {
+    console.warn("Ignored stale Workout Live Activity run action:", target);
+  } else if (action === PAUSE_RUN_ACTION) {
+    workoutState.pauseRun();
+  } else {
+    workoutState.resumeRun();
+  }
+
+  return true;
+};
+
 const handleUserInteraction = (target: string) => {
-  if (handleTimerAction(target)) {
+  if (handleTimerAction(target) || handleRunAction(target)) {
     return;
   }
 
@@ -356,8 +405,8 @@ function ensureUserInteractionListener(): void {
 }
 
 /*
- * Starting, adjusting, pausing, or finishing a timer changes only the store,
- * not the hook's inputs, so resync the last state whenever the timer changes.
+ * Starting, adjusting, pausing, or finishing a timer or run changes only the store,
+ * not the hook's inputs, so resync the last state whenever either one changes.
  * The payload signature skips the update if nothing visible changed.
  */
 function ensureTimerSubscription(): void {
@@ -367,7 +416,9 @@ function ensureTimerSubscription(): void {
 
   unsubscribeFromTimer = useWorkoutStore.subscribe((current, previous) => {
     const hasTimerChanged =
-      current.workoutTimer !== previous.workoutTimer || current.durationSetTimer !== previous.durationSetTimer;
+      current.workoutTimer !== previous.workoutTimer ||
+      current.durationSetTimer !== previous.durationSetTimer ||
+      shouldUpdateRunCard(current.activeRun, previous.activeRun);
     if (!hasTimerChanged || !lastSyncedState) return;
     void sync(lastSyncedState).catch((error) => {
       console.error("Failed to sync Workout Live Activity timer:", error);

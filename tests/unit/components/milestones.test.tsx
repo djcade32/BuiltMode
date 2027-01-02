@@ -72,7 +72,7 @@ test("shares once during rapid taps, then removes the announcement", async () =>
   expect(updateMilestone).toHaveBeenCalledTimes(1);
   jest.mocked(getMilestones).mockResolvedValue([{ ...milestone, sharedAt: Date.now() }]);
   await act(async () => resolve({ success: true, feedItemId: "post" }));
-  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).not.toBeOnTheScreen());
   expect(await screen.findByText("Milestone shared")).toBeTruthy();
   fireEvent.press(screen.getByText("DONE"));
   expect(screen.queryByText("Milestone shared")).toBeNull();
@@ -95,7 +95,7 @@ test("dismissal removes the card only after the server succeeds", async () => {
   await waitFor(() => expect(screen.getByLabelText("Dismiss milestone")).toBeEnabled());
   await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
   await waitFor(() => expect(updateMilestone).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).not.toBeOnTheScreen());
 });
 test.each([{ dismissedAt: 1 }, { sharedAt: 1 }, { expiresAt: Date.now() - 1 }])("hides handled or expired events %j", async (change) => {
   jest.mocked(getMilestones).mockResolvedValue([{ ...milestone, ...change }]);
@@ -172,7 +172,7 @@ test("automatically shared milestones stay visible until dismissed without offer
   expect(screen.getByLabelText("Dismiss milestone")).toBeTruthy();
   jest.mocked(getMilestones).mockResolvedValue([{ ...automatic, dismissedAt: Date.now() }]);
   await act(async () => { fireEvent.press(screen.getByLabelText("Dismiss milestone")); });
-  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("MILESTONE REACHED")).not.toBeOnTheScreen());
 });
 test("automatically shared announcements still expire", async () => {
   jest.mocked(getMilestones).mockResolvedValue([{ ...milestone, sharedAt: 1, sharedVia: "automatic", expiresAt: Date.now() - 1 }]);

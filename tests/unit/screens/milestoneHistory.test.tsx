@@ -54,7 +54,7 @@ test("empty preview hides while a failed preview offers retry", async () => {
   fireEvent.press(retry);
   // The request finishes right away, but during a full parallel test run the
   // re-render can take a couple of seconds, so allow more than the default 1s.
-  await waitFor(() => expect(screen.queryByText("MILESTONES")).toBeNull(), { timeout: 5000 });
+  await waitFor(() => expect(screen.queryByText("MILESTONES")).not.toBeOnTheScreen(), { timeout: 5000 });
 }, 10000);
 test("history rows show the milestone type icon instead of a unit label", async () => {
   const score: Milestone = { ...old, id: "mode_score_90", type: "mode_score_milestone", threshold: 90, score: 92, scoreVersion: 2 };
