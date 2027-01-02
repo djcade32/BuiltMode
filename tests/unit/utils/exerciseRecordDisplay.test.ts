@@ -1,6 +1,7 @@
 import {
   formatRecordGain,
   formatRecordSet,
+  formatNumericDate,
   formatShortDate,
   getExerciseDetailsHref,
   getLatestRecordSummary,
@@ -114,6 +115,11 @@ test("short dates drop the year only for this year", () => {
   const today = new Date(2026, 11, 10);
   expect(formatShortDate(new Date(2026, 11, 9), today)).toBe("Dec 9");
   expect(formatShortDate(new Date(2025, 0, 3), today)).toBe("Jan 3, 2025");
+});
+
+test("numeric dates always show a two-digit year", () => {
+  expect(formatNumericDate(new Date(2026, 11, 30))).toBe("12/30/26");
+  expect(formatNumericDate(new Date(2027, 0, 3))).toBe("1/3/27");
 });
 
 test("exercise links use the same ID the server stores PRs under", () => {

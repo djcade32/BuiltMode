@@ -129,6 +129,7 @@ test("shows each record, charts the first and switches the chart on tap", () => 
   expect(screen.getByText("263")).toBeTruthy();
   expect(screen.getByText("245")).toBeTruthy();
   expect(screen.getByText("14")).toBeTruthy();
+  expect(screen.getByText("12/9/26")).toBeTruthy();
   expect(screen.getByText("Best Set progress")).toBeTruthy();
 
   fireEvent.press(screen.getByLabelText("Max Weight: 245 lbs. Chart Max Weight"));
